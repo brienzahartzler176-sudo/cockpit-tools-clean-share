@@ -27,8 +27,8 @@ pub fn update_tray_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<(), Str
     if !crate::modules::config::get_user_config().show_tray_icon {
         return Ok(());
     }
-    TRAY_MENU_REQUESTS.fetch_add(1, Ordering::AcqRel);
-    if TRAY_MENU_REBUILD_SCHEDULED.swap(true, Ordering::AcqRel) {
+    TRAY_MENU_REQUESTS.fetch_add(1, Ordering::SeqCst);
+    if TRAY_MENU_REBUILD_SCHEDULED.swap(true, Ordering::SeqCst) {
         // A worker is already going to pick this request up.
         return Ok(());
     }
@@ -65,8 +65,8 @@ fn spawn_tray_menu_rebuild_worker<R: Runtime>(app: tauri::AppHandle<R>) {
 
         // Release the slot, then re-check: a request that landed between the
         // swap above and this store would otherwise never be served.
-        TRAY_MENU_REBUILD_SCHEDULED.store(false, Ordering::Release);
-        if TRAY_MENU_REQUESTS.load(Ordering::Acquire) == 0 {
+        TRAY_MENU_REBUILD_SCHEDULED.store(false, Ordering::SeqCst);
+        if TRAY_MENU_REQUESTS.load(Ordering::SeqCst) == 0 {
             return;
         }
         if TRAY_MENU_REBUILD_SCHEDULED.swap(true, Ordering::AcqRel) {
