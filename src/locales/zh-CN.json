@@ -1,5 +1,213 @@
 {
+  "interfaceLayout": {
+    "title": "界面布局",
+    "classic": "经典版",
+    "modern": "新版",
+    "shared": "切换后保留账号、设置和数据。",
+    "hint": "可在「设置 → 外观」随时切换界面布局。",
+    "choose": "选择界面布局",
+    "classicSummary": "仪表盘，常用操作在卡片上平铺",
+    "modernSummary": "工作台和账号库，快捷操作可自定义"
+  },
+  "workspaceUi": {
+    "frequent": "常用",
+    "recent": "最近使用",
+    "currentPage": "当前页面",
+    "allDestinations": "全部入口",
+    "relayIntro": "通过一个 API 密钥接入 Codex、Claude Code 和 Gemini CLI。",
+    "relaySetup": "在控制台创建密钥，粘贴到这里并保存。可添加的客户端取决于该密钥返回的模型。",
+    "relayUsageError": "额度读取失败，请重试。",
+    "relayModelsError": "模型列表暂不可用，请重试。",
+    "saveFailed": "界面偏好保存失败，请重试。",
+    "home": "工作台",
+    "platforms": "平台",
+    "tools": "工具箱",
+    "pinned": "固定平台",
+    "pin": "固定平台",
+    "unpin": "取消固定",
+    "noPins": "还没有固定平台",
+    "jump": "快速前往",
+    "jumpHint": "搜索平台、工具或账号",
+    "remoteJumpHint": "搜索平台或工具",
+    "searchInWorkspace": "在账号库中搜索",
+    "searchAccounts": "搜索账号、标签或平台",
+    "searchPlatforms": "搜索平台",
+    "allPlatforms": "全部平台",
+    "accountCount": "{{count}} 个账号",
+    "openPlatform": "管理 {{name}}",
+    "inWorkspace": "在账号库中查看",
+    "preview": "状态预览",
+    "noCurrent": "未获取到当前账号",
+    "attention": "待处理",
+    "authorization": "需要授权",
+    "verification": "需要验证",
+    "quotaError": "额度查询失败",
+    "restricted": "账号受限",
+    "noMatches": "没有匹配项",
+    "resetFilters": "清除筛选",
+    "compare": "对比额度",
+    "endCompare": "结束对比",
+    "compareHint": "在列表中选择另一个账号，即可在这里对比额度。",
+    "layoutHint": "固定的平台排在侧栏前面。勾选「工作台」后，有账号的平台会按这里的顺序补充到侧栏和工作台。",
+    "guideOverview": "查看各平台正在使用的账号、推荐账号和需要处理的状态。",
+    "guideJump": "按 {{shortcut}} 查找平台或工具。输入邮箱或标签后，选择“在账号库中搜索”。",
+    "guideShortcuts": "在平台页按 {{shortcut}} 可直接打开该平台的功能。按 {{find}} 可定位到当前列表的搜索框。",
+    "guideCompare": "在平台账号页勾选一个备选账号，与当前账号对比。勾选两个账号，就能直接比较它们的额度和重置时间。",
+    "guidePins": "在侧栏打开「更多平台」，固定或排序常用平台。按 {{shortcut}} 可查找设置项、平台或工具。",
+    "start": "选择常用平台，在账号总览点击「添加账号」。添加后可以在这里查看额度和切换账号。",
+    "library": "账号库",
+    "operations": "会话与自动化",
+    "connections": "连接与访问",
+    "developerTools": "开发扩展",
+    "support": "帮助与维护",
+    "findTool": "搜索工具或平台",
+    "switchAccounts": "切换账号",
+    "viewAll": "查看全部（{{count}}）",
+    "noOtherAccounts": "此平台还没有其他账号",
+    "moreMetrics": "另有 {{count}} 项额度",
+    "compareCurrent": "与当前账号对比",
+    "upcomingResets": "近期额度重置",
+    "intro": "工作台快速入门",
+    "replay": "重看引导",
+    "tourHome": "先看当前账号和额度",
+    "tourHomeBody": "在工作台点选平台，查看当前账号、额度和重置时间。下方可以对比或切换账号，点选平台本身不会切号。",
+    "next": "下一步",
+    "openHome": "进入工作台",
+    "otherPlatforms": "其他平台",
+    "tourRemote": "导航区显示远程环境支持的平台。按 {{shortcut}} 可前往平台功能、两步验证或日志。",
+    "left5h": "5 小时剩余",
+    "leftWeek": "每周剩余",
+    "used5h": "5 小时已用",
+    "usedWeek": "每周已用",
+    "firstAccount": "从第一个账号开始",
+    "unsuccessful": "未成功",
+    "jumpFolder": "定位目录",
+    "sessionSummary": "{{folders}} 个目录 · {{total}} 个会话",
+    "searchProviders": "搜索供应商、地址或模型",
+    "searchSettings": "查找设置",
+    "byTask": "按任务",
+    "byPlatform": "按平台",
+    "withAccounts": "有账号",
+    "currentPlan": "当前套餐",
+    "notEnabled": "未启用",
+    "searchTasks": "搜索任务或模型",
+    "sendTop": "移到顶部",
+    "sendMore": "移到更多",
+    "usageSummary": "用量概览",
+    "usageSources": "数据来源与读取设置",
+    "searchModels": "搜索模型",
+    "manualShort": "手册",
+    "serviceAccounts": "账号池",
+    "serviceCooldown": "冷却中",
+    "serviceMoved": "API 服务搬到这里了",
+    "serviceHint": "可在这里添加账号、启动或切换到 API 服务。点击数字查看账号池，展开查看连接信息和额度。从「⋯」菜单选择「管理」可进入完整服务页。",
+    "serviceLaunchOptions": "启动选项",
+    "serviceUse": "在 Codex 中使用 API 服务",
+    "serviceOnly": "仅启用服务",
+    "serviceHide": "隐藏入口并停用服务",
+    "serviceConnection": "连接信息",
+    "serviceNetwork": "网络与网关",
+    "noAttention": "暂无待处理账号"
+  },
+  "codexRepair": {
+    "transport": "WebSocket 传输",
+    "hint": "若经常从 Reconnecting 1/5 重连到 5/5 才收到回复，可尝试关闭，改用 HTTP 流式传输。",
+    "target": "作用于 {{name}}",
+    "delete": "删除配置",
+    "deleteTitle": "确认删除配置？",
+    "description": "备份并删除 config.toml，保留登录信息和聊天记录。仅保留最近一次备份。",
+    "backup": "上次删除 {{time}}",
+    "undo": "撤销删除",
+    "deleteConfirm": "文件中的模型、MCP 和 WebSocket 等设置将被移除。下次启动由 Codex 自行初始化配置，依赖这些设置的 API 服务或自定义供应商可能暂时不可用。",
+    "undoConfirm": "将用备份覆盖 config.toml。删除后新增的配置会丢失，撤销成功后会移除备份。",
+    "deletedNotice": "配置已删除。请自行点击「{{action}}」，让 Codex 初始化配置。",
+    "invalid": "无法识别连接设置，请检查 config.toml。",
+    "restartNotice": "WebSocket 传输设置将在 Codex 重启后生效。准备好后，请点击「{{action}}」。",
+    "configNotice": "配置已更新，重启 Codex 后生效。准备好后，请点击「{{action}}」。",
+    "changed": "配置已变化，请核对后重试。",
+    "conflict": "HTTP 供应商名称已被占用，未覆盖现有配置。"
+  },
+  "switchNotice": {
+    "label": "换号提示",
+    "inherit": "跟随服务（{{mode}}）",
+    "off": "关闭",
+    "simple": "简洁 · 原因",
+    "detailed": "详细 · 脱敏邮箱和额度",
+    "full": "完整 · 邮箱、套餐和额度",
+    "hint": "在支持的客户端中显示一次换号提示。额度来自最近记录。",
+    "privacy": "使用此设置的密钥持有人可在对话中看到完整邮箱、套餐、额度和重置时间。",
+    "exhausted": "原账号额度已用尽，已切换账号继续。",
+    "limit": "原账号触发使用限制，已切换账号继续。",
+    "auth": "原账号未获授权，已切换账号继续。",
+    "model": "原账号无法使用当前模型，已切换账号继续。",
+    "unavailable": "原账号本次请求未成功，已切换账号继续。",
+    "saved": "记录于 {{time}}",
+    "reset": "重置于 {{time}}",
+    "credits": "{{count}} 积分"
+  },
+  "acpRuntime": {
+    "workbuddy": "WorkBuddy 运行环境不可用。请安装或更新 WorkBuddy 桌面客户端，或配置正确的应用路径。",
+    "antigravity": "Antigravity CLI（agy）不可用。请安装、更新或配置正确的 CLI 路径。",
+    "help": "{{platform}} 环境不可用 · 点击处理"
+  },
+  "acpProgress": {
+    "reviewQuota": "审批已限额 · 可切换请求批准",
+    "reviewRetry": "审批已限额 · {{time}} 后重试",
+    "reviewFailed": "自动审批失败 · 可切换请求批准",
+    "reviewHint": "操作未执行。可切换到「请求批准」后重新发起。",
+    "rebuilding": "正在重建会话",
+    "reading": "正在读取对话历史",
+    "starting": "正在启动 {{platform}}",
+    "connecting": "正在连接 {{platform}}",
+    "resuming": "正在恢复 {{platform}} 会话",
+    "waiting": "正在等待 {{platform}} 响应",
+    "switching": "正在切换 {{platform}} 账号",
+    "quota": "当前账号额度不足或已限流，正在换号",
+    "auth": "当前账号授权不可用，正在换号",
+    "seconds": "{{count}} 秒"
+  },
+  "acpSwitch": {
+    "turnTimeout": "连续 {{seconds}} 秒未收到 {{platform}} 的新进度，本次请求已超时。可在当前对话中继续。",
+    "connectionClosed": "{{platform}} CLI 连接意外中断。可在当前对话中继续。",
+    "noFinalAnswer": "模型没有返回最终答复。可在当前对话中继续。",
+    "continuationConflict": "{{platform}} 无法核对本次会话或工具结果。请在当前对话补充一条消息，已执行的操作不会自动重放。",
+    "noAnswer": "模型查阅历史后停止了，未返回答复。可在当前对话中继续。",
+    "platform": "正在从 {{from}} 切换到 {{to}}，将按需查阅当前对话的历史记录。",
+    "account": "{{to}} 账号已变更，正在恢复原会话。",
+    "quota": "当前 {{to}} 账号额度不足或触发限流，正在换号继续。",
+    "auth": "当前 {{to}} 账号授权不可用，正在换号继续。"
+  },
   "antigravityLaunch": {
+    "reloadUnconfirmed": "账号已切换，未能确认后台服务已重载。请手动重启目标客户端。",
+    "desktopRestartRequired": "账号已切换。请关闭并重新打开 Antigravity 桌面端，使新账号生效。",
+    "standaloneAcp": "同步独立 ACP / IDE 插件",
+    "standaloneAcpReconnect": "重新连接独立 ACP 后，新会话将使用这个账号。",
+    "standaloneAcpFailed": "客户端账号已切换，但独立 ACP 同步失败。{{error}}",
+    "standaloneAcpReauthorize": "此账号缺少 ACP 所需权限，请重新授权 Google 账号。",
+    "standaloneAcpAccountChanged": "当前账号已变更，请重新选择要同步的账号。",
+    "standaloneAcpRelativeHome": "请将 GEMINI_HOME 设置为绝对路径。",
+    "desktopLanguage": "桌面界面语言",
+    "desktopLanguageTooltip": "仅在本机修改桌面客户端的界面语言，不向 Google 官方接口发起请求。",
+    "desktopLanguageEnglish": "英文",
+    "desktopLayout": "页面布局",
+    "desktopLayoutEngineering": "软件工程",
+    "desktopLayoutKnowledge": "知识工作",
+    "desktopPermission": "本机默认权限",
+    "desktopPermissionReview": "请求审核",
+    "desktopPermissionDefault": "默认",
+    "desktopPermissionAuto": "自动",
+    "desktopPermissionTurbo": "全自动",
+    "desktopQuotaCapsule": "额度胶囊",
+    "desktopQuotaCapsuleRecommended": "推荐",
+    "desktopQuotaCapsuleTooltip": "无需依赖 Cockpit 自动刷新，直接从当前运行的 Antigravity 应用读取状态并自动刷新 Cockpit 内的配额；即使关闭“配额自动刷新”也能正常工作。",
+    "desktopQuotaCapsuleEnabledTooltip": "仅在使用 Cockpit Tools 启动 Antigravity 时生效。",
+    "restoreDesktopDefaults": "恢复客户端默认",
+    "desktopSettingsHint": "从 Cockpit Tools 启动 Antigravity 桌面版时，应用布局和本机默认权限。",
+    "showCommonSettings": "显示常用功能",
+    "showCommonSettingsHint": "在账号总览显示桌面语言、布局、权限和额度胶囊。",
+    "hideCommonSettings": "关闭常用功能",
+    "hideCommonSettingsConfirm": "关闭后，账号总览会隐藏这块。可在右上角的快速设置中重新开启「显示常用功能」。",
+    "desktopLanguageChinese": "简体中文",
     "initializeTitle": "Antigravity IDE 尚未初始化",
     "initializeThenSwitch": "先打开 IDE，初始化后即可切号。",
     "initializeThenBind": "初始化后即可绑定账号。",
@@ -9,13 +217,11 @@
     "initializeWaiting": "正在等待 Antigravity IDE 初始化。完成后可手动继续。",
     "initializeRetry": "初始化尚未完成。请确认 IDE 已打开，再重试。",
     "pathLabel": "启动路径",
-    "pathConfigured": "已配置",
-    "pathDetected": "自动检测",
-    "pathInvalid": "已配置的路径无效",
-    "pathCheckFailed": "路径检测失败",
-    "pathSaveAndRetry": "保存并重试",
     "switchAndCopy": "切换并复制",
     "sharedInstanceStart": "切换共享账号并启动",
+    "desktopSwitchHint": "仅切号会更新登录凭据，不会重启。已打开的客户端可能仍使用原账号。切换并启动会重新打开客户端。若项目列表为空，请先核对账号和实例。",
+    "desktopSignInHint": "此账号保存的 Google 授权缺少新版 Antigravity 桌面端所需的权限。如果客户端自动退出登录，请用 Google 重新授权此账号。",
+    "ideSharedAccountHint": "Antigravity IDE 2.6 及以上版本的所有实例共用 Google 登录。在这里切号也会影响其他已打开的实例。",
     "sharedInstanceHint": "其他已打开的 Antigravity 实例会继续运行，也可能同步到新账号。",
     "sharedInstanceRestart": "只重启选中的实例。",
     "lastSharedAccount": "最近切换的共享账号",
@@ -24,9 +230,9 @@
     "sharedInstanceStarted": "共享登录已更新，启动请求已发送。",
     "sharedInstanceLaunchFailed": "共享登录已更新，但实例启动失败：{{error}}",
     "sharedCopySource": "复制所选实例的配置目录。",
-    "quickSwitchSetting": "适用于 Antigravity IDE 快捷切号。通过账号弹框切换时，每次可单独选择是否启动。",
     "title": "选择客户端",
     "switchOnly": "仅切号",
+    "desktopAccountSelected": "Cockpit 已选择 {{email}}，请在 Antigravity 中确认实际登录账号。",
     "switchAndLaunch": "切换并启动",
     "homeDirectory": "用户主目录",
     "invalidDirectory": "请选择存在的文件夹。",
@@ -34,10 +240,51 @@
     "shared": "以下客户端共用 Google 登录：{{clients}}。",
     "sharedHint": "共用 Google 登录的客户端可能会一起切号。",
     "clientOnly": "此客户端使用独立登录。",
+    "isolateCli": "为 CLI 使用独立登录",
+    "isolatedHint": "仅此 CLI 使用所选账号，不切换桌面端和默认 CLI。每个账号有独立的主目录、配置和历史记录。",
+    "launchIsolated": "独立启动",
+    "isolatedVersion": "请检查或更新官方 agy 后再使用独立登录。",
+    "isolatedFailed": "无法准备独立的 CLI 配置，请检查目录权限后重试。",
     "cliAuth": "agy 按自身认证设置启动。若已配置 API Key 或 Google Cloud 凭据，会优先使用该认证方式。",
     "cliMissing": "未找到 agy，请安装官方 Antigravity CLI 后重试。",
     "terminalFailed": "无法准备终端。{{error}}",
-    "switchedTerminalFailed": "账号已切换，但终端未打开。{{error}}"
+    "switchedTerminalFailed": "账号已切换，但终端未打开。{{error}}",
+    "quickSwitchSetting": "适用于 Antigravity IDE 快捷切号。通过账号弹框切换时，每次可单独选择是否启动。",
+    "syncT3Code": "同时替换 T3 Code 中的 Antigravity 账号",
+    "syncT3CodeHint": "同步更新本地 T3 Code 的 Antigravity 提供方凭据（兼容 Team / 统一授权）。",
+    "t3CodeSyncFailed": "客户端账号已切换，但同步 T3 Code 失败。{{error}}",
+    "t3CodeSyncedLive": "已同步 T3 Code（实时生效）",
+    "t3CodeSyncedSaved": "已同步 T3 Code（下次启动或重载生效）",
+    "t3CodeNotFound": "未检测到 T3 Code 安装或本地数据目录。"
+  },
+  "relayProbe": {
+    "title": "检测模型",
+    "passed": "上次可用",
+    "failed": "检测失败",
+    "cost": "每个账号会发起一次真实对话，可能消耗额度。自动模式优先使用启动模型。",
+    "incomplete": "部分检测未完成，请检查账号配置后重试。"
+  },
+  "pelicanMonitor": {
+    "title": "定时检测",
+    "help": "启用后立即检测，之后仅在 Cockpit 运行时按间隔发送一道三项推理题，会消耗额度。连续两次可评分的结果答错才通知，恢复时再提醒。结果仅供参考。",
+    "pending": "待复测",
+    "suspect": "疑似降智",
+    "recovered": "已恢复正常",
+    "failed": "请求失败",
+    "unscored": "无法评分",
+    "window": "可能的变化区间",
+    "first": "首次异常",
+    "intervalError": "请输入有效的正整数分钟数。"
+  },
+  "sessionWakeup": {
+    "help": "通过 Cockpit 启动默认 Codex 桌面实例并保持登录。到时会在每个所选会话里发送一次下方提示，忙碌或等待确认的会话会跳过。",
+    "wrongAccount": "当前桌面登录与任务账号或工作空间不符，未发送提示。请核对默认实例。",
+    "choose": "至少选择一个会话。",
+    "api": "API Key 可定时续跑。按额度重置触发需要账号提供重置时间。",
+    "prompt": "继续完成上次未完成的任务。",
+    "confirm": "立即执行“{{name}}”并向 {{count}} 个会话分别发送续跑提示？",
+    "count": "已选 {{count}} 个会话",
+    "result": "会话已启动 {{success}}，未确认启动 {{failed}}"
   },
   "pelican": {
     "caseKinds": {
@@ -126,7 +373,11 @@
       "historyMissing": "未找到测试记录",
       "invalidId": "记录标识无效",
       "providerUnavailable": "供应商或已保存的 API Key 不可用。",
-      "providerChanged": "供应商地址或协议已变更，请新建测试。"
+      "providerChanged": "供应商地址或协议已变更，请新建测试。",
+      "fingerprintDataUnavailable": "无法加载指纹参考库，请检查网络后点击更新重试。",
+      "fingerprintImageRequired": "开启图片挑战模式前需要先完成题目图片渲染。",
+      "fingerprintImageFailed": "挑战图片渲染失败。",
+      "fingerprintProbeUnavailable": "该目标当前不支持分词器探测。"
     },
     "title": "账号测智",
     "description": "同题并行比较账号表现，单题结果不能判定账号降智。",
@@ -134,6 +385,10 @@
     "effort": "思考强度",
     "concurrency": "并发数",
     "prompt": "提示词",
+    "pinPrompt": "固定自定义题目",
+    "replacePinnedPrompt": "替换已固定题目",
+    "unpinPrompt": "取消固定题目",
+    "savePromptFailed": "自定义题目保存失败，请重试。",
     "accounts": "测试账号",
     "accountHelp": "测试会发送消息并消耗各账号额度；API Key 与仅网页会话账号不参与。",
     "emptyAccounts": "暂无可测试账号",
@@ -195,9 +450,153 @@
     "providerModelMismatch": "模型不一致：请求 {{requested}}，返回 {{responded}}。",
     "providerSearch": "搜索供应商或 Key 名称",
     "providerEmpty": "没有匹配的供应商",
-    "providerClear": "清空选择"
+    "providerClear": "清空选择",
+    "fingerprint": {
+      "modeSwitchAria": "测试模式",
+      "modeBenchmark": "能力测智",
+      "modeFingerprint": "模型指纹",
+      "resultsTitle": "模型指纹检测结果",
+      "description": "基于 Dubias 三轮随机数字输出偏好识别底层模型。支持在同一批次中混合对比官方 OAuth 账号与第三方 API 供应商。",
+      "disclaimer": "置信度为 Dubias 参考库内的闭集相对概率，仅供交叉验证，不能单独证明模型真实身份。",
+      "bankTitle": "Dubias 参考库",
+      "bankReady": "{{models}} 个参考模型 · 更新于 {{date}}",
+      "bankWillDownload": "尚未下载（首次检测将自动下载约 7.5 MB 压缩参考库）",
+      "bankRefresh": "检查更新",
+      "bankDownloadNow": "立即下载",
+      "bankModels": "{{count}} 个参考模型",
+      "bankBuiltAt": "构建时间",
+      "sourceAccounts": "官方账号",
+      "sourceProviders": "API 供应商",
+      "mixedBatchHint": "两个页签可同时勾选，在同批次内并排对比。",
+      "accountModel": "官方账号模型",
+      "advancedOptions": "高级选项",
+      "imageModeLabel": "图片挑战模式",
+      "imageModeHelp": "将提示词渲染为随机样式灰度 PNG，降低中转站文本关键词拦截风险。需要支持视觉输入的模型。",
+      "imageModeBadge": "图片模式",
+      "tokenizerOptionLabel": "差分分词器探测",
+      "tokenizerOptionHelp": "额外发送约 12–22 次短请求，识别底层分词器并检测输入基线是否漂移。",
+      "tokenizerLabel": "分词器",
+      "tokenizerProbing": "探测中 {{done}}/{{total}}",
+      "tokenizerClass": "分词器类别",
+      "rawTokenizerReport": "原始分词器报告",
+      "requestSummary": "{{targets}} 个目标 · {{requests}} 次主检请求",
+      "probeExtraSummary": "另最多 {{max}} 次分词器探针",
+      "preparingImages": "正在渲染挑战图片…",
+      "startAction": "开始指纹检测",
+      "requested": "请求模型",
+      "returned": "返回模型",
+      "challengeIndex": "挑战 {{index}}",
+      "prediction": "指纹预测",
+      "probUnavailable": "未校准",
+      "sequencePassed": "序列检查通过",
+      "baselineDriftHint": "相同基线请求的输入 Token 数发生变化（{{start}} → {{end}}）。渠道可能存在动态附加内容、路由切换或用量统计差异，结果需谨慎参考。",
+      "baselineRange": "首尾基线 Token：{{start}} → {{end}}",
+      "stopProbe": "停止副检",
+      "inspectDetails": "查看详情",
+      "detailOverview": "候选排名",
+      "detailSamples": "三次采集",
+      "detailTokenizer": "分词器报告",
+      "transport": "传输通道",
+      "family": "模型家族",
+      "probability": "置信度",
+      "score": "得分",
+      "phase": {
+        "preparing": "正在准备参考库…",
+        "sampling": "正在并行采集 3 轮挑战…",
+        "scoring": "正在计算指纹排名…",
+        "probing": "正在执行分词器探测…",
+        "finished": "已完成"
+      },
+      "verdict": {
+        "match": "与请求型号一致",
+        "same_family": "同家族，型号存在差异",
+        "mismatch": "指纹与声称型号差异较大",
+        "low_confidence": "置信度较低",
+        "unlisted": "参考库未收录该型号",
+        "not_model": "数字序列异常，已扣留排名",
+        "unscorable": "有效数字不足，无法评分"
+      },
+      "warning": {
+        "response_model_changed": "检测期间返回型号发生变化",
+        "low_confidence": "置信度低于 75%",
+        "sequence_rejected": "数字序列异常",
+        "baseline_drift": "输入基线漂移",
+        "partial_samples": "部分样本有效",
+        "calibration_unavailable": "置信度校准不可用",
+        "claimed_model_unlisted": "声称型号未收录"
+      },
+      "tokenizerStatus": {
+        "pending": "等待探测",
+        "running": "探测中",
+        "completed": "已完成",
+        "stopped": "已提前停止",
+        "unavailable": "渠道未提供输入用量",
+        "failed": "探测失败"
+      },
+      "effortDefault": "默认（不发送）",
+      "effortNone": "关闭",
+      "effortMinimal": "极低"
+    }
+  },
+  "proxyManagement": {
+    "subtitle": "管理共用的代理资源、默认出口和账号绑定。",
+    "defaultProxy": "默认代理",
+    "platformRules": "平台规则",
+    "scope": "应用范围",
+    "all": "应用内全局",
+    "selected": "仅选定平台",
+    "scopeHint": "选定模式只应用到已勾选平台接入的请求和由 Cockpit 启动的客户端。",
+    "defaultHint": "为支持代理的请求和受管客户端设置默认出口。独立绑定优先。",
+    "inheritsDefault": "跟随默认代理",
+    "platformProxy": "平台代理",
+    "platformProxyHint": "用于 Cockpit 的平台请求及由 Cockpit 启动的客户端。已设置的账号代理优先。",
+    "inheritsPlatform": "跟随平台代理",
+    "inheritsPlatformHint": "平台代理启用时使用平台代理，否则跟随默认代理设置。"
   },
   "common": {
+    "weeklyResetSoonFirst": "周额度最先重置优先",
+    "remainingQuota": "剩余额度",
+    "secondUnit": "秒",
+    "diagnosticOriginal": "错误原文",
+    "quickActions": {
+      "customize": "自定义快捷操作",
+      "pin": "固定到前面",
+      "unpin": "取消固定",
+      "reorder": "拖动调整顺序",
+      "auto": "允许自动显示",
+      "hide": "收进更多",
+      "fill": "自动填充空位",
+      "provider": "切换供应商",
+      "path": "启动路径",
+      "failed": "保存失败，请重试",
+      "pinned": "已固定",
+      "automatic": "有空位时显示",
+      "more": "仅在更多中",
+      "shortOnSpace": "空间不足，已移至更多"
+    },
+    "moreActions": "更多操作",
+    "activeFilters": "筛选 · {{count}}",
+    "commonSettings": "常用设置",
+    "automation": {
+      "invalidPlatform": "未知账号平台。运行 cockpit-cli account platforms 查看支持的平台 ID。",
+      "hostUnavailable": "请启动使用此数据目录的 Cockpit Tools 桌面端后重试。",
+      "responseTimeout": "Cockpit Tools 未在限时内返回结果。重复修改前，请先核对当前状态。",
+      "versionMismatch": "CLI 与桌面端的账号自动化协议版本不一致，请同步更新。",
+      "hostFeatureUnavailable": "请更新 Cockpit Tools 桌面端以使用此功能。",
+      "unauthorized": "本机账号自动化请求鉴权失败。",
+      "invalidAccountId": "请传入所选平台或 API 服务成员列表中的账号 ID。",
+      "accountNotFound": "在所选平台中未找到该账号。",
+      "invalidTag": "标签不能为空，且长度不能超过 20 个字符。",
+      "groupNotFound": "未找到指定的 Codex 账号分组。",
+      "groupNameAmbiguous": "存在多个同名 Codex 账号分组，请改用分组 ID。",
+      "operationFailed": "Cockpit Tools 未能完成操作，请查看应用日志。",
+      "appPathMissing": "请在 Cockpit Tools 中设置客户端路径后重试切号。",
+      "appPathMissingAfterSwitch": "账号已切换，请先设置客户端路径再启动。",
+      "switchBusy": "该客户端正在切号，请等待完成后重试。",
+      "quotaUnsupported": "此账号类型无法通过该命令实时刷新额度，可去掉 --refresh 查询上次保存的额度。",
+      "quotaRefreshFailed": "最新额度刷新失败，可去掉 --refresh 查询上次保存的额度。"
+    },
+    "previewTruncated": "预览仅显示部分内容。复制或下载将包含完整 JSON。",
     "collapseAll": "全部收起",
     "expandAll": "全部展开",
     "syncing": "同步中…",
@@ -221,6 +620,7 @@
     "dataQueryBusy": "数据正在处理中，请稍后重试。",
     "historyRestoring": "正在恢复历史记录…",
     "apiBudget": {
+      "sharedPool": "共享额度",
       "keyScope": "当前 Key",
       "upgradeRequired": "请升级网关所在电脑的 Cockpit Tools，以查看统计和请求记录。",
       "gatewayName": "Cockpit 网关",
@@ -259,16 +659,47 @@
       "resetsAt": "下次重置",
       "offline": "离线 · 显示缓存"
     },
+    "operationFailedTitle": "操作失败",
     "networkErrors": {
+      "recoveryExhausted": "连接上游时多次失败或超时，本次自动重试已停止。请检查代理或网络后重试；此错误不代表账号额度耗尽。",
       "upstream": "上游服务",
       "proxyConnection": "通过代理“{{proxy}}”连接 {{target}} 失败，可能与代理或网络有关，请检查代理或更换节点后重试。",
       "proxyTimeout": "通过代理“{{proxy}}”连接 {{target}} 超时，可能与代理或网络有关，请检查代理或更换节点后重试。",
       "proxyAuth": "代理“{{proxy}}”认证失败，请检查代理用户名或密码。",
       "localProxyUnavailable": "无法连接本地代理“{{proxy}}”，请检查代理服务是否运行。",
       "directConnection": "连接 {{target}} 失败，请检查网络后重试。",
-      "directTimeout": "连接 {{target}} 超时，请检查网络后重试。"
+      "directTimeout": "连接 {{target}} 超时，请检查网络后重试。",
+      "upstreamPayloadTooLarge": "请求体积（{{size}}）超出上游限制，请求已被拒绝。可尝试压缩会话历史后重试。如果压缩也失败，请新建会话，只带入简短摘要。",
+      "deepseekCompactionTooLarge": "此会话在 DeepSeek 的请求大小上限内无法完成压缩。请新开会话并带上必要的上下文。",
+      "recoveryExhaustedLargeRequest": "当前请求体积较大（{{size}}），连接上游时多次失败或超时，本次自动重试已停止。可能是历史对话或图片数据过多导致上传或等待响应超时，建议先压缩会话或新开对话后重试；此错误不代表账号额度耗尽。",
+      "proxyLargeRequestTimeout": "通过代理“{{proxy}}”向 {{target}} 发送较大请求（{{size}}）超时，可能因历史对话或图片体积过大导致上传或上游处理超时，建议压缩会话、新开对话或检查代理。",
+      "directLargeRequestTimeout": "向 {{target}} 发送较大请求（{{size}}）超时，可能因历史对话或图片体积过大导致上传或上游处理超时，建议先压缩会话或新开对话后重试。"
     },
     "codexUsage": {
+      "choiceCatalogMissing": "指定账号的模型目录缺少当前模型。供应商测试使用临时路由，请将模型加入供应商目录并保存，再重试。",
+      "averageRemaining": "平均剩余",
+      "choiceNext": "后续请求",
+      "choiceAuto": "自动选择",
+      "choiceHint": "仅影响当前会话，从下次请求开始使用所选账号。",
+      "choiceUnavailable": "指定账号不可用或不支持当前模型，请改选账号或恢复自动选择。",
+      "choiceHistory": "当前历史无法安全转到指定账号。请恢复自动选择，或在新会话中使用该账号。",
+      "choiceFailed": "暂时无法确认账号选择，请刷新核实。",
+      "choiceChanged": "其他窗口已更改此会话的账号，请刷新后再选。",
+      "choiceSaved": "已保存，下次请求生效。",
+      "choiceEmpty": "当前平台没有可选账号。",
+      "fiveHourRemaining": "5 小时剩余额度",
+      "weeklyRemaining": "每周剩余额度",
+      "sonnetWeeklyRemaining": "Sonnet 每周剩余额度",
+      "updatedAt": "更新于 {{time}}",
+      "justNow": "刚刚",
+      "resetsSoon": "即将重置",
+      "apiServiceStopped": "Codex API 服务未运行",
+      "apiServiceSyncPending": "等待 Codex API 服务同步",
+      "responseSpeed": "正文速度",
+      "overallSpeedWithThinking": "含思考总速度",
+      "streamingSpeed": "流式速度",
+      "contextShort": "上下文",
+      "contextWindowPending": "待确认",
       "title": "额度与用量",
       "session": "当前会话",
       "available": "可用",
@@ -282,6 +713,9 @@
       "aggregateHint": "各账号窗口剩余百分比之和，不按套餐容量加权。颜色遵循账号总览：≥80% 绿，≥40% 黄，≥10% 橙，低于10% 红；未知值不着色。",
       "waiting": "等待会话用量记录",
       "refreshFailed": "额度刷新失败，已保留上次结果。请重试。",
+      "accountRefreshFailed": "账号额度刷新失败，请重试。",
+      "quotaReadFailed": "无法读取最新额度，请重试。",
+      "quotaReadAfterRefreshFailed": "账号额度已刷新，但无法读取最新统计。",
       "refreshPartial": "部分账号额度刷新失败，已保留可用结果。",
       "hostUnavailable": "Cockpit Tools 未连接，已暂停刷新。",
       "refreshing": "刷新中…",
@@ -323,6 +757,9 @@
       "success": "成功",
       "failed": "失败",
       "cancelled": "取消",
+      "clientDisconnected": "客户端已断开",
+      "upstreamOverloaded": "上游服务过载",
+      "requestServiceUnavailable": "服务不可用",
       "incomplete": "流未完成",
       "recovered": "已回退",
       "official": "官方授权",
@@ -339,7 +776,14 @@
       "averageSpeed": "平均输出速度",
       "serviceUnavailable": "API 服务暂不可用，请重试。",
       "tierAdjusted": "已调整为标准",
-      "averageCache": "平均缓存命中率"
+      "averageCache": "平均缓存命中率",
+      "ownerQuotaExhausted": "原账号的额度已用尽。请等待额度重置，或使用有可用额度的账号开启新对话。",
+      "ownerQuotaResendInput": "上一轮响应所属账号已达使用上限，请去掉 previous_response_id 后重新发送完整对话输入。",
+      "choicePinned": "已指定",
+      "choicePool": "池合计",
+      "choiceExhausted": "额度耗尽",
+      "choiceExhaustedHint": "指定账号的额度已用尽。可改选账号或恢复自动选择。",
+      "choiceRestore": "恢复自动选择"
     },
     "apiKeyAccount": "API Key 账号",
     "status": "状态",
@@ -351,7 +795,21 @@
     "to": "至",
     "dragSortHint": "拖动左侧手柄调整顺序，松开后自动保存。",
     "dragSortFilteredHint": "清除搜索后可调整顺序。",
+    "recycleJob": {
+      "running": "删除中",
+      "paused": "已暂停",
+      "failed": "部分失败",
+      "completed": "删除完成",
+      "retryFailed": "重试失败项",
+      "pause": "暂停",
+      "resume": "继续",
+      "clear": "清理",
+      "summary": "已处理 {{completed}} / {{total}}，失败 {{failed}}",
+      "actionFailed": "批量删除操作失败：{{error}}"
+    },
     "recycleBin": {
+      "allPlans": "全部套餐",
+      "matchCount": "显示 {{visible}} / 共 {{total}} 个账号",
       "loadTimeout": "读取回收站超时，请刷新重试。",
       "refreshFailed": "账号已恢复，但账号列表刷新失败，请重新加载账号列表。",
       "moveStarted": "已开始移入回收站（{{count}} 个账号）",
@@ -393,6 +851,16 @@
       "invalidAccountId": "账号 ID 不能为空。"
     },
     "confirm": "确认",
+    "colors": {
+      "purple": "紫色",
+      "blue": "蓝色",
+      "teal": "青色",
+      "orange": "橙色",
+      "pink": "粉色",
+      "red": "红色",
+      "green": "绿色",
+      "indigo": "靛蓝"
+    },
     "cancel": "取消",
     "cancelling": "正在取消...",
     "cancelled": "已取消",
@@ -410,6 +878,8 @@
     "back": "返回",
     "open": "打开",
     "copy": "复制",
+    "copyFailed": "复制失败，请重试",
+    "openLinkFailed": "无法打开链接",
     "copied": "已复制",
     "add": "添加",
     "enable": "启用",
@@ -454,6 +924,14 @@
       "action": "查看详情"
     },
     "shared": {
+      "accountSync": {
+        "title": "同步到 {{destination}}",
+        "dialogTitle": "同步账号",
+        "source": "来源",
+        "destination": "目标",
+        "confirmMessage": "将同步来源中的全部账号，并更新目标列表中已有的同一账号。",
+        "confirm": "确认同步"
+      },
       "quotaCategories": {
         "other": "其他",
         "extra": "加量包",
@@ -479,19 +957,29 @@
         "clearLogs": "清空",
         "historyLoadFailed": "读取自动签到记录失败：{{message}}",
         "historyLoading": "正在读取自动签到记录...",
-        "noHistory": "暂无近 30 天的自动签到记录"
+        "noHistory": "暂无近 30 天的自动签到记录",
+        "durationMs": "{{ms}} 毫秒",
+        "durationSeconds": "{{seconds}} 秒",
+        "durationTitle": "累计签到耗时",
+        "logSuccess": "成功 ({{done}}/{{total}})",
+        "logPartial": "部分成功 ({{done}}/{{total}})",
+        "logIncomplete": "未完成",
+        "detailSuccess": "签到成功",
+        "detailAlreadyClaimed": "今日已领",
+        "detailError": "签到异常"
       },
       "addAccount": "添加账号",
       "columns": {
         "actions": "操作",
         "plan": "订阅",
-        "addOnPromptCredits": "Add-on prompt credits",
-        "credits": "制作人员",
+        "addOnPromptCredits": "附加提示词积分",
+        "credits": "积分",
         "email": "邮箱",
-        "promptCredits": "User Prompt credits",
-        "creditPackage": "附加 Credits",
+        "promptCredits": "提示词积分",
+        "creditPackage": "附加积分",
         "sharedCreditPackage": "共享资源包",
         "account": "账号",
+        "activityTime": "时间",
         "createdAt": "创建时间",
         "userId": "用户 ID"
       },
@@ -533,7 +1021,8 @@
         "empty": "导入内容为空。",
         "sizeLimit": "导入文件不能超过 {{limit}} MiB。",
         "countLimit": "每次最多导入 {{count}} 个账号。",
-        "itemFailed": "第 {{index}} 条：{{error}}"
+        "itemFailed": "第 {{index}} 条：{{error}}",
+        "invalidJsonAt": "JSON 格式无效，请检查第 {{line}} 行第 {{column}} 列。"
       },
       "externalImport": {
         "bundleInvalidJson": "导入包不是有效 JSON",
@@ -557,7 +1046,7 @@
         "stepFetch": "获取导入包",
         "stepParse": "解析导入内容",
         "stepImport": "导入账号",
-        "stepRefresh": "刷新账号列表",
+        "stepRefresh": "发起刷新",
         "errorsTitle": "失败项",
         "viewAccounts": "查看 Codex 账号",
         "copyErrors": "复制错误",
@@ -585,6 +1074,8 @@
         "title": "没有匹配的账号"
       },
       "oauth": {
+        "reauthorizationRequired": "需要重新授权",
+        "reauthorizationAccountMismatch": "请使用原账号重新授权。",
         "failed": "授权失败",
         "deviceAuth": "设备授权",
         "deviceCode": "设备验证码",
@@ -603,10 +1094,30 @@
         "retry": "重新生成授权信息",
         "timeoutRetry": "刷新授权链接",
         "waiting": "等待授权完成...",
+        "accountSaved": "账号已保存",
+        "accountSaveFailed": "未能保存账号",
+        "checkInApp": "请返回应用查看结果",
+        "copyDeviceCode": "复制验证码",
+        "copyAuthLink": "复制授权链接",
+        "copyAuthFailed": "复制授权链接失败，请重试。",
+        "codeRejected": "此授权码不可用。请重新授权并粘贴新的授权码。",
+        "sessionTimeout": "授权已超时，请重新打开浏览器授权。",
+        "denied": "Google 未授予访问权限，请重新授权。",
+        "copyError": "复制错误信息",
+        "retryLogin": "未能完成登录，请重新打开浏览器授权。",
+        "exchangeNetwork": "无法连接 Google 完成授权。请检查网络和代理，然后重新获取授权码。",
+        "emptyCode": "agy 未收到授权码。请重新打开授权链接，粘贴这次生成的完整授权码。",
+        "codeLabel": "授权码",
+        "confirmCode": "确认授权",
         "manualCallbackLabel": "手动输入回调地址",
-        "manualCallbackPlaceholder": "粘贴完整回调地址，例如：http://localhost:1455/auth/callback?code=...&state=..."
+        "manualCallbackPlaceholder": "粘贴完整回调地址，例如：http://localhost:1455/auth/callback?code=...&state=...",
+        "devtoolsLogin": "微信开发者工具授权登录",
+        "devtoolsDesc": "使用微信扫描二维码并确认登录，即可添加对应的 WorkBuddy Code CN 账号。"
       },
       "refreshAll": "刷新全部",
+      "accountListFailed": "账号列表读取失败",
+      "accountUnreadable": "暂时无法读取账号",
+      "refreshCounts": "刷新完成，成功 {{succeeded}} 个，失败 {{failed}} 个",
       "refreshSuccess": "刷新成功",
       "refreshFailed": "刷新失败：{{error}}",
       "refreshQuota": "刷新配额",
@@ -616,6 +1127,7 @@
         "customReset": "重置自定义顺序",
         "customModalDesc": "拖动账号或使用上下按钮调整展示顺序。",
         "customModalTitle": "自定义账号排序",
+        "weeklyReset": "按周配额重置时间",
         "customSettingsTooltip": "配置自定义顺序",
         "custom": "自定义顺序",
         "dragToReorder": "拖拽排序",
@@ -658,13 +1170,16 @@
         "noData": "暂无配额数据",
         "queryFailed": "配额查询失败",
         "resetDone": "已重置",
-        "hourly": "Inline Suggestions",
-        "weekly": "Chat messages",
+        "hourly": "行内建议",
+        "weekly": "聊天消息",
         "resetAt": "重置：{{time}}",
         "expiresAt": "到期时间：{{time}}",
         "unlimited": "无限额度",
         "leftPercent": "剩余 {{value}}%",
         "weeklyLimitReached": "周额度已用尽",
+        "authExpired": "登录已失效",
+        "authExpiredHint": "请重新授权后继续使用。",
+        "cachedData": "上次成功数据",
         "cachedRefreshFailed": "刷新失败，以下为上次成功数据",
         "cachedNeedsReauth": "⚠️ 账号需完成网页验证以继续使用（以下为上次成功数据）",
         "lastSuccessfulQuery": "上次成功：{{time}}"
@@ -680,13 +1195,13 @@
         "relativeWithAbsolute": "{{relative}} ({{absolute}})"
       },
       "credits": {
-        "leftInline": "{{left}} left",
+        "leftInline": "剩余 {{left}}",
         "availableAiCredits": "可用 AI 积分",
         "periodEndOnly": "周期结束：{{end}}",
         "periodRange": "周期：{{start}} - {{end}}",
         "planEndsIn": "配额周期剩余 {{days}} 天",
         "planEndsUnknown": "配额周期时间未知",
-        "usedLine": "{{used}} / {{total}} used",
+        "usedLine": "已用 {{used}} / {{total}}",
         "planEndsInHours": "{{hours}} 小时后重置"
       },
       "flowNotice": {
@@ -694,8 +1209,8 @@
       },
       "injecting": "注入中...",
       "usage": {
-        "resetLine": "Allowance resets {{dateText}}.",
-        "resetUnknown": "Allowance resets -"
+        "resetLine": "重置日期：{{dateText}}",
+        "resetUnknown": "重置日期暂无"
       },
       "updated": {
         "label": "更新于 {{relative}}前"
@@ -709,6 +1224,30 @@
         "singleToken": "单条示例（Token）",
         "singleJson": "单条示例（JSON）",
         "batchJson": "批量示例（JSON）"
+      },
+      "exposeToCodex": {
+        "action": "接入 Codex",
+        "inProgress": "接入中…",
+        "success": "已接入 Codex",
+        "failed": "接入 Codex 失败：{{error}}"
+      },
+      "authorizationBrowser": {
+        "custom": "自定义浏览器…",
+        "programPath": "浏览器程序路径",
+        "chooseProgram": "选择浏览器程序",
+        "invalidProgram": "请选择现有的应用或可执行文件。",
+        "pickerFailed": "无法打开文件选择器。",
+        "choose": "选择浏览器",
+        "open": "用 {{name}} 打开",
+        "systemDefault": "系统默认浏览器",
+        "remember": "记住此账号的选择",
+        "empty": "未找到支持的浏览器。",
+        "loadFailed": "无法获取已安装的浏览器。",
+        "missing": "所选浏览器不可用，请重新选择。",
+        "saveFailed": "无法保存浏览器选择。",
+        "invalidLink": "请输入有效的 HTTP 或 HTTPS 链接。",
+        "rememberPlatform": "记住此平台的选择",
+        "launchFailed": "无法打开浏览器，请重试。"
       }
     },
     "appName": "Cockpit Tools",
@@ -718,6 +1257,7 @@
     "deleteTagWarning": "确定要从所有账号中移除标签 ",
     "expand": "展开",
     "processing": "处理中...",
+    "selectPage": "全选本页",
     "selectAll": "全选",
     "quota": {
       "weeklyWindow": "Weekly"
@@ -767,7 +1307,17 @@
       "failed": "操作未完成，已保留最近状态，请重试。",
       "loginAttempt": "尚未确认账号的登录",
       "removed": "已移除的本地账号"
-    }
+    },
+    "scrollHorizontally": "左右滚动查看更多",
+    "accountExport": {
+      "summary": "选中 {{total}} 个，已导出 {{exported}} 个，排除 {{excluded}} 个，读取失败 {{failed}} 个",
+      "retry": "重试失败项",
+      "unreadable": "这些账号无法读取，导出文件只包含成功项",
+      "excluded": "以下账号类型不支持导出",
+      "retryFailed": "重试失败，已保留之前读出的账号。",
+      "incomplete": "有 {{count}} 个账号无法读取，导出不完整。"
+    },
+    "accountDeletePending": "已删除 {{count}} 个账号，暂存文件尚未清理。{{error}}"
   },
   "floatingCard": {
     "selectPlatform": "切换平台",
@@ -804,6 +1354,7 @@
       "switchFailed": "切换失败：{{error}}",
       "stopInstanceBeforeSwitch": "请先停止实例再切换账号",
       "pinFailed": "置顶设置失败：{{error}}",
+      "saveCloseFailed": "未能保存关闭偏好。{{error}}",
       "closeFailed": "关闭失败：{{error}}"
     },
     "hiddenNotification": {
@@ -816,7 +1367,90 @@
       "dontAskAgain": "不再提示"
     }
   },
+  "geminiDesktop": {
+    "title": "Gemini 桌面端",
+    "accountsLoadFailed": "读取 Gemini 账号失败",
+    "detected": "已检测到 Gemini",
+    "launchUnavailable": "此设备无法启动 Gemini 桌面端",
+    "launchFailed": "打开 Gemini 失败。",
+    "nativeAccountManagementUnavailable": "此设备不支持在客户端切换账号。",
+    "openAccountPicker": "在 Gemini 中选账号",
+    "accountPickerHelp": "打开 Gemini 的账号选择器，可在客户端登录或切换账号。",
+    "launchOnSwitch": "切号后打开 Gemini",
+    "manageAccounts": "管理 Gemini 账号",
+    "noCurrentAccount": "暂无当前 Gemini 账号",
+    "switchAndLaunch": "切号并打开 Gemini",
+    "switchSucceeded": "已切换 Gemini 账号",
+    "switchFailed": "切换 Gemini 账号失败",
+    "switchLaunchFailed": "已切号，打开 Gemini 失败",
+    "sessionRejected": "账号已写入。Gemini 登录会话建立失败。",
+    "sessionUnconfirmed": "Gemini 已打开，登录状态待确认。",
+    "refreshSucceeded": "已刷新 {{count}} 个账号的用量",
+    "refreshFailed": "刷新 Gemini 用量失败",
+    "deleteFailed": "删除 Gemini 账号失败",
+    "noteSaveFailed": "保存备注失败",
+    "tagsSaveFailed": "保存标签失败",
+    "auxEmailLabel": "辅助邮箱",
+    "noteReadFailed": "读取 Gemini 备注失败。",
+    "fiveHour": "当前用量（5h）",
+    "weekly": "每周限额",
+    "usedPercent": "已使用 {{percent}}%",
+    "resetTime": "重置时间：{{time}}",
+    "remainingUnits": "剩余 {{remaining}} / {{cap}}",
+    "aiCredits": "AI 点数",
+    "remainingCredits": "剩余点数：{{credits}}",
+    "creditsExpire": "到期时间：{{time}}",
+    "overageEnabled": "超额时使用 AI 点数：{{status}}",
+    "staleUsage": "显示上次成功获取的用量",
+    "usageUnavailable": "用量暂不可用",
+    "usagePage": "官方用量页",
+    "usageOpenFailed": "打开用量页失败",
+    "authorizationPending": "待授权",
+    "authorizationRequired": "需要重新授权",
+    "authorize": "去授权",
+    "authSource": "授权来源",
+    "authSources": {
+      "oauth": "Gemini OAuth 授权",
+      "local_client": "本机 Gemini",
+      "refresh_token": "刷新令牌",
+      "antigravity_import": "从 Antigravity 导入"
+    },
+    "localAlias": "本地账号标识",
+    "oauthStartFailed": "创建 Gemini 授权会话失败",
+    "oauthCompleteFailed": "Gemini 授权未完成，请重新发起",
+    "oauthOpenFailed": "打开授权链接失败",
+    "oauthWaiting": "等待浏览器授权回调",
+    "oauthCallbackFailed": "回调提交失败，请检查 URL 或授权码",
+    "sessionCloud": "主聊天会话由当前 Google 账号通过 Gemini 云端同步。切号时，各账号保留独立 userAlias 对应的本地目录。",
+    "sessionCodeMode": "内置 Code Mode（agy）与独立 Antigravity 共用 ~/.gemini/antigravity* 下的会话和 MCP 目录。切号会保留这些目录。",
+    "sessionSingleInstance": "当前支持 Gemini 默认实例。配置、偏好和钥匙串由原生客户端共用。",
+    "flowNoticeTitle": "Gemini 账号管理说明（点击展开/收起）",
+    "flowNoticeDesc": "支持在本机完成 Gemini 账号授权登录与指定账号切换（macOS 支持官方用量查询），切号时按官方客户端落盘规则替换配置并可自动拉起客户端。",
+    "flowNoticePermission": "本机读写与加解密：macOS 读写官方客户端 account_config 与登录钥匙串加密凭据；Windows 保存并原子替换 %APPDATA%\\Gemini 登录会话目录，并在登录完成时通过本机 DPAPI 解密读取认证 Cookie 以识别账号身份，不修改其他应用数据。",
+    "flowNoticeNetwork": "网络与上传范围：OAuth 授权、账号身份识别与官方用量查询仅直连 Google / Gemini 官方接口，不上传本地密钥、Cookie 或聊天记录到任何第三方服务。",
+    "sessionLoginRequired": "已切换到该账号的独立会话槽位并打开 Gemini，首次使用请在窗口中完成一次登录，后续切号将自动免登切换。",
+    "windowsLoginDesc": "点击下方按钮将打开 Gemini 桌面端登录页；完成一次 Google 登录后，Cockpit Tools 会自动保存该账号的本机落盘会话，后续可一键免登切换。",
+    "windowsLoginStart": "打开 Gemini 登录授权",
+    "windowsLoginWaiting": "等待在 Gemini 窗口中完成登录...",
+    "windowsLoginHint": "登录成功进入 Gemini 主界面后将自动识别并保存，请勿提前关闭窗口。",
+    "windowsLoginWindowClosed": "Gemini 窗口已关闭，未检测到登录状态，请重新发起登录。",
+    "windowsSessionAuthRequired": "该账号尚未在本机保存登录会话，请先点击“去授权”在 Gemini 客户端完成一次登录。",
+    "cleanClientRequired": "Gemini 桌面版 OAuth 需自行配置客户端，详见本仓库 README。",
+    "oauthAccountMismatch": "登录的账号与当前重授权目标账号不一致，请使用原账号重试。",
+    "oauthIdentityExists": "该 Google 账号已存在，请勿重复绑定到其他账号。"
+  },
   "nav": {
+    "toolLabels": {
+      "proxy": "代理",
+      "mcp": "MCP",
+      "skills": "技能",
+      "twoFactor": "2FA",
+      "logs": "日志",
+      "settings": "设置"
+    },
+    "gemini": "Gemini",
+    "workbuddy": "WorkBuddy",
+    "cursor": "Grok Build",
     "workbuddyAi": "WorkBuddy AI",
     "overview": "Antigravity IDE",
     "accounts": "账号管理",
@@ -838,16 +1472,18 @@
     "instances": "应用多开",
     "manual": "使用手册",
     "quickUpdate": {
-      "update": "更新",
-      "restart": "重启",
-      "installing": "安装中"
+      "available": "有新版本",
+      "downloading": "下载中",
+      "authorizing": "等待授权",
+      "installing": "安装中",
+      "ready": "重启更新"
     },
     "qoder": "Qoder",
     "trae": "Trae",
     "traeSolo": "TraeWork",
     "traeCn": "Trae CN",
     "traeSoloCn": "TraeWork CN",
-    "codebuddyCn": "CodeBuddy CN",
+    "codebuddyCn": "WorkBuddy Code CN",
     "minimaxcode": "MiniMax Code",
     "switchClassicLayoutEntry": "切换到经典布局",
     "switchClassicLayoutTitle": "切换至经典侧边栏布局",
@@ -857,7 +1493,10 @@
     "2faManager": "2FA 管理",
     "claude": "Claude",
     "openrouter": "OpenRouter",
-    "opencode": "OpenCode"
+    "opencode": "OpenCode",
+    "qoderCn": "Qoder CN",
+    "mcpManager": "MCP 管理",
+    "skillsManager": "技能管理"
   },
   "sponsors": {
     "pageTitle": "赞助商",
@@ -899,9 +1538,17 @@
     "modelsEmpty": "远端暂未配置固定模型列表，保存后可由 Codex 侧按服务能力使用。"
   },
   "apiKeyFun": {
-    "eyebrow": "中转站",
+    "route": {
+      "label": "API 线路",
+      "global": "全球加速（推荐）",
+      "mainland": "大陆优化",
+      "limit": "不支持图片及视频生成",
+      "custom": "自定义"
+    },
+    "partner": "Cockpit 官方合作",
     "title": "APIKEY.FUN 中转站",
-    "description": "Cockpit 官方合作中转站，为用户提供稳定、开放、高性价比的大模型 API 接入服务。支持 Claude、ChatGPT、Grok、Gemini、智谱 GLM、Kimi、DeepSeek 等主流模型，适合在 Codex、Gemini CLI、Claude Code 及其他开发工具中统一配置使用。通过 Cockpit 专属链接注册，可享受最高充值永久 95 折优惠。",
+    "description": "一个 API Key 接入 Claude、ChatGPT、Gemini 等主流模型",
+    "descriptionShort": "多模型统一接入",
     "register": "专属注册链接",
     "docs": "官方文档",
     "viewNow": "立即查看",
@@ -1030,7 +1677,10 @@
       "deploySuccess": "已部署到 Codex：{{count}} 个模型",
       "deployFailed": "部署失败：{{error}}",
       "useKey": "使用密钥",
-      "deleteConfirm": "确定删除已保存密钥“{{name}}”吗？此操作无法撤销。"
+      "deleteConfirm": "确定删除已保存密钥“{{name}}”吗？此操作无法撤销。",
+      "addToGeminiCli": "添加到 Gemini CLI",
+      "geminiCliAdded": "Gemini CLI 已添加",
+      "addToGeminiCliFailed": "添加到 Gemini CLI 失败：{{error}}"
     },
     "prefill": {
       "codexReady": "已填入 APIKEY.FUN 配置，请确认后添加到 Codex。",
@@ -1067,12 +1717,13 @@
   "platformLayout": {
     "customIconStorageFailed": "无法保存自定义图标，本地存储空间可能已满。删除不再使用的图标后重试。",
     "title": "平台布局",
-    "sidebarSelected": "侧边栏已选择 {{count}}/{{max}}",
-    "sidebarSelectedUnlimited": "侧边栏已选择 {{count}}",
+    "sidebarSelected": "侧边栏 · {{count}}/{{max}}",
+    "sidebarSelectedUnlimited": "已固定 {{count}} 个入口",
     "reset": "恢复默认",
     "tip": "拖拽可排序；最多选择三个平台显示在侧边栏。若只选择一个，侧边栏只显示一个。",
     "tipWithGroups": "拖拽可排序；最多选择 {{max}} 个入口显示在侧边栏。分组子级不参与侧边栏/仪表盘开关，仅用于菜单栏与默认平台切换。",
-    "tipWithSidebarShortcuts": "拖拽可排序。侧边栏最多显示 {{max}} 个入口，分组内的子平台也可以单独显示。",
+    "tipWithSidebarShortcuts": "拖动可调整顺序、固定或取消固定。侧边栏已满时，拖入会替换末尾一项。",
+    "classicSidebarDrop": "拖到这里固定",
     "tipWithGroupsUnlimited": "拖拽可排序；可选择任意数量入口显示在侧边栏。分组子级不参与侧边栏/仪表盘开关，仅用于菜单栏与默认平台切换。",
     "addGroup": "新建分组",
     "editGroup": "编辑",
@@ -1082,7 +1733,7 @@
     "dashboardToggle": "仪表盘显示",
     "enabledToggle": "启用",
     "groupEnabledHint": "批量启用/禁用该分组内的所有平台",
-    "disabledHint": "禁用后该平台的所有自动活动停止，且其在应用设置中的配置项一并隐藏（入口是否显示由「仪表盘」开关单独控制）",
+    "disabledHint": "禁用后停止自动活动并隐藏该平台的设置。是否在工作台显示可单独设置。",
     "enableAll": "全部启用",
     "disableAll": "全部禁用",
     "trayToggle": "菜单栏显示",
@@ -1127,6 +1778,8 @@
     "title": "应用多开",
     "subtitle": "多实例独立配置，多账号并行运行。",
     "defaultName": "默认实例",
+    "readTimeout": "读取实例列表超时，请重试。",
+    "noMatches": "没有匹配的实例",
     "search": "搜索实例",
     "sort": {
       "label": "排序",
@@ -1156,6 +1809,7 @@
       "restartAll": "全部重启",
       "stopAll": "全部关闭",
       "start": "启动",
+      "restart": "重启",
       "stop": "停止",
       "openFolder": "打开目录",
       "edit": "编辑",
@@ -1175,6 +1829,7 @@
       "syncThreads": "将补齐所有实例中缺失的会话，并在目标实例已停止且历史一致时追加新增内容，不覆盖已有字节。分叉历史或运行中目标的已有会话更新会被拒绝。写入前会备份目标文件。确认继续？"
     },
     "status": {
+      "firstLaunchInitializing": "首次启动初始化…",
       "running": "运行中",
       "stopped": "未运行",
       "ready": "已准备",
@@ -1247,6 +1902,8 @@
       "extraArgs": "自定义启动参数",
       "extraArgsPlaceholder": "例如：--disable-gpu --log-level=2",
       "extraArgsDesc": "按空格分隔参数，支持引号包裹",
+      "wslCommand": "WSL 独立启动命令",
+      "wslCommandHint": "在 WSL 终端中运行，首次使用需单独登录。此实例的 Codex CLI 使用独立目录，不会改变桌面端的 WSL 连接。",
       "codexQuickConfig": {
         "title": "上下文与压缩阈值",
         "presetLabel": "配置预设",
@@ -1278,6 +1935,7 @@
         "deselectModel": "取消选择",
         "selectModel": "选择",
         "manageAction": "管理渠道",
+        "chatgptSubscription": "ChatGPT 订阅",
         "missingSource": "路由缺失",
         "disabledSource": "路由已停用",
         "unavailableSource": "账号不可用",
@@ -1344,15 +2002,18 @@
       "empty": "暂无配额缓存"
     },
     "messages": {
+      "firstLaunchTimedOut": "客户端首次启动尚未完成。如客户端要求登录或授权，请完成后再重试。",
       "created": "实例已创建",
       "emptyCreated": "空白实例已创建，请先启动一次后再绑定账号",
       "existingDirCreated": "已使用所选目录创建实例",
       "updated": "实例已更新",
+      "accountAppliesOnLaunch": "实例账号已保存，启动或重启此实例后生效。",
       "deleted": "实例已删除",
       "started": "实例已启动",
       "launchPrepared": "启动命令已准备",
       "codexManagedStoreLaunchUnsafe": "Windows Store 无法可靠传递实例目录，已阻止打开默认账号。请将该实例的启动方式切换为 CLI 后重试。详情：{{detail}}",
       "stopped": "实例已关闭",
+      "startSummary": "本次启动 {{started}} 个，共选中 {{total}} 个实例",
       "startedAll": "已启动所有未运行实例",
       "restartedAll": "已重启运行中的实例",
       "closedAll": "已关闭所有实例",
@@ -1381,7 +2042,8 @@
         "stopPrevious": "停止原实例",
         "prepareCredentials": "准备登录凭据",
         "writeProfile": "写入实例配置",
-        "startClient": "启动 Codex 客户端"
+        "startClient": "启动 Codex 客户端",
+        "checkProxyCountry": "检查出口国家"
       },
       "detail": {
         "checkingInstance": "正在读取实例配置...",
@@ -1463,6 +2125,38 @@
     }
   },
   "settings": {
+    "storageOverview": {
+      "runtimeIncluded": "运行包明细（已计入总量）",
+      "referenced": "发现引用，已保留",
+      "unconfirmed": "用途未确认，已保留",
+      "stalled": "存储扫描连续 30 秒没有进展，已停止。请重试。",
+      "title": "存储总览",
+      "estimated": "估算占用",
+      "available": "磁盘剩余 {{size}}",
+      "updated": "扫描于 {{date}}",
+      "partial": "扫描未完成，显示已统计的占用。",
+      "host": "Cockpit Tools 数据",
+      "worktrees": "工作区",
+      "sessions": "会话",
+      "runtimes": "运行时",
+      "caches": "缓存",
+      "other": "其他",
+      "deletedEstimate": "估算已删除 {{size}}",
+      "freeSpaceChange": "磁盘可用空间变化 {{size}}"
+    },
+    "acpStorage": {
+      "title": "Antigravity 与 WorkBuddy 会话缓存",
+      "active": "使用中（保留）",
+      "runtime": "可清理的运行缓存",
+      "recovery": "可清理的恢复记录",
+      "clearRuntime": "仅清运行缓存",
+      "clearAll": "同时清除恢复记录",
+      "description": "自动跳过使用中的会话。超过 1 GiB 时优先清理最久未用的运行缓存，30 天未使用的会话会连同恢复记录一起清理。",
+      "confirmRuntime": "将永久删除 {{size}} 运行缓存，保留恢复记录。下次续聊可能稍慢。",
+      "confirmAll": "将永久删除 {{size}} 运行缓存和恢复记录。依赖这些记录的客户端可能无法续聊。Codex 原始对话会保留。",
+      "skipped": "部分会话已变化，请重新扫描。",
+      "more": "本次仅列出最早一批可清理数据。清理后可重新扫描。"
+    },
     "instanceCleanup": {
       "title": "实例残留清理",
       "description": "手动扫描受管实例目录，清理未被实例配置或运行中进程引用的数据。不会自动删除。",
@@ -1470,6 +2164,7 @@
       "scanning": "扫描中…",
       "remove": "永久删除",
       "removing": "删除中…",
+      "skippedClients": "无法读取 {{clients}} 的进程信息，已跳过相关平台。请退出这些客户端后重新扫描。",
       "empty": "未发现可清理的残留目录",
       "summary": "发现 {{count}} 个目录，共 {{size}}",
       "confirm": "将永久删除下列目录及其中的会话、工作区和缓存，无法撤销。",
@@ -1496,6 +2191,9 @@
       "languageDesc": "选择界面的显示语言",
       "theme": "应用主题",
       "themeDesc": "切换深色或浅色模式",
+      "modernAccounts": "新版账号界面",
+      "modernAccountsDesc": "统一各平台的页签、平台切换菜单、工具栏和账号卡片。关闭后恢复经典样式。",
+      "modernAccountsSaveFailed": "未能保存界面样式，请重试。",
       "defaultTerminal": "默认终端",
       "defaultTerminalDesc": "CLI 打开时使用的终端",
       "terminalSystem": "跟随系统",
@@ -1504,8 +2202,8 @@
       "sideNavLayoutDesc": "切换原始布局或经典布局",
       "sideNavLayoutOriginal": "原始布局",
       "sideNavLayoutClassic": "经典布局",
-      "themeLight": "浅色 (Light)",
-      "themeDark": "深色 (Dark)",
+      "themeLight": "浅色",
+      "themeDark": "深色",
       "themeSystem": "跟随系统",
       "uiScale": "界面缩放",
       "uiScaleDesc": "调整界面缩放比例（⌘+/⌘- 或 Ctrl+/Ctrl-，⌘0/Ctrl+0 重置）",
@@ -1513,6 +2211,7 @@
       "autoRefresh": "Antigravity IDE 自动刷新配额",
       "codexAutoRefresh": "Codex 自动刷新配额",
       "autoRefreshDesc": "后台自动更新频率",
+      "antigravityAutoRefreshDesc": "通过 agy 定时查询额度。额度胶囊实时同步时跳过当前账号。",
       "codexAutoRefreshDesc": "后台自动更新频率",
       "autoRefreshDisabled": "禁用",
       "autoRefreshCustom": "自定义...",
@@ -1524,11 +2223,16 @@
       "currentAccountRefreshTitle": "当前账号刷新",
       "currentAccountRefreshItemDesc": "仅刷新当前账号，默认 1 分钟。",
       "currentAccountRefreshRequiresAutoRefresh": "需先开启“配额自动刷新”后，才能设置当前账号刷新。",
+      "currentAccountRefreshManagedByQuotaCapsule": "额度胶囊实时更新中。同步停止后恢复后台刷新。",
+      "currentAccountRefreshQuotaCapsuleActiveDisabledFallback": "当前正通过“额度胶囊”实时更新。仅当希望在未连接时进行后台回退轮询时，才需要开启“配额自动刷新”。",
       "closeBehavior": "窗口关闭行为",
       "closeBehaviorDesc": "选择关闭窗口时的默认行为",
       "closeBehaviorAsk": "每次询问",
       "closeBehaviorMinimize": "最小化到托盘",
       "closeBehaviorQuit": "退出应用",
+      "startupAndWindow": "启动与窗口",
+      "trayAndFloating": "托盘与悬浮卡片",
+      "backgroundTasks": "更新与后台任务",
       "startupMinimized": "启动后自动最小化",
       "startupMinimizedDesc": "应用启动完成后自动最小化主窗口，可从 Dock、任务栏或托盘恢复",
       "rememberMainWindowState": "记住主窗口位置和大小",
@@ -1549,7 +2253,7 @@
       "trayIconStyleDesc": "选择系统单色图标或原彩色 App 图标",
       "trayIconStyleTemplate": "单色图标",
       "trayIconStyleColor": "彩色图标",
-      "menuBarLeftClick": "菜单栏图标左键行为",
+      "menuBarLeftClick": "菜单栏左键操作",
       "menuBarLeftClickMenu": "打开原生额度菜单",
       "menuBarLeftClickWindow": "直接打开主窗口",
       "floatingCardStartup": "启动时显示悬浮卡片",
@@ -1592,8 +2296,8 @@
       "codexPathReset": "重置默认",
       "codexSyncWsl": "同步 Codex 到 WSL",
       "codexSyncWslDesc": "切换默认 Codex 账号后，同时把 auth.json 和 config.toml 写入 WSL 的 Codex 配置目录。",
-      "codexAppUiInjection": "显示 API 服务额度",
-      "codexAppUiInjectionDesc": "绑定 API 服务的 Codex 底栏显示所选模型的额度（GPT 5h／周配额、DeepSeek 余额或 Grok 额度）及当前会话的输出速度、缓存命中率。点击可查看额度、会话指标和 API 服务统计，切换当前会话／全部服务的请求记录，查看更多或刷新。会话关联不明或有效计时不足时，对应指标显示 —。需保持 Cockpit Tools 在后台运行；额度更新需要网络。",
+      "codexAppUiInjection": "显示 Codex 底栏额度",
+      "codexAppUiInjectionDesc": "绑定 API 服务后，在 Codex 底栏显示模型额度和会话统计。",
       "codexAppUiInjectionPoolLabel": "账号",
       "codexAppUiInjectionWeeklyLabel": "周",
       "codexAppUiInjectionFiveHourLabel": "5h",
@@ -1646,6 +2350,11 @@
       "codebuddyShareSessionsOnSwitchDesc": "切号时在本机 CodeBuddy 账号间合并本地会话与恢复状态；仅读写本地文件，不上传会话内容。",
       "workbuddyShareSessionsOnSwitch": "切号共享本地会话",
       "workbuddyShareSessionsOnSwitchDesc": "切号时在本机 WorkBuddy 账号间合并本地会话与恢复状态；仅读写本地文件，不上传会话内容。",
+      "workbuddyAiCreditAlert": "当前账号剩余积分比例低于阈值时通知。",
+      "workbuddyAiCreditThreshold": "按剩余积分占总积分的百分比判断。",
+      "workbuddyAiSettingsTitle": "WorkBuddy AI 设置",
+      "workbuddyAiShareSessionsOnSwitch": "切号共享本地会话",
+      "workbuddyAiShareSessionsOnSwitchDesc": "切号时更新本机 WorkBuddy AI 的会话数据库和置顶状态，不上传会话内容。",
       "codebuddyAppPath": "CodeBuddy 启动路径",
       "codebuddyAppPathDesc": "留空则使用默认路径",
       "codebuddyAppPathPlaceholder": "默认路径",
@@ -1733,18 +2442,25 @@
       "grokOpencodeRestartDesc": "覆盖 OpenCode 登录信息后重启，使授权立即生效",
       "grokOpencodeRestartRequiresOverwrite": "请先开启“切换 Grok 时覆盖 OpenCode 登录信息”",
       "ghcpLaunchOnSwitch": "切换 GitHub Copilot 时自动启动 GitHub Copilot App",
-      "antigravityDualSwitchNoRestart": "无感双通道切号（不重启）",
-      "antigravityDualSwitchNoRestartDesc": "切号时同时执行本地落盘与扩展无感切号，不再自动重启 Antigravity IDE。",
-      "codebuddyCnAppPath": "CodeBuddy CN 启动路径",
+      "antigravityDualSwitchNoRestart": "切号时保留窗口",
+      "antigravityDualSwitchNoRestartDesc": "共享登录时重载目标客户端的后台服务，独立 IDE 使用扩展切号。更换代理时可能需要重启客户端。",
+      "codebuddyCnAppPath": "WorkBuddy Code CN 启动路径",
       "codebuddyCnAppPathDesc": "留空则使用默认路径",
       "codebuddyCnAppPathPlaceholder": "默认路径",
-      "codebuddyCnAutoRefresh": "CodeBuddy CN 自动刷新配额",
+      "codebuddyCnAutoRefresh": "WorkBuddy Code CN 自动刷新配额",
       "codebuddyCnAutoRefreshDesc": "后台自动更新频率",
       "codebuddyCnPathReset": "重置默认",
       "codebuddyCnPathSelect": "选择",
-      "codebuddyCnSettingsTitle": "CodeBuddy CN 设置",
+      "codebuddyCnSettingsTitle": "WorkBuddy Code CN 设置",
       "zcodeAppPath": "ZCode 启动路径",
       "zcodeAppPathDesc": "留空则使用默认路径",
+      "t3codeTitle": "T3 Code 设置",
+      "t3codeAppPath": "T3 Code 启动路径",
+      "t3codeAppPathDesc": "留空则使用默认路径",
+      "t3codeAutoRefresh": "T3 Code 配额自动刷新",
+      "t3codeAutoRefreshDesc": "后台配额刷新间隔",
+      "t3codeAppUiInjection": "T3 Code 聊天额度胶囊",
+      "t3codeAppUiInjectionDesc": "通过 Cockpit 启动 T3 Code 后，输入框底部显示当前模型系列和剩余额度。点开可查看账号与用量详情。",
       "qoderAppPath": "Qoder 启动路径",
       "qoderAppPathDesc": "留空则使用默认路径",
       "qoderAppPathPlaceholder": "默认路径",
@@ -1768,11 +2484,9 @@
       "claudeAutoRefresh": "Claude 自动刷新配额",
       "claudeAutoRefreshDesc": "后台自动更新 Claude 账号配额缓存",
       "claudeShareCodeSessionsOnSwitch": "切号时同步 Code 会话列表",
-      "claudeShareCodeSessionsOnSwitchDesc": "切换 macOS 默认 Claude Desktop 的登录账号时，在本地账号之间共享 Code 会话列表。",
+      "claudeShareCodeSessionsOnSwitchDesc": "在 macOS 和 Windows 上切换默认 Claude Desktop 的登录账号时，在本地账号之间共享 Code 会话列表。",
       "claudeAppPath": "Claude Desktop 启动目标",
       "claudeAppPathDesc": "默认实例可使用 Microsoft Store 应用目标；应用多开请选择真实 Claude.exe。",
-      "antigravityLaunchOnSwitch": "切换时启动 Antigravity IDE",
-      "antigravityLaunchOnSwitchDesc": "关闭后切号只写入 Antigravity 默认账号数据，不会关闭、启动或重启应用。",
       "tokenKeeper": "后台授权保活",
       "tokenKeeperDesc": "仅在授权快过期时分批刷新账号 Token，降低大量账号场景下的后台请求压力。",
       "autoImportFromLocal": "本机账号自动导入",
@@ -1805,16 +2519,15 @@
       "webdavAllowedDomainsDesc": "逗号分隔；留空不限制。非空时同步 URL 主机必须匹配",
       "claudeQuotaDisplayRemaining": "Claude 额度显示剩余%",
       "claudeQuotaDisplayRemainingDesc": "默认显示已用百分比；开启后改为显示剩余百分比。自动切号与预警仍按已用比例计算。",
-      "menuBarLeftClick": "菜单栏左键操作",
       "menuBarLeftClickDesc": "右键始终打开额度菜单。",
       "menuBarLeftClickQuotaMenu": "额度菜单",
       "menuBarLeftClickMainWindow": "主窗口",
       "menuBarQuota": "菜单栏显示实时额度",
       "menuBarQuotaDesc": "启用后在菜单栏图标旁显示所选平台当前账号的剩余额度；平台等专属选项在弹框中配置",
-      "menuBarQuotaEnabledDesc": "已启用 · {{platform}} · 显示该平台当前账号剩余额度（多条取最低）",
+      "menuBarQuotaEnabledDesc": "已启用 · {{platform}} · 显示该平台当前账号的可用额度",
       "menuBarQuotaConfigure": "配置",
       "menuBarQuotaModalTitle": "菜单栏额度",
-      "menuBarQuotaModalDesc": "以下为菜单栏额度的专属选项：跟随所选平台当前账号。Codex 当前为 API 服务时显示「API + 池剩余%」；API Key 账号显示「API + 剩余额度」；普通账号显示邮箱前缀与剩余%（多条取最低；低红、中橙、高绿）。",
+      "menuBarQuotaModalDesc": "跟随所选平台当前账号，显示可用窗口期的剩余额度；颜色由最低剩余额度决定。Codex API 服务 / API Key 账号始终显示 API 标签。",
       "menuBarAntigravityMetric": "菜单栏配额",
       "menuBarQuotaLowest": "最低剩余额度",
       "menuBarQuotaPlatform": "额度账号平台",
@@ -1838,18 +2551,43 @@
       "codexPreserveExternalBridgeDesc": "OAuth 切号时保留经本地记录验证的 Codex Web GPT 桥接；默认关闭。",
       "codexEnhancements": {
         "quotaCompat": "混合模式额度兼容",
-        "quotaCompatDesc": "API 服务实例使用可用额度视图，仅调整客户端显示和本地判断；真实上游用量及图像额度不变。此开关仅用于其他 OAuth＋外部 API 混合模式。",
+        "quotaCompatDesc": "API 服务和通过 Cockpit 切换的 OAuth 绑定 API Key 实例始终允许提交文本。上游真实额度和生图限制仍然生效。此开关适用于手动配置的 OAuth 与外部 API 混合模式。",
         "configFailed": "设置读取或保存失败：{{error}}",
+        "predictions": {
+          "ssh": "SSH 远程项目",
+          "sshHint": "需允许 API 渠道。远端使用当前会话的上下文和模型生成建议，会额外消耗额度。",
+          "subscription": "ChatGPT 订阅",
+          "api": "API 渠道",
+          "member": "账号预测",
+          "inherit": "继承默认",
+          "allow": "允许预测",
+          "deny": "禁止预测",
+          "hint": "号池按账号、供应商、渠道类型的顺序应用设置。主会话或预测渠道禁用时，跳过本次建议。",
+          "off": "请先开启原生下一步预测（Tab）。"
+        },
         "nativePredictions": "原生下一步预测（Tab）",
         "nativePredictionsDesc": "默认开启。使用当前对话的 API 供应商和模型生成下一条消息建议，会产生额外的 API 用量。修改后请重启相关 Codex 实例，并保持 Cockpit Tools 运行。"
       },
-      "menuBarLeftClick": "菜单栏左键操作",
-      "menuBarLeftClickDesc": "右键始终打开额度菜单。",
-      "menuBarLeftClickQuotaMenu": "额度菜单",
-      "menuBarLeftClickMainWindow": "主窗口"
+      "menuBarQuotaLayout": "额度布局",
+      "menuBarQuotaLayoutDesc": "横向单行使用较大字体；紧凑双行同时展示两种窗口期剩余额度，节省菜单栏占用空间，仅有一个窗口期时回落为横向单行。",
+      "menuBarQuotaLayoutPreview": "布局示意，额度为示例数据",
+      "menuBarQuotaLayoutHorizontal": "横向单行",
+      "menuBarQuotaLayoutStacked": "紧凑双行",
+      "qoderCnAppPath": "Qoder CN 启动路径",
+      "qoderCnAppPathDesc": "留空则自动检测；切换账号时会自动关闭并重新启动桌面端",
+      "qoderCnAppPathPlaceholder": "默认路径",
+      "qoderCnPathReset": "重置默认",
+      "antigravityLaunchOnSwitch": "切换时启动 Antigravity IDE",
+      "antigravityLaunchOnSwitchDesc": "关闭后切号只写入 Antigravity 默认账号数据，不会关闭、启动或重启应用。",
+      "qoderCnAutoRefresh": "Qoder CN 自动刷新配额",
+      "orcaTitle": "Orca 设置",
+      "orcaAppPath": "Orca 启动路径",
+      "orcaAppPathDesc": "留空则使用默认安装路径"
     },
     "tabs": {
       "general": "通用",
+      "appearance": "外观",
+      "platforms": "平台设置",
       "network": "网络服务",
       "data": "数据管理",
       "about": "关于"
@@ -1915,14 +2653,19 @@
         "usageTitle": "备份占用空间",
         "usageDesc": "统计定时备份和各平台行为快照的本地占用。",
         "usageEmpty": "暂未发现本地备份文件。",
+        "repairUsage": "每个实例保留最近 3 份自动快速修复备份，不受定时备份天数影响。可清理 {{size}}。",
+        "cleanupRepair": "清理旧自动修复备份",
+        "repairConfirm": "清理约 {{size}} 的旧自动修复备份？每个实例保留最近 3 份，手动备份和来源不明的备份不变。",
         "cleanupBehavior": "清理历史行为备份",
-        "behaviorCleanupConfirm": "确认清理历史行为备份？每个平台和实例只保留最新一份，定时 JSON/ZIP 不会被删除。",
+        "behaviorCleanupConfirm": "确认清理历史行为备份？每个平台和实例只保留最新一份，定时 JSON/ZIP 不会被删除。此操作会清理旧版和手动修复备份，新版 Codex 自动快速修复备份单独管理。",
         "sources": {
+          "codexRepair": "Codex 会话修复",
           "scheduled": "定时 JSON/ZIP",
           "behavior": "行为快照",
           "claude": "Claude",
           "codex": "Codex",
           "workbuddy": "WorkBuddy",
+          "workbuddy_ai": "WorkBuddy AI",
           "codebuddy": "CodeBuddy",
           "trae": "Trae",
           "other": "其他"
@@ -1953,6 +2696,7 @@
         "feedback": {
           "running": "正在生成备份...",
           "runSuccess": "备份已保存到 {{path}}",
+          "timeSaveFailed": "未能记录备份时间：{{error}}",
           "runSuccessWithCleanup": "备份已保存到 {{path}}，并清理了 {{count}} 个过期备份",
           "runFailed": "备份失败：{{error}}",
           "deleteSuccess": "备份已删除",
@@ -2074,7 +2818,8 @@
       }
     },
     "network": {
-      "apiTitle": "反重力驾驶舱 API",
+      "externalTitle": "外部网络",
+      "apiTitle": "本机 API",
       "wsService": "WebSocket 服务",
       "wsServiceDesc": "允许外部程序（如 VS Code 插件）连接控制",
       "preferredPort": "首选端口",
@@ -2088,12 +2833,14 @@
       "saveFailed": "保存失败: {{error}}",
       "reportTitle": "网页查询服务",
       "reportService": "HTTP 报表服务",
+      "reportAllowLan": "允许局域网访问",
+      "reportAllowLanDesc": "关闭时仅本机可用。开启后监听所有 IPv4 网卡，HTTP 未加密。",
       "reportServiceDesc": "启用并保存后立即启动，以后随应用启动。访问需要 Token。",
       "reportPort": "报表端口",
       "reportPortDesc": "默认端口为 {{port}}，保存后生效。",
       "reportToken": "访问 Token",
       "reportTokenDesc": "访问 /report 时必须携带，请妥善保管",
-      "reportTokenRequired": "启用网页查询服务时，访问 Token 不能为空。",
+      "reportTokenRequired": "请设置访问 Token，不能使用旧版默认值。",
       "reportApplyFailed": "设置已保存，但网页查询服务未能启动。{{error}}",
       "generateToken": "生成",
       "reportUrlPreview": "地址预览",
@@ -2160,7 +2907,7 @@
     },
     "background": {
       "title": "背景",
-      "description": "只更换软件背景，账号卡片和控件保持现有样式。",
+      "description": "内置背景会为设置页添加同色调的底色，不改变账号卡片的样式。",
       "presets": "预设背景",
       "default": "默认",
       "mist": "雾蓝",
@@ -2193,6 +2940,43 @@
       "skinName": "皮肤名称",
       "manageSkin": "管理皮肤：{{name}}",
       "deleteSkinConfirm": "删除“{{name}}”？删除当前皮肤后将恢复默认背景。"
+    },
+    "loadFailed": "部分设置未能加载。",
+    "findInPlatform": "查找 {{platform}} 设置",
+    "previousMatch": "上一个匹配项",
+    "nextMatch": "下一个匹配项",
+    "commandLine": {
+      "title": "命令行工具",
+      "updateAvailable": "有更新",
+      "setupDesc": "复制接入提示词，让 AI 客户端安装本机技能并配置 MCP。",
+      "mcpDesc": "复制配置，或让 AI 客户端通过提示词添加 Cockpit Tools 服务。",
+      "skillDesc": "导出技能文件，或复制安装提示词交给 AI 客户端。",
+      "description": "用 cockpit-cli 查询账号和额度，也可以切换账号。",
+      "notInstalled": "命令未安装",
+      "notBundled": "此构建未附带 CLI",
+      "onPath": "已加入 PATH",
+      "offPath": "已安装，未加入 PATH",
+      "pathUnknown": "无法确认 PATH 状态",
+      "hostReady": "桌面连接就绪",
+      "hostUnavailable": "桌面连接不可用",
+      "update": "更新命令",
+      "install": "安装命令",
+      "addToPath": "加入 PATH",
+      "verify": "在终端运行此命令，验证与桌面端的连接。",
+      "error": "命令行工具：{{error}}",
+      "shadowed": "终端会优先运行另一个 cockpit-cli：{{path}}",
+      "aiSetup": "连接 AI 客户端",
+      "copySetupPrompt": "复制接入提示词",
+      "mcpTitle": "本机 MCP",
+      "skillTitle": "本机技能",
+      "copyMcpPrompt": "复制 MCP 配置提示词",
+      "copySkillPrompt": "复制 Skill 安装提示词",
+      "mcpPrompt": "请按当前 AI 客户端的格式，把下面的 cockpit-tools 服务合并到现有 MCP 配置中，保留其他服务。完成后调用 check_connection 验证连接。",
+      "skillPrompt": "请运行下面的命令，把输出保存为当前 AI 客户端技能目录下的 cockpit-local/SKILL.md，并确认客户端能识别这个 Skill。",
+      "copyCodexMcp": "复制 Codex 配置",
+      "copyJsonMcp": "复制 MCP JSON",
+      "exportSkill": "导出技能",
+      "skillExported": "技能已导出"
     }
   },
   "appPath": {
@@ -2203,6 +2987,13 @@
       "pathLabel": "{{app}} 启动路径",
       "configurePath": "配置路径",
       "configureHint": "选择可执行文件，或留空使用自动检测。",
+      "autoDetect": "自动检测",
+      "noInstallation": "未检测到 {{app}}。",
+      "installationGuide": "官方安装指南",
+      "copyInstallCommand": "复制安装命令",
+      "configured": "已配置",
+      "detected": "自动检测",
+      "checkFailed": "路径检测失败",
       "cliHint": "未找到 {{app}}。请选择可执行文件，或安装 CLI 后重新检测。",
       "invalidPath": "此路径下没有可用的 {{app}} 可执行文件。",
       "accountAlreadySwitched": "账号已切换。保存路径后只重试启动客户端。",
@@ -2225,6 +3016,95 @@
     }
   },
   "accounts": {
+    "agyQuota": {
+      "methods": "额度查询方式",
+      "timeout": "额度查询超时",
+      "official": "官方 CLI（推荐）",
+      "officialHint": "默认通过官方 agy 查询额度。查询失败时不会自动切换。",
+      "directRisk": "Token 直查（风险）",
+      "quotaDenied": "无权查询额度",
+      "subscriptionRequired": "需要有效订阅",
+      "identityMismatch": "CLI 账号不一致",
+      "directWarning": "Google 服务条款第 6 条禁止第三方软件在官方运行环境之外直接使用 Antigravity OAuth 凭据。违规可能导致 Antigravity 访问权限被暂停。",
+      "selected": "当前方式：{{method}}",
+      "enableDirect": "仅此账号启用直查",
+      "restoreCli": "切回官方 CLI",
+      "directScope": "开启后，Cockpit 会在此账号手动和自动刷新时直接使用访问令牌向 Google 查询额度。可随时切回官方 CLI。",
+      "switchedFailed": "已切换查询方式，但本次未能获取额度。可重试或切回原方式。",
+      "terms": "官方服务条款",
+      "faq": "官方常见问题",
+      "userinfoConnectionClosed": "连接 Google 时中断",
+      "queryFailed": "agy 查询失败",
+      "cliDiagnostic": "CLI 运行信息",
+      "cliOutput": "CLI 原始错误",
+      "legacySource": "当前显示旧接口返回的额度",
+      "diagnosticVersion": "agy 版本：{{value}}",
+      "diagnosticPath": "执行路径：{{value}}",
+      "diagnosticConfiguredPath": "实例配置路径：{{value}}",
+      "diagnosticProxy": "代理来源：{{value}}",
+      "proxySource": {
+        "account": "账号代理",
+        "cockpit": "Cockpit 平台或默认代理",
+        "direct": "直连",
+        "inherited": "继承系统或进程环境",
+        "provider": "T3 Code 提供方环境"
+      },
+      "regionIneligible": "地区资格不符",
+      "cliRequired": "CLI 未安装",
+      "cliOutdated": "CLI 版本过旧",
+      "install": {
+        "bannerMissingTitle": "安装 agy CLI",
+        "bannerOutdatedTitle": "检测到 agy v{{current}} 版本过旧（需 v{{minimum}}+）",
+        "bannerDesc": "Google 授权和登录续期需要 agy v{{version}} 或更高版本。",
+        "installAction": "一键安装",
+        "upgradeAction": "一键升级",
+        "configureAction": "配置路径",
+        "dismissAction": "24 小时后提醒",
+        "installingShort": "安装中...",
+        "modalTitle": "安装与配置 Antigravity CLI (agy)",
+        "statusLabel": "当前状态",
+        "statusReady": "已就绪 (v{{version}})",
+        "statusOutdated": "版本过旧 (v{{version}})",
+        "minimumVersionLabel": "最低版本要求",
+        "versionRequirements": "额度查询 v{{quota}}+ · Google 授权 v{{login}}+",
+        "currentPathLabel": "当前生效路径",
+        "defaultPathLabel": "默认安装位置",
+        "autoSectionTitle": "从官方源一键安装",
+        "autoSectionDesc": "自动从 Google 官方更新源下载匹配当前系统的 agy，校验 SHA-512 摘要与可执行版本后原子写入本地，不会重复下载已满足要求的版本。",
+        "manualSectionTitle": "指定本机已有路径",
+        "manualSectionDesc": "若你已将 agy 安装在其他目录，可在此直接选择或自动扫描路径（与通用设置和快捷设置实时同步）。",
+        "recheckAction": "重新检测",
+        "refreshQuotaNow": "立即刷新全部额度",
+        "phaseChecking": "正在查询官方版本清单...",
+        "phaseDownloading": "正在下载官方安装包...",
+        "phaseDownloadingVersion": "正在下载 agy v{{version}}...",
+        "phaseVerifying": "正在校验 SHA-512 完整性...",
+        "phaseInstalling": "正在校验版本并写入本地...",
+        "errors": {
+          "busy": "检测到另一个安装任务正在进行中，请稍候重试。",
+          "timeout": "连接或下载超时，请检查网络或代理设置后重试。",
+          "network": "无法连接官方更新源，请检查网络或代理设置，或复制命令在终端安装。",
+          "checksum": "安装包 SHA-512 校验未通过，已中止安装并清理临时文件。",
+          "permission": "无权限写入默认安装目录，请检查目录权限或手动安装后指定路径。",
+          "unsupportedPlatform": "当前系统架构暂不支持内置一键安装，请打开官方说明手动安装。",
+          "archiveTooLarge": "解压后的 CLI 超出安装大小限制，请按官方指南手动安装。",
+          "invalidPackage": "官方清单或安装包格式异常，请稍后重试。",
+          "verifyFailed": "下载的 agy 无法在当前系统正常启动校验，已取消替换。",
+          "generic": "安装 agy 失败：{{error}}"
+        }
+      },
+      "unsupported": "当前账号暂不支持额度显示",
+      "unsupportedShort": "暂不支持额度"
+    },
+    "desktopInstanceUsage": {
+      "mainConflict": "主实例正在使用此账号，请为副实例选择其他账号。",
+      "namedConflict": "有运行中的副实例在使用此账号，请为主实例选择其他账号。"
+    },
+    "recycleBinDescription": "删除的账号保留在本地，可恢复或导出。恢复账号时不会自动切号或启动客户端。",
+    "autoSwitch": {
+      "notificationTitle": "Antigravity 已自动切号",
+      "notificationBody": "已从 {{from}}（剩余 {{fromQuota}}）自动切换至 {{to}}（剩余 {{toQuota}}）。当前对话仍绑定原账号，请新建对话或重启客户端生效。"
+    },
     "title": "账号管理",
     "subtitle": "管理你的 Antigravity IDE 账号列表。",
     "total": "共 {{count}} 个账号",
@@ -2240,7 +3120,9 @@
     "confirmDelete": "确定要删除账号 {{email}} 吗？",
     "badge": {
       "gcpTos": "GCP ToS 账号",
-      "gcpTosTitle": "GCP ToS 账号"
+      "gcpTosTitle": "GCP ToS 账号",
+      "unifiedAuth": "统一授权",
+      "unifiedAuthTitle": "通过 agy 统一 OAuth 登录（兼容 Team / 企业账号）"
     },
     "lastSwitchTime": "切换时间",
     "neverSwitched": "从未切换",
@@ -2284,6 +3166,7 @@
       "desc": "没有找到符合筛选条件的账号"
     },
     "view": {
+      "saveFailed": "视图已切换，但未能保存。请重新选择以重试。",
       "compact": "紧凑视图",
       "list": "列表视图",
       "grid": "卡片视图"
@@ -2319,19 +3202,17 @@
       "renamePlaceholder": "新标签名",
       "renamingGlobal": "在所有账号中重命名标签：",
       "title": "账户标签",
-      "hint": "最多 {{max}} 个标签，单个标签长度不超过 {{maxLength}} 个字符。",
+      "hint": "单个标签长度不超过 {{maxLength}} 个字符。",
       "empty": "暂无标签",
       "suggestionsTitle": "已有标签",
       "suggestionsEmpty": "暂无可选标签",
-      "inputPlaceholder": "输入标签（还能添加 {{remaining}} 个）",
-      "inputDisabledPlaceholder": "已达到标签上限",
+      "inputPlaceholder": "输入标签",
       "add": "添加",
       "save": "保存标签",
       "error": {
         "empty": "标签不能为空",
         "tooLong": "标签长度不能超过 {{max}} 个字符",
-        "duplicate": "标签已存在",
-        "tooMany": "标签数量不能超过 {{max}} 个"
+        "duplicate": "标签已存在"
       },
       "notesLabel": "备注",
       "notesPlaceholder": "输入备注，留空表示不设置",
@@ -2458,10 +3339,31 @@
       "success": "OAuth 授权成功",
       "failed": "OAuth 授权失败: {{error}}",
       "hint": "推荐使用浏览器完成 Google 授权",
+      "pendingHint": "先保存邮箱和备注，稍后从账号卡片点击「立即授权」。",
+      "targetHint": "请用上方的 Google 账号登录，再粘贴授权码。",
+      "pendingEmailPlaceholder": "输入 Google 账号邮箱",
       "start": "开始 OAuth 授权",
       "continue": "我已授权，继续",
       "linkLabel": "授权链接",
-      "generatingLink": "正在生成授权链接..."
+      "generatingLink": "正在生成授权链接...",
+      "updateClient": "请将 {{client}} 升级至 {{version}} 或更高版本，再重试。",
+      "versionUnknown": "无法确认客户端版本，请检查安装路径后重试。",
+      "modeUnified": "Google 授权",
+      "openGoogle": "打开浏览器授权",
+      "authorizeNow": "立即授权",
+      "method": "授权方式",
+      "unifiedRecommended": "统一授权（推荐）",
+      "legacyCompatibility": "旧版授权（兼容模式）",
+      "tryLegacy": "尝试旧版授权",
+      "legacyWarning": "旧版登录成功后先保存账号，再查询额度。仍需满足 Google 的验证要求，旧版可能不兼容或停止支持。",
+      "unifiedHint": "在浏览器中登录 Google，复制页面显示的授权码。",
+      "unifiedCallbackPlaceholder": "粘贴 Google 授权码",
+      "unifiedCliRequired": "Google 授权需要安装官方 agy CLI（v1.5.28+），请先安装或配置路径。",
+      "cliProbeTimeout": "检测 agy 版本超时，请重试。",
+      "cliProbeFailed": "无法运行 agy 检测版本，请检查 CLI 路径后重试。",
+      "cliProbeInvalidVersion": "无法识别 agy 版本，请检查 agy --version 的输出。",
+      "unifiedCliOutdated": "当前 agy CLI 版本过旧，不支持 Google 授权，请升级至 v1.5.28+。",
+      "googleCallbackError": "Google 授权失败（{{error}}），请检查所选授权方式后重试。"
     },
     "token": {
       "desc": "粘贴 refresh_token 或账号 JSON，支持批量导入。",
@@ -2523,6 +3425,7 @@
     },
     "clearTagFilter": "清空标签",
     "compact": {
+      "groupColor": "{{name}} 的颜色",
       "hide": "隐藏",
       "show": "显示"
     },
@@ -2644,8 +3547,12 @@
     "switched": "已切换至 {{email}}",
     "switchFailed": "切换失败：{{error}}",
     "antigravitySwitchBusy": "Antigravity 账号正在切换，请稍后重试。",
+    "antigravityRenewalFailed": "暂时无法完成请求。请检查网络后重试，已保存的登录信息仍会保留。",
     "antigravitySwitchPrepareTimeout": "Antigravity 账号准备超时，请重试。",
     "antigravityWindowsCredentialStoreCapacity": "Windows 凭据管理器可能已满。请在「控制面板 → 用户帐户 → 凭据管理器」中，只删除不再使用的 Windows 凭据，然后重试。",
+    "antigravityUnifiedLoginUnavailable": "当前登录信息不可用，请用原 Google 账号重新授权。",
+    "antigravityResumeLogin": "登录信息不可用。请用原 Google 账号重新授权，完成后会继续刚才的操作。",
+    "antigravityInsufficientScope": "当前授权缺少所需权限，请用原 Google 账号重新授权。",
     "antigravityWindowsCredentialTooLarge": "此凭据超过 Windows 单条凭据 2,560 字节的上限。",
     "antigravitySwitchStateSaveFailed": "客户端凭据已切换，但保存本地账号状态失败：{{error}}。请重试切号。",
     "antigravityLegacyUnsupported": "暂不支持 Antigravity 2.0.0 及以上版本，请选择小于Antigravity 2.0.0版本或者使用Antigravity IDE",
@@ -2665,6 +3572,10 @@
     "refreshFailed": "刷新失败"
   },
   "wakeup": {
+    "networkNotice": "运行唤醒任务或测试会向 Google 发起模型请求，可能触发额外验证或临时账号限制。",
+    "failureAlert": {
+      "title": "唤醒任务失败"
+    },
     "title": "唤醒任务",
     "subtitle": "管理唤醒任务，支持独立启停与统一开关。",
     "verification": {
@@ -2688,10 +3599,9 @@
       },
       "runHint": {
         "title": "验证说明",
-        "line1": "立即检测会通过「本地网关 + 官方 Language Server 协议」模拟 Antigravity IDE 客户端发起最小对话请求。",
+        "line1": "立即检测会通过 agy 的 ACP 通道发送一条简短的对话请求。",
         "line2": "该过程会消耗少量 Token（通常为一次短对话），实际消耗取决于模型与账号策略。",
-        "line3": "该操作不会修改唤醒任务配置，仅用于检测账号可用性并写入检测记录。",
-        "line4": "若返回 403，需要先完成账号验证或提交保证书；结果中会提供地址与快捷操作。"
+        "line3": "该操作不会修改唤醒任务配置，仅用于检测账号可用性并写入检测记录。"
       },
       "deleteConfirm": "是否确认删除？"
     },
@@ -2713,17 +3623,24 @@
     "historyClear": "清空历史",
     "historyPromptLabel": "唤醒词：{{prompt}}",
     "errorUi": {
+      "acpCliUnavailable": "请安装或更新 Antigravity CLI 后使用 ACP。",
+      "acpProbeTimeout": "Antigravity CLI 的 ACP 探测超时。请稍后重试。",
+      "acpAuthRequired": "请为此 Antigravity 账号重新授权 ACP。",
+      "acpTimeout": "ACP 唤醒超时。",
+      "acpInteractive": "ACP 唤醒时请求了工具调用或用户输入。",
+      "acpProcessFailed": "Antigravity CLI 未能完成 ACP 请求。",
+      "acpModelUnavailable": "此模型无法通过 ACP 使用：{{model}}。",
       "officialLanguageServerUnavailable": "未找到唤醒所需的语言服务器。请安装 Antigravity 桌面版，或安装内置语言服务器的 IDE 版本。已检查目录：{{path}}。",
       "verificationRequiredTitle": "需要验证",
       "quotaTitle": "配额限制",
       "temporaryTitle": "临时错误",
       "genericTitle": "执行错误",
       "validationUrlLabel": "验证地址（可复制访问）",
-      "completeVerification": "立即验证",
-      "copyValidationUrl": "复制验证地址",
+      "completeVerification": "前往验证",
+      "copyValidationUrl": "复制验证链接",
       "tosViolationTitle": "TOS 违规",
-      "submitAppeal": "立即提交保证书",
-      "copyAppealUrl": "复制链接",
+      "submitAppeal": "前往申诉",
+      "copyAppealUrl": "复制申诉链接",
       "copyDebugInfo": "复制调试信息",
       "errorCode": "错误码：{{code}}",
       "trajectoryId": "轨迹ID：{{id}}",
@@ -2746,6 +3663,7 @@
       "joiner": "、",
       "moreItems": "{{items}} 等{{total}}项",
       "quotaReset": "配额重置自动唤醒",
+      "quotaResetCooldown": "配额重置 · 最小冷却 {{minutes}} 分钟",
       "crontab": "定时任务：{{expr}}",
       "daily": "每日 {{times}}{{suffix}}",
       "weekly": "每周 {{days}} {{times}}{{suffix}}",
@@ -2823,9 +3741,9 @@
       "modeCrontab": "🧩 定时任务",
       "modeQuotaReset": "🔄 配额重置",
       "transportMode": "唤醒方式",
-      "transportLanguageServer": "语言服务器",
-      "transportClientless": "无客户端唤醒",
+      "acpTokenLimit": "ACP 使用 CLI 的输出限制。",
       "modelSelect": "模型选择",
+      "targetNotListed": "不在当前列表中",
       "modelHint": "同一配额组建议只选一个模型，多模型会依次触发。",
       "modelsEmpty": "暂无推荐模型",
       "accountSelect": "账号选择",
@@ -2860,6 +3778,9 @@
       "crontabPreviewEmpty": "请输入有效的 Crontab 表达式",
       "weeklyQuotaResetOnly": "仅在周额度重置后唤醒",
       "weeklyQuotaResetHint": "每个所选账号按自己的周额度重置时间触发。",
+      "quotaResetCooldownLabel": "最小唤醒冷却时间",
+      "quotaResetCooldownHint": "普通配额重置唤醒之间的最短间隔，至少 {{min}} 分钟；不适用于每周重置。",
+      "quotaResetCooldownInvalid": "请输入 {{min}} 至 {{max}} 之间的整数分钟。",
       "timeWindowEnabled": "启用时段策略",
       "timeWindowHint": "启用后，配额重置触发仅在指定时段内执行；时段外使用固定时间触发。",
       "timeWindow": "配额重置活跃窗口",
@@ -2912,12 +3833,16 @@
     "skipThisVersion": "跳过此版本",
     "skipFailed": "跳过失败：{{error}}",
     "installing": "安装中...",
-    "authorizing": "等待系统授权安装...",
+    "authorizing": "等待系统授权...",
+    "debAuthorizationHint": "请在系统授权窗口中确认安装，或在该窗口中取消。",
+    "debAuthorizationDelayed": "仍在等待？请检查授权窗口是否被遮挡。WSL 中可能不会显示此窗口。",
+    "debManualInstall": "本次更新停止后，可在终端运行以下命令安装已下载的包。",
     "installFailed": "系统安装失败，请稍后重试或手动下载安装。",
     "restartRequiredAfterInstall": "更新已安装，请手动重启应用完成切换。",
     "stoppingApiService": "正在关闭 API 服务...",
     "stopApiServiceFailed": "无法关闭 API 服务，请先停用后重试。",
-    "stopApiServiceFailedContinue": "API 服务未正常关闭，将继续重启..."
+    "stopApiServiceFailedContinue": "API 服务未正常关闭，将继续重启...",
+    "installFailedTranslocated": "应用正在只读位置运行（macOS App Translocation），无法安装更新。请退出 Cockpit Tools，在访达中将其移动到“应用程序”文件夹，重新打开后再重试更新。"
   },
   "closeDialog": {
     "minimizeWindow": "最小化",
@@ -2937,6 +3862,72 @@
     "other_group": "其他模型"
   },
   "codex": {
+    "card": {
+      "accountId": "账号 ID",
+      "profile": "账号资料",
+      "joined": "已入池",
+      "join": "加入 API 池",
+      "leave": "从 API 池移出",
+      "fullCost": "满额估值",
+      "credits": "可用 Credits",
+      "resetIn": "{{duration}}后重置",
+      "subscription": "订阅剩余 {{time}}",
+      "expiry": "{{date}} 到期",
+      "lastSwitch": "上次切换 {{time}}"
+    },
+    "skydive": {
+      "trial": "试用",
+      "trialRemaining": "剩余约 {{minutes}} / 60 分钟",
+      "resetAt": "{{date}} 重置"
+    },
+    "acpLaunch": {
+      "effortManagedByModel": "由模型决定",
+      "instanceUnavailable": "该实例已不可用，请重新打开预览并选择实例。",
+      "modelUnavailable": "模型或思考档位已变化，请重新打开预览。",
+      "terminalHint": "使用此账号在终端打开 Codex。可选一个项目目录。",
+      "removeTitle": "删除启动配置？",
+      "profileOutdated": "此配置已失效。请删除后重新启动以创建新配置。",
+      "managedKeyRotation": "此密钥由 Codex 连接管理，不能单独轮换。"
+    },
+    "activeSwitch": {
+      "pendingSessions": "部分会话待确认",
+      "attention": "请查看详情",
+      "subagentOf": "子智能体 {{agent}} · 父会话 {{parent}}",
+      "deferFailed": "未能暂停切号，倒计时仍在继续。请重试。",
+      "enable": "允许任务运行期间自动切号",
+      "hint": "默认桌面实例重启后，续跑被本次切号中断或刚因额度耗尽停止的任务。优先使用已启用的会话续跑提示，否则使用默认提示。",
+      "needsRestart": "请先开启「切换 Codex 时自动启动 Codex App」。未开启时仍会等待空闲。",
+      "prompt": "请先核对已有进度，再继续切号中断的任务，避免重复执行已完成的操作。",
+      "countdown": "额度已达阈值，{{seconds}} 秒后将重启 Codex 并恢复中断的任务",
+      "wait": "等任务结束再切换",
+      "results": "会话恢复结果",
+      "native": "Codex 已自动恢复或仍在运行",
+      "started": "Cockpit 已续跑，新回合已启动",
+      "skipped": "已跳过，无需续跑",
+      "pending": "待确认"
+    },
+    "desktopResume": {
+      "observed": "已检测到新回合",
+      "cancel": "取消续跑",
+      "cancelled": "客户端已启动，已取消会话续跑。",
+      "waiting": "正在等待原会话就绪…",
+      "started": "原会话的新一轮已启动。",
+      "submitted": "续跑已提交，尚未确认新一轮已启动。",
+      "uncertain": "无法确认续跑请求是否到达，已停止重发。",
+      "clientNotReady": "桌面连接尚未就绪，请在客户端窗口打开后重试。",
+      "turnNotReady": "未能确认最后一轮消息，请在会话加载后重试。",
+      "notReady": "原会话尚未就绪，可以重试。",
+      "missingThread": "找不到要恢复的会话。",
+      "missingAnchor": "无法确认切号前的会话或最后一轮。",
+      "unavailableThread": "当前实例无法打开原会话。",
+      "busy": "原会话已有任务运行。",
+      "approval": "原会话正在等待审批或用户输入。",
+      "changed": "原会话已有更新的回合，已跳过续跑。",
+      "rejected": "Codex 拒绝了续跑请求。",
+      "deduplicated": "已处理过这次续跑请求。",
+      "unavailable": "无法连接到原会话或确认续跑状态。",
+      "retry": "重试续跑"
+    },
     "subagentDefaults": {
       "title": "子代理默认设置",
       "description": "用于新启动的子代理。派发时指定的值优先。留空则使用 Codex 默认值。"
@@ -2953,9 +3944,12 @@
       "selectWorkingDir": "选择 Codex CLI 工作目录"
     },
     "resetAutomation": {
+      "legacyPending": "上次旧版兑换的结果待确认，无法确定卡片。请先查看官方重置记录。",
+      "confirmationTimeout": "加载重置卡超时，请重试。",
       "nothingToReset": "当前没有需要重置的额度窗口。",
       "unknownOutcome": "无法确认重置结果，请重试。",
       "noCredits": "暂无重置卡",
+      "selectionUnavailable": "无法安全确定最早到期的可用重置卡，请刷新卡片明细后重试，不会自动改用其他卡。",
       "minutes": "分钟",
       "hours": "小时",
       "days": "天",
@@ -2970,9 +3964,6 @@
       "orSeparator": "，或"
     },
     "overload": {
-      "setting": "满载时持续重试",
-      "settingHint": "仅用于本地 Codex API 服务。开启后，可安全重试的请求会持续等待模型恢复。设置对新请求生效。",
-      "retrying": "模型繁忙，正在重试（{{count}}）",
       "count": "上游满载 {{count}} 次",
       "countHint": "按上游尝试计数，含自动重试。记录最多保留 7 天。",
       "history": "满载明细",
@@ -2996,6 +3987,17 @@
       }
     },
     "quotaHistory": {
+      "zoomIn": "放大",
+      "zoomOut": "缩小",
+      "spendable": "扣除建议保留量后可用",
+      "nextRise": "下次回涨",
+      "dailyCapacity": "预计日均额度（周上限 ÷ 7）",
+      "observedDay": "24 小时记录消耗",
+      "projection": "按周期不变、无新增消耗、到期不续订估算",
+      "pool": "账号池总览",
+      "reserve": "建议周保留量",
+      "expiresFirst": "重置前到期",
+      "poolHint": "近 24 小时 · 每 15 分钟采样 · 账号等权，数据不足处留空，重置增量为估算。",
       "storage": {
         "title": "历史存储",
         "recordCount": "记录数",
@@ -3051,13 +4053,35 @@
       "intervalInvalid": "请输入 1 至 1440 的整数。",
       "empty": "此时段暂无额度采样。",
       "readFailed": "无法读取额度历史。",
-      "noAccount": "添加 Codex 订阅账号后可查看额度历史。"
+      "noAccount": "添加 Codex 订阅账号后可查看额度历史。",
+      "included": "计入当前窗口的 Codex 账号",
+      "incomplete": "本周期有 {{failed}} 个账号的历史未读到，共 {{total}} 个。暂不显示合计。"
     },
     "quotaRecovery": {
       "title": "额度恢复提醒",
       "description": "刷新发现剩余额度回升至 90% 或以上时，通过推送加发送提醒。需要允许外部网络访问。",
       "token": "推送加令牌",
       "settingsError": "无法读取或保存提醒设置。"
+    },
+    "accountAlias": {
+      "edit": "编辑账号显示名",
+      "name": "显示名",
+      "placeholder": "留空则显示邮箱",
+      "error": "无法保存显示名"
+    },
+    "switchOrder": {
+      "title": "切号优先级",
+      "default": "默认策略",
+      "plan": "套餐类型",
+      "expiry": "最早到期",
+      "resetCredit": "可用重置卡",
+      "resetCreditWithFirst": "有可用重置卡优先",
+      "resetCreditWithoutFirst": "无可用重置卡优先",
+      "resetCreditHint": "已过期或已使用的卡不计入；排序与切号本身不会使用卡。",
+      "hint": "按顺序比较可用账号。剩余额度优先取短周期，仅有周额度时取周额度。条件相同时优先最久未使用的账号。",
+      "limits": "自动切号阈值",
+      "global": "跟随全局",
+      "limitHint": "任一周期剩余达到或低于阈值时切号。0% 表示用完再切。"
     },
     "thresholds": {
       "shortCycle": "短周期额度",
@@ -3071,10 +4095,12 @@
       "check": "检查状态",
       "notRunning": "暂未检测到目标实例。请稍后检查，或关闭此窗口后重试启动。",
       "checkFailed": "暂时无法读取运行状态，请稍后重试检查。",
-      "maintenanceDeferred": "部分会话维护暂未完成，已保留历史，稍后可在会话管理中重试。"
+      "maintenanceDeferred": "部分会话维护暂未完成，已保留历史，稍后可在会话管理中重试。",
+      "maintenanceBackupDiskFull": "会话库备份空间不足，已暂缓自动修复。腾出空间后，可在「会话管理」中重试。"
     },
     "launchErrors": {
-      "sessionRestoreFailed": "会话修复失败，备份恢复未完成，已停止启动。请先检查日志和备份，再重试。",
+      "guardianBudgetRepairFailed": "Codex 未能验证 Guardian 预算修复。请检查该实例实际使用的 Guardian 配置（{{path}}），然后重试。",
+      "sessionRestoreFailed": "会话修复失败，备份恢复未完成。请先检查日志和备份，再重试。",
       "bindingFailed": "无法确认账号绑定，已停止启动，请重试切号。",
       "processScanFailed": "无法检查旧后台进程，已停止启动，请重试。",
       "proxyEntryFailed": "配置的代理入口无法启动，未改用其他出口，请重试。",
@@ -3085,7 +4111,7 @@
     "oauthProxy": {
       "toggle": "带代理授权",
       "hint": "内置授权窗口、令牌交换与首次配额查询使用此代理。 需要弹窗登录时请关闭此选项。",
-      "macUnavailable": "当前 macOS 构建不支持内置授权窗口代理。",
+      "macUnavailable": "内置授权窗口使用代理需要 macOS 14 或更高版本。",
       "reauthExit": "本次登录将使用该出口：{{name}}",
       "urlLabel": "代理链接",
       "urlPlaceholder": "HTTP(S)、SOCKS5 或节点链接",
@@ -3120,6 +4146,8 @@
       "apply": "应用上下文"
     },
     "modelManagement": {
+      "onlyThisModel": "仅显示 {{model}}",
+      "selectVisible": "选择展示模型",
       "title": "模型管理",
       "enabled": "已开启",
       "disabled": "跟随账号池",
@@ -3127,10 +4155,10 @@
       "disable": "关闭模型管理",
       "manage": "管理模型",
       "disabledDescription": "默认跟随账号池：只显示该实例或 API 服务账号池能承接的模型，官方模型仅保留 5.5 及以上；点击右侧按钮即可改为自定义。",
-      "enabledDescription": "当前以配置模型目录为准，可添加或减少模型，不再自动跟随官方目录。",
+      "enabledDescription": "当前实例使用已保存的模型列表。直接使用 ChatGPT 账号时，新上线的官方模型会自动加入。",
       "routingManagedHint": "混合模型路由只在实例运行时临时使用这份模型目录，停止后自动恢复；它不会改动这里的开关状态。",
       "enableConfirmTitle": "开启模型管理？",
-      "enableConfirmDescription": "开启后，Codex 将以这里配置的模型目录为准。你可以添加、删除和调整模型，但模型列表不会再自动跟随官方变化。",
+      "enableConfirmDescription": "开启后，Codex 将使用这里配置的模型列表。你可以添加、删除和调整模型。",
       "enableConfirmAction": "开启并配置"
     },
     "experimentalModelCatalog": {
@@ -3160,7 +4188,7 @@
         "inheritHint": "官方模型保留原有能力字段；自定义模型使用通用能力模板。可见模型可直接新增或删除。",
         "validation": {
           "required": "至少保留一个模型。",
-          "modelId": "模型 ID 只能包含字母、数字、点、横线、下划线、斜杠和冒号。",
+          "modelId": "模型 ID 只能包含字母、数字、点、横线、下划线、斜杠、冒号、@ 和 +。",
           "displayName": "请输入不超过 100 个字符的展示名。",
           "duplicate": "模型 ID 不能重复。",
           "reasoningEffort": "推理强度选项无效。",
@@ -3205,6 +4233,14 @@
         "weekly": "周"
       },
       "sessionResume": {
+        "quotaResume": "账号池额度恢复后续跑（24 小时内，保持桌面端运行）",
+        "waitSeconds": "等待每个会话就绪的最长时间（秒）",
+        "quotaRecovery": "原账号额度恢复后续跑",
+        "quotaRecoveryHint": "请通过 Cockpit 启动桌面应用。刷新额度时，Cockpit 会记录此会话正在执行的轮次。如果该轮因额度耗尽而失败，原账号和工作区恢复可用后会发送一次下方提示。",
+        "quotaSwitch": "也允许在自动切号后续跑",
+        "quotaSwitchHint": "需要开启自动切号和额度刷新。指定会话及其上下文可能发送至切号范围内的其他账号或工作区。手动切号不会触发此选项。",
+        "allRunning": "停止前所有正在执行的会话",
+        "allRunningHint": "仅用于桌面实例。先等待 Codex 自行恢复，再向仍因本次停止而中断的会话各发送一次下方提示。",
         "title": "会话续跑",
         "enabled": "此实例启动时发送续跑提示",
         "cliHint": "点击「在终端中运行」时发送已配置的提示。预览、复制与自定义命令沿用原行为。切换时选择启动此实例，提示将在后台发送。",
@@ -3245,7 +4281,9 @@
           "commandMac": "macOS：pkill -9 -f“CODEX_HOME=<dir>”",
           "commandWin": "Windows: taskkill /F /PID <pid> （匹配 CODEX_HOME）"
         }
-      }
+      },
+      "followingLocal": "默认实例跟随",
+      "localSignIn": "本机 Codex 当前登录"
     },
     "refreshSuccess": "刷新配额成功",
     "refreshFailed": "刷新配额失败: {{error}}",
@@ -3327,6 +4365,7 @@
       "unsupportedCountryRegion": "当前网络地区不支持刷新 Codex 授权。OpenAI 授权服务拒绝了当前网络出口的刷新请求，请切换到支持的网络地区后重试。"
     },
     "switchAuth": {
+      "profileBusy": "此 Codex 配置正在使用中，请等待当前操作完成后重试。",
       "reauthorizeTitle": "Codex 授权已失效",
       "observationInstance": "检测实例：{{instance}}",
       "reauthorizeDescription": "当前登录凭据无法自动更新，且 access_token 已不可用于 API 服务。请重新授权后继续使用。",
@@ -3344,6 +4383,8 @@
       "apiTokenUsableDescription": "部分登录凭据需要重新授权。当前 access_token 仍可用于 API 服务。"
     },
     "switchProgress": {
+      "desktopMismatch": "Codex 桌面端登录不一致",
+      "desktopMismatchHint": "配置已保存，但两次检查都发现 Codex 桌面端使用了其他账号或工作区。请在客户端核对登录信息后再继续任务。",
       "completed": "切换完成",
       "needsAttention": "需要处理",
       "steps": {
@@ -3354,7 +4395,8 @@
         "refreshTokens": "更新登录凭据",
         "writeCredentials": "写入客户端凭据",
         "syncSettings": "同步账号配置",
-        "startClient": "启动 Codex 客户端"
+        "startClient": "启动 Codex 客户端",
+        "checkProxyCountry": "检查出口国家"
       },
       "status": {
         "pending": "等待",
@@ -3429,6 +4471,7 @@
       "trialGuideLink": "查看试用指南",
       "gmailAliasLink": "生成 Gmail 别名",
       "preparing": "正在准备授权链接...",
+      "reauthWorkspaceMismatch": "本次授权与原账号或工作空间不符。已保留原记录，请重新授权并选择原工作空间。",
       "exchanging": "正在交换令牌...",
       "portInUse": "端口 {{port}} 已被占用，请关闭占用该端口的程序后重试。",
       "portInUseTitle": "端口被占用",
@@ -3439,7 +4482,15 @@
       "timeout": "授权超时，请点击",
       "timeoutRetry": "刷新授权链接",
       "reauthEmailLabel": "重新授权账号",
-      "reauthEmailChangeHint": "如果已更换登录邮箱，请在浏览器使用新邮箱登录。确认是同一用户和工作区后，Cockpit 会更新这条记录的邮箱。"
+      "reauthEmailChangeHint": "如果已更换登录邮箱，请在浏览器使用新邮箱登录。确认是同一用户和工作区后，Cockpit 会更新这条记录的邮箱。",
+      "browserMode": {
+        "title": "选择浏览器登录模式",
+        "warning": "非无痕模式登录会导致之前登录的账号被 OpenAI 退出，建议采用无痕模式。",
+        "normal": "非无痕模式",
+        "incognito": "无痕模式",
+        "unavailable": "未找到支持无痕模式的浏览器。",
+        "sessionInvalid": "授权链接已失效，请刷新后重试。"
+      }
     },
     "token": {
       "importPartial": "导入完成。成功 {{success}} 个，失败 {{failed}} 个。{{errors}}",
@@ -3545,6 +4596,8 @@
       "cardHint": "备注已保存，完成 OAuth 后即可使用"
     },
     "localAccess": {
+      "antigravityNativeRequired": "请使用 Native Rust 模式接入 Antigravity 账号。",
+      "antigravityNoModels": "所选 Antigravity 账号未返回可用模型。",
       "title": "API 服务",
       "entryAction": "添加至 API 服务",
       "removeAction": "移除 API 服务",
@@ -3667,6 +4720,7 @@
       "enableBeforeActivateMessage": "API 服务当前未启用，需要先启用服务。是否启用并切号？",
       "enableAndActivateAction": "启用并切号",
       "activateSuccess": "已切换到 API 服务",
+      "terminalLaunchFailed": "已切换到 API 服务，终端打开失败。{{error}}",
       "saveSuccess": "API 服务集合已更新",
       "noEligibleAccountsSelected": "所选账号不在当前环境中，或不符合 API 服务条件。请先在当前环境导入可用 Codex 账号后再添加。",
       "rotateSuccess": "API 服务密钥已重置",
@@ -3746,6 +4800,8 @@
         "invalid": "结束时间不能早于开始时间"
       },
       "quotaPool": {
+        "average": "平均 {{value}}%",
+        "credits": "{{value}} 积分",
         "title": "额度池",
         "hourlyShort": "5h",
         "weeklyShort": "周",
@@ -3756,6 +4812,7 @@
       "accountPoolHealth": {
         "title": "账号状态",
         "allAvailable": "全部可用 {{count}}",
+        "unconfirmed": "待确认 {{count}}",
         "availableRatio": "可用 {{available}}/{{total}}",
         "issueSummary": "异常 {{abnormal}} · 冷却 {{cooldown}}",
         "detail": "可用 {{available}}/{{total}}，异常 {{abnormal}}，冷却 {{cooldown}}，缺失 {{missing}}，鉴权 {{authError}}，额度 {{quotaLimited}}",
@@ -3765,6 +4822,7 @@
         "dialog": {
           "title": "账号异常",
           "description": "显示账号池与账号异常；只有明确归属账号的故障才提供相应操作。",
+          "unconfirmedDetail": "有 {{count}} 个账号尚未取得最新账号或额度信息，暂不计入可用或异常。",
           "noIssues": "当前没有待展示的异常",
           "unscopedApiKey": "当前 API Key",
           "poolUnavailable": "账号池无可用账号",
@@ -3867,7 +4925,6 @@
       "modal": {
         "title": "添加至 API 服务",
         "desc": "选择要加入 API 服务集合的 Codex OAuth 账号或 API Key 账号。加入后，这些账号将从普通面板中隐藏，只在 API 服务卡片中管理。",
-        "restrictFreeToggle": "隐藏未加入的 Free 账号",
         "sessionAffinityConfirmTitle": "开启会话亲和？",
         "sessionAffinityDescription": "开启后，同一个会话会尽量持续使用同一个账号进行对话；账号不可用时仍会按调度策略切换，超过过期时间后会重新选择账号。",
         "pendingOauthUnsupported": "待授权不可加入",
@@ -3976,6 +5033,8 @@
         "invalid": "请输入不含空白的模型 ID，最长 200 字符。"
       },
       "requestDetail": {
+        "affinityBusy": "暂时无法确认会话偏好，请刷新后重试。",
+        "affinityChanged": "会话偏好已变更或失效，请刷新查看。",
         "invalidRequestId": "请求 ID 无效。",
         "settingsChanged": "设置已被其他操作修改，请重试。"
       }
@@ -4209,7 +5268,9 @@
         "visionCapability": "图片输入能力",
         "visionModels": "支持图片的模型",
         "visionRoutingModel": "图片请求默认模型",
-        "supportsWebsockets": "WebSocket 传输"
+        "supportsWebsockets": "WebSocket 传输",
+        "audioInput": "音频输入",
+        "audioInputHint": "仅为确认支持音频输入的 Responses 模型开启。不会发送音频测试请求。"
       },
       "validation": {
         "apiKeyExists": "该 API 密钥已存在于当前供应商",
@@ -4379,7 +5440,7 @@
         "modelCustom": "自定义模型…",
         "modelLabel": "测试模型",
         "modelCustomPlaceholder": "输入模型 ID，例如 gpt-6.1-sol",
-        "modelHint": "可选统一模型。留空则按各供应商目录或探测结果自动选择。"
+        "modelHint": "可选统一模型。留空则按各供应商目录或探测结果自动选择。 测试不会修改账号池使用的模型目录。要在池内指定该模型，请先将它加入供应商目录并保存。"
       },
       "enableAndStart": "启动",
       "instance": {
@@ -4476,6 +5537,13 @@
         "customMoveDown": "下移",
         "customReset": "重置自定义顺序"
       },
+      "responsesTools": {
+        "title": "Responses 工具能力",
+        "auto": "自动识别",
+        "search": "工具搜索",
+        "code_mode_only": "搜索与代码模式",
+        "hint": "默认按上游声明识别。仅在上游支持时手动启用。代码模式仅对具有该模式的模型生效。"
+      },
       "websockets": {
         "title": "允许 Codex 使用 Responses WebSocket",
         "help": "仅在供应商明确支持 Responses WebSocket 时开启；连接方式可通过 Codex 或代理服务日志确认。",
@@ -4559,6 +5627,7 @@
     },
     "import": {
       "localDesc": "从本地已登录的会话中导入 Codex 账号。",
+      "providerSyncFailed": "账号已导入，但模型供应商同步失败：{{error}}",
       "localInstanceTitle": "选择实例",
       "localInstanceDesc": "检测到多个 Codex 实例，请选择要从哪个实例获取本地账号：",
       "importing": "正在导入本地账号...",
@@ -4586,6 +5655,13 @@
       "resetCreditExpiryNormal": "到期 {{time}} · {{duration}}",
       "resetCreditsTitle": "可用于重置当前 5 小时窗口的剩余次数：{{count}}",
       "resetCreditConfirm": "确认重置?",
+      "resetCreditChooseCard": "选择重置卡",
+      "resetCreditSelectedCard": "本次使用",
+      "resetCreditConfirmUse": "确认使用",
+      "resetCreditNoExpiry": "长期有效",
+      "resetCreditRetryCard": "上次兑换结果待确认，可以用同一张卡重试。",
+      "resetCreditReselect": "选中的卡已不可用或状态有变，请重新选择并确认。",
+      "resetCreditReceiptMismatch": "服务端返回了另一张卡的兑换记录，请查看用卡历史。",
       "resetCreditDialogTitle": "要重置你的使用量吗？",
       "resetCreditDialogDesc": "重置速率限制后，可以继续不间断地工作。你还有 {{count}} 次重置可用。",
       "resetCreditDialogAction": "重置使用次数",
@@ -4615,7 +5691,8 @@
       "codeReview": "代码审查",
       "codeReviewShort": "审阅",
       "monthlyCreditsHint": "本月 credits 剩余",
-      "monthlyCreditsInline": "Credits：{{value}}"
+      "monthlyCreditsInline": "Credits：{{value}}",
+      "resetCreditReported": "服务端报告 {{count}} 张，当前明细中没有可用卡。"
     },
     "usage": {
       "open": "查看 OpenAI 用量",
@@ -4668,6 +5745,8 @@
       "daysLeft": "{{count}}天",
       "over99Days": "99+天",
       "titleWithDate": "订阅有效至：{{date}}",
+      "expiryUnconfirmed": "未确认",
+      "titleWithUnconfirmedDate": "未能确认订阅到期时间。最近记录：{{date}}",
       "titleUnknown": "未获得订阅信息",
       "filterLabel": "有效期筛选",
       "filterAll": "有效期 全部 ({{count}})",
@@ -4689,7 +5768,6 @@
     "sort": {
       "weekly": "按周配额",
       "hourly": "按5小时配额",
-      "weeklyReset": "按周配额重置时间",
       "hourlyReset": "按5小时配额重置时间",
       "subscriptionExpiry": "按订阅有效期"
     },
@@ -4777,11 +5855,28 @@
         "interval": "间隔",
         "quota_reset": "配额重置后"
       },
+      "quotaSkipped": "已跳过",
+      "quotaExhausted": "额度已用尽，已跳过",
       "scheduleQuotaResetHint": "任务按账号最近记录的配额重置时间触发。Codex 自动刷新间隔保持原设置。",
       "quotaResetWindowLabel": "重置窗口触发条件",
       "quotaResetWindowHint": "primary_window 一般指 5 小时配额；免费用户下 primary_window 可能对应周配额，不同订阅可能不同。",
       "quotaResetDelayLabel": "重置后延迟",
       "quotaResetDelayInvalid": "请输入有效范围内的非负整数分钟。",
+      "accountStaggerLabel": "账号间错峰间隔",
+      "accountStaggerHint": "大于 0 时，仅在列表第 1 个账号额度重置后开启本轮唤醒，并按该间隔依次唤醒后续账号。",
+      "accountStaggerInvalid": "请输入 0 到 1440 之间的整数分钟。",
+      "accountStaggerDisabledPoolHint": "使用 API 服务账号池时暂不支持错峰排队，请切换为手动选账号。",
+      "accountStaggerNeedTwoAccountsHint": "选择至少 2 个账号后错峰排队才会生效。",
+      "accountStaggerWindowWarn": "当前 ({{count}} − 1) 个账号 × {{minutes}} 分钟 = {{total}} 分钟，超过常见 5 小时窗口，请确认间隔设置。",
+      "accountStaggerOrderLabel": "唤醒顺序（第 1 个为重置触发账号）",
+      "accountStaggerAnchorBadge": "首号触发",
+      "accountStaggerMoveUp": "上移",
+      "accountStaggerMoveDown": "下移",
+      "scheduleStaggerBadge": "错峰间隔 {{minutes}} 分钟",
+      "staggerProgressLabel": "错峰队列 {{completed}}/{{total}}",
+      "staggerNextAccount": "下一号：{{account}}（{{time}}）",
+      "cancelStaggerRound": "中止队列",
+      "noticeStaggerCancelled": "已中止当前错峰唤醒队列",
       "quotaResetWindowOptions": {
         "either": "primary_window 或 secondary_window 任一重置",
         "primary_window": "仅 primary_window 重置时触发",
@@ -4903,7 +5998,8 @@
         "xhigh": "超高",
         "max": "最大",
         "ultra": "极致"
-      }
+      },
+      "manualRunStaggerConfirm": "确定立即启动错峰唤醒“{{name}}”吗？将立即唤醒 1 号账号，其余 {{rest}} 个账号每隔 {{minutes}} 分钟由后台依次唤醒。"
     },
     "sessionManager": {
       "title": "会话管理",
@@ -5024,6 +6120,7 @@
         "confirm": "导入选中会话"
       },
       "repairModal": {
+        "restorePins": "从备份恢复置顶",
         "historyDuplicateOrdinals": "以下历史记录存在重复序号。修复历史索引会跳过这些记录，完整修复无法继续。可选择「修复会话索引」处理其他会话。\n{{details}}",
         "projectsDeferredAction": "请退出实例，然后在「修复历史会话」中选择「本地项目」继续。",
         "projectsStopHint": "恢复前请完全退出所选实例。现在可以预览变更。",
@@ -5185,6 +6282,29 @@
       }
     },
     "sessionUsage": {
+      "analysis": {
+        "localUsage": "本机会话用量",
+        "selectedScope": "当前筛选范围",
+        "project": "项目",
+        "allModels": "全部模型",
+        "allProjects": "全部项目",
+        "unknownProject": "未知项目",
+        "requests": "请求明细",
+        "time": "时间",
+        "freshInput": "新增输入",
+        "cached": "缓存命中",
+        "referenceCost": "参考成本",
+        "cacheRate": "命中率",
+        "viewSession": "查看该会话的请求",
+        "clearSession": "清除会话筛选",
+        "sort": "排序",
+        "indexingProjects": "正在补齐历史项目归属…",
+        "noResults": "当前筛选没有匹配记录",
+        "unpriced": "部分用量缺少模型定价",
+        "noModelPricing": "缺少模型定价",
+        "costHelp": "按模型 API 单价估算",
+        "page": "第 {{page}} 页"
+      },
       "comparison": {
         "localTotal": "本机会话 Token · 所选时间和实例",
         "profileTotal": "官方资料 · 累计 Token 数",
@@ -5249,10 +6369,11 @@
       },
       "rebuildConfirm": {
         "title": "重新扫描",
-        "message": "会清空已汇总的会话用量缓存，再重新读取全部会话日志。官方配额和 API 服务日志不受影响。确认继续？"
+        "message": "将重新读取全部会话日志，扫描成功后再替换统计。官方配额和 API 服务日志不受影响。确认继续？"
       },
       "errors": {
         "loadFailed": "读取会话用量失败：{{error}}",
+        "rebuildIncomplete": "重扫未完成，已保留原有统计。请检查会话目录后重试。",
         "syncFailed": "扫描会话用量失败：{{error}}"
       },
       "summary": {
@@ -5289,6 +6410,7 @@
       "launchHint": "切号及通过 Cockpit 启动时写入客户端配置。运行中的客户端需重启；新会话使用默认档位，已有会话的独立速度设置需在客户端调整。"
     },
     "apiService": {
+      "statsPending": "历史统计尚未载入，用量可能不完整。刷新可重试。",
       "providerQuotaStale": "额度数据已过期",
       "providerQuotaUnitUnknown": "单位未知",
       "inspection": {
@@ -5299,6 +6421,8 @@
       "navTitle": "Codex API 服务",
       "title": "Codex API 服务",
       "openPage": "进入 API 服务",
+      "useInCodex": "切换到 API 服务",
+      "useInCodexHint": "停止默认 Codex 实例并切换到 API 服务。是否重新启动取决于切号时的自动启动设置。",
       "openFullPage": "查看全部功能",
       "tabs": {
         "overview": "服务总览",
@@ -5421,6 +6545,8 @@
         "pricingStandard": "标准",
         "pricingStandardLong": "标准（长上下文）",
         "pricingPriority": "快速",
+        "pricingLongSpeed": "Fast 和 Ultrafast 长上下文单价",
+        "pricingLongSpeedHint": "超过配置阈值时使用，单位为美元／百万 Token。单价留空时自动计算。",
         "pricingOfficialMissing": "-",
         "pricingStandardLongInput": "标准（长上下文）输入",
         "pricingStandardLongCache": "标准（长上下文）缓存输入",
@@ -5498,6 +6624,41 @@
         "savePolicy": "保存策略",
         "policySaved": "Key 策略已保存"
       },
+      "acpSessions": {
+        "title": "ACP 会话",
+        "scope": "WorkBuddy 与 Antigravity 共用这些名额，不影响普通 GPT 请求。",
+        "resident": "驻留",
+        "executing": "执行中",
+        "waiting": "排队中",
+        "releasable": "可释放",
+        "release": "释放空闲实例",
+        "released": "已释放 {{value}} 个空闲实例",
+        "maxResident": "最大驻留实例数",
+        "maxConcurrent": "总执行并发",
+        "platformMax": "平台并发上限",
+        "idleMinutes": "空闲保留（分钟）",
+        "hint": "平台并发上限为 0 时沿用总并发上限。空闲保留为 0 时，结果交付后会在下次空闲检查时释放实例。",
+        "reserve": "例如总并发为 12，WorkBuddy 上限为 10，可为 Antigravity 留出 2 个执行名额。",
+        "tooHigh": "总执行并发不能超过最大驻留实例数。",
+        "loadFailed": "无法读取 ACP 会话状态。",
+        "releaseFailed": "无法释放空闲实例，请刷新后重试。",
+        "stopped": "服务未运行"
+      },
+      "largeUpload": {
+        "title": "本机大请求队列",
+        "thresholdMib": "排队门槛",
+        "maxParallel": "并发上传上限",
+        "waitSeconds": "最长排队时间",
+        "recoverySeconds": "故障恢复时长",
+        "status": "准备中 {{preparing}} · 上传中 {{active}}/{{limit}} · 排队 {{waiting}}",
+        "budget": "排队名额 {{slots}} · 数据量 {{size}}",
+        "pressure": "已有大请求正在等待输出，暂缓读取新的大请求。小请求仍可发送。",
+        "counts": "本次启动以来，队满拒绝 {{rejected}} 次，排队超时 {{timedOut}} 次。",
+        "hint": "原生 HTTP Responses 请求（含 compact）解压后达到门槛时暂停读取并排队，收到响应头即释放上传名额。故障恢复时长仅适用于进入队列且达到 20 MiB 的请求，仍受更短时限和重试次数限制。单独保存后立即生效。",
+        "readFailed": "无法读取队列设置或状态，请重试或恢复默认值。",
+        "saveFailed": "保存失败，已保留修改，请重试。",
+        "invalid": "请在标注范围内输入整数。"
+      },
       "routing": {
         "optionsTitle": "调度选项",
         "sessionIdentityMapping": "会话 ID 映射",
@@ -5507,20 +6668,31 @@
         "sessionIdentityMappingSaveNote": "确认后还需保存设置才会生效。",
         "sessionAffinity": "会话亲和",
         "sessionAffinityTtl": "过期时间（秒）",
+        "chatToolSearch": "Chat 工具搜索",
+        "chatToolSearchHint": "让 Codex 按需加载工具。仅用于支持函数调用的 Chat 渠道，不提供联网搜索。",
         "responsesWebsockets": "WebSocket 响应传输",
         "maxRetryCredentials": "重试账号数",
         "maxRetryInterval": "重试等待",
         "disableCooling": "禁用冷却",
         "saveOptions": "保存选项",
         "accountQuotaFloor": "最低剩余额度",
-        "accountQuotaFloorHint": "任一套餐额度窗口的剩余百分比达到或低于此值时，API 服务暂停给该账号分配新请求。留空可关闭。",
+        "accountQuotaFloorHint": "两个额度窗口独立判断。任一启用窗口的剩余额度达到阈值时，成员暂停接收新请求。留空可关闭对应预留。",
+        "memberSpeed": "成员速度",
+        "memberSpeedInherit": "继承默认",
+        "memberSpeedHint": "本地 OAuth 路由按成员选定的速度发送，覆盖客户端档位。继承时沿用客户端和服务的默认规则。",
+        "memberSpeedSaveFailed": "成员速度保存失败。",
         "accountQuotaFloorInvalid": "请输入 1 到 100 的整数百分比。",
         "accountQuotaFloorSaveFailed": "无法保存最低剩余额度。",
         "immediateSseResponse": "SSE 立即返回 200",
         "maxConcurrentImageRequests": "每个账户的图片请求数",
         "maxAccountConcurrency": "账号并发数",
         "accountConcurrencyWait": "并发等待（秒）",
-        "optionsSaved": "调度选项已保存"
+        "optionsSaved": "调度选项已保存",
+        "accountConcurrencyLimit": "账号并发上限",
+        "accountConcurrencyUnlimited": "不限",
+        "accountConcurrencyHint": "覆盖此账号的并发上限（0 表示不限，1–64 为上限）。留空则沿用全局并发数。",
+        "accountConcurrencyInvalid": "请输入 0 到 64 的整数。",
+        "accountConcurrencySaveFailed": "无法保存账号并发上限。"
       },
       "timeouts": {
         "retryTitle": "发送与账号重试",
@@ -5613,9 +6785,11 @@
         "reasoningEffortValue": "思考 {{effort}}",
         "serviceTier": "服务等级",
         "serviceTierValue": "等级 {{tier}}",
-        "requestedTier": "请求: {{tier}}",
-        "responseTier": "回报: {{tier}}",
+        "requestedTier": "客户端请求：{{tier}}",
+        "responseTier": "上游回报：{{tier}}",
+        "billingTier": "估算档位：{{tier}}",
         "legacyTier": "旧档位: {{tier}}",
+        "accelerationUnconfirmed": "上游回报 default，暂时无法确认是否实际加速。",
         "serviceTierHint": "请求档位是发往上游的 service_tier，不代表上游实际处理档位已确认。Codex OAuth 回报 default 不能据此认定快速已降级。“自动”表示未指定具体档位（省略字段或使用 auto）。",
         "legacyTierHint": "旧记录混合了请求与响应档位，无法确认来源及实际处理档位。",
         "upstreamModel": "发送模型",
@@ -5636,6 +6810,9 @@
         "tokenInput": "输入",
         "tokenOutput": "输出",
         "tokenCache": "缓存",
+        "turnAccounting": "按整轮结算",
+        "acpContext": "上下文",
+        "acpCredits": "消耗积分",
         "tokenTotal": "总量",
         "inputTextCharacters": "输入字符数",
         "inputTextCharactersHint": "统计客户端本次提交的消息和指令文本的 Unicode 码点数，包含随请求发送的文本历史。",
@@ -5645,8 +6822,8 @@
         "highTokenHint": "单次记录达到 {{threshold}} Token 时标记",
         "speedAdjusted": "{{tier}} → 标准",
         "officialDefaultSpeed": "官方套餐通道不支持速度覆盖，本次已按默认速度发送。",
-        "sentTier": "发送：{{tier}}",
-        "originalTier": "原档位：{{tier}}",
+        "sentTier": "网关发送：{{tier}}",
+        "originalTier": "原始请求：{{tier}}",
         "moreFilters": "更多筛选"
       },
       "recovery": {
@@ -5664,7 +6841,7 @@
       "description": "导入成功后，将符合条件的账号加入 API 服务账号池。",
       "syncFailed": "账号已导入，但加入 API 服务失败：{{error}}",
       "guideTitle": "账号已加入 API 服务",
-      "guideDescription": "已将 {{count}} 个账号加入 API 服务。点击“启动 API 服务”即可切换并使用。",
+      "guideDescription": "已将 {{count}} 个账号加入 API 服务。点击「{{action}}」即可在 Codex 中使用。",
       "later": "稍后",
       "startAction": "启动 API 服务"
     },
@@ -5746,19 +6923,9 @@
     },
     "batchDelete": {
       "title": "Codex 批量删除",
-      "running": "删除中",
-      "paused": "已暂停",
-      "failed": "部分失败",
-      "completed": "删除完成",
       "preparing": "正在准备删除任务...",
-      "retryFailed": "重试失败项",
-      "pause": "暂停",
-      "resume": "继续",
-      "clear": "清理",
-      "summary": "已处理 {{completed}} / {{total}}，失败 {{failed}}",
       "started": "已开始删除 {{count}} 个 Codex 账号",
-      "pollFailed": "刷新批量删除进度失败：{{error}}",
-      "actionFailed": "批量删除操作失败：{{error}}"
+      "pollFailed": "刷新批量删除进度失败：{{error}}"
     },
     "filters": {
       "allPlans": "全部套餐 ({{count}})",
@@ -5788,12 +6955,12 @@
     },
     "ssh": {
       "syncSwitch": "切号同步 SSH",
-      "syncSwitchDesc": "开启后配置 SSH 主机；Codex 切号时把当前账号同步到远端。",
+      "syncSwitchDesc": "切换 Codex 账号或 API 服务时，自动同步到选中的 SSH 主机。",
       "configure": "配置",
       "modalTitle": "SSH 同步配置",
-      "modalHint": "添加并选中一台 SSH 服务器，开启「切号后自动同步」后，Codex 切号会把当前账号同步到远端。",
+      "modalHint": "选中主机并启用「切号后自动同步」。切换到 API 服务时，Cockpit 会通过 SSH 隧道让远端 Codex 使用本机网关。",
       "title": "SSH 服务器",
-      "subtitle": "选中的服务器会在 Codex 切号后接收当前账号鉴权包。",
+      "subtitle": "选中的服务器会同步当前 Codex 账号，或通过 SSH 隧道接入本机 API 服务。",
       "addServer": "添加服务器",
       "editServer": "编辑服务器",
       "name": "名称",
@@ -5814,6 +6981,17 @@
       "syncNow": "立即同步",
       "connectionOk": "连接成功",
       "syncVerified": "SSH 已校验同步成功",
+      "daemonBusy": "配置已同步。远端有任务进行中，暂不重启。保持 Cockpit 打开，空闲后会自动重试。",
+      "daemonStillBusy": "配置已同步，远端仍在忙。任务结束后请点“立即同步”。",
+      "daemonIdleUnknown": "配置已同步，无法确认远端是否空闲，未重启服务。",
+      "daemonUnavailable": "配置已同步，但无法读取远端服务。请检查远端 Python 3 和 Codex 控制接口。",
+      "daemonUnsupported": "配置已同步，但无法确认远端服务的启动方式，未重启。请手动重连该主机。",
+      "daemonStopPending": "配置已同步。旧服务仍在退出，未重复启动。请稍后重连该主机。",
+      "daemonStartFailed": "配置已同步。旧服务已退出，新服务尚未就绪。请在 Codex 中重连该主机。",
+      "projectionChanged": "远端配置或服务已变化，已停止刷新。请确认当前账号后再同步。",
+      "accountUnconfirmed": "配置已同步，但未能确认远端账号。请检查账号和工作区。",
+      "restartUnconfirmed": "配置已同步，未能确认重启结果。为避免重复重启，已停止自动重试。",
+      "interruptRestart": "中断任务并重启",
       "connectionRefreshFailed": "鉴权已同步，但 SSH 连接刷新未完成，请稍后重试。",
       "syncFailed": "SSH 同步失败",
       "syncedAs": "已同步 {{email}} · {{time}}",
@@ -5835,12 +7013,14 @@
       "footerHint": "保存后开关会点亮；关闭开关可随时停用自动同步。",
       "formLead": "填写远端主机信息",
       "namePlaceholder": "例如：家里 NAS",
-      "syncOnSwitchHint": "保存并选中后，Codex 切号会推送鉴权到这台主机",
+      "syncOnSwitchHint": "切号后同步配置，等远端任务空闲再重启 Codex。",
       "addAndSave": "添加并保存",
       "serverList": "服务器列表",
       "serverListLead": "选择同步目标（可多选）",
       "serverCount": "{{count}} 台",
-      "autoSyncBadge": "自动同步"
+      "autoSyncBadge": "自动同步",
+      "builtinOpenaiRelay": "兼容旧会话（内置 openai 中转）",
+      "builtinOpenaiRelayHint": "同步第三方 API Key 时保留内置 openai 供应商并把请求指向中转地址，旧会话不再 401；切回 ChatGPT 会自动清除。"
     },
     "accounts": {
       "showRelayQuota": "显示中转额度",
@@ -6124,7 +7304,7 @@
         "viewAll": "查看全部"
       },
       "previewTitle": "代理预览",
-      "modeDisabled": "不使用代理",
+      "modeDisabled": "强制直连",
       "disableAction": "解除代理",
       "setIndependent": "设置独立代理",
       "disabledHint": "跳过独立与统一代理，新连接尝试直连。",
@@ -6170,7 +7350,7 @@
       "restoreEntryNotRunning": "未找到仍在运行且使用当前 Cockpit 已记录代理入口的桌面端。",
       "restoreEntryBusy": "代理正在恢复，请稍后重试。",
       "restoreEntryTimeout": "代理恢复超时，请重试。",
-      "restartHint": "通过本地转接启动的客户端，新连接自动使用新出口；其他运行中的客户端需重启一次。桌面转接仅监听本机，但不隔离本机其他用户；不修改系统代理。",
+      "restartHint": "首次绑定、切换代理模式或解绑后，重新启动 Codex 以同时应用界面和后台代理设置。代理连接失败时不会回退直连。",
       "exportHint": "账号导出不含代理凭据，导入后需重新配置。",
       "backToAccounts": "返回账号",
       "accountsTitle": "账号",
@@ -6261,7 +7441,7 @@
         "failed": "安装失败，请检查磁盘空间和目录权限后重试。",
         "statusUnavailable": "无法读取内核状态，保留上次结果，请刷新重试。",
         "checking": "首次启动检查",
-        "startTimeout": "内核启动检查超时，可能仍在等待系统安全检查。请重试；持续失败时查看应用日志。",
+        "startTimeout": "内核启动检查超时。请重试，持续超时可查看应用日志。",
         "startFailed": "内核无法启动。请检查系统安全提示与执行权限，详情见应用日志。",
         "versionMismatch": "内核版本不匹配，请重新安装支持的官方版本。",
         "verificationFailed": "内核验证失败，请重新安装；持续失败时查看应用日志。",
@@ -6341,6 +7521,8 @@
         "nodes": "节点",
         "noResults": "没有匹配的资源",
         "groupPolicyChoice": "按组策略",
+        "advancedPolicies": "高级策略（{{count}}）",
+        "advancedPoliciesHint": "保留订阅中的策略组设置，通常无需更改。展开不会改变当前出口。",
         "blockingMemberHint": "此成员会阻断请求，不会回退到直连。",
         "chooseMember": "选择分组成员",
         "chooseAccount": "选择账号",
@@ -6385,7 +7567,14 @@
         "reasonGroupTimeout": "分组设置了自定义测速超时，当前内核暂不支持转换。",
         "listName": "代理列表",
         "input_paste": "粘贴导入",
-        "pasteHint": "粘贴订阅、节点链接或代理账号；多条内容每行一条",
+        "chooseFile": "选择文件",
+        "partialProviders": "部分节点集合加载失败，可使用已加载的节点或刷新来源。",
+        "downloadVia": "订阅下载方式",
+        "downloadSystem": "跟随系统",
+        "downloadDirect": "直连",
+        "downloadProxy": "指定代理",
+        "userAgent": "客户端标识（User-Agent）",
+        "pasteHint": "粘贴订阅地址、Clash 配置、节点链接或代理账号。批量添加时每行一条。",
         "inputType": "内容类型",
         "autoDetect": "自动识别",
         "detectedSubscription": "识别为订阅：导入时获取名称，之后可修改。",
@@ -6543,6 +7732,8 @@
         "engineStep": "准备代理内核",
         "engineHint": "Mihomo 用于运行代理节点和代理组。点击下载或导入本地安装包。",
         "addHint": "先安装 Mihomo，再添加代理节点或导入订阅。",
+        "readyHint": "代理内核已就绪。代理连通性需单独检测。",
+        "addReadyHint": "添加代理节点或导入订阅后，即可将代理分配给账号。",
         "missing": "代理内核未就绪。已有代理配置已保留，请安装或修复内核后再使用。",
         "assignHint": "内核已就绪，可点击代理列表中的「分配」选择账号；连通性需单独检测。",
         "manage": "内核详情",
@@ -6562,7 +7753,79 @@
       "noCurrentNode": "尚未获取当前节点",
       "runtimeBusy": "本地代理繁忙，暂时无法更新",
       "runtimeCapacity": "运行中的代理过多，请停止不用的代理后重试",
-      "runtimeReadFailed": "本地代理状态暂时无法读取，请重试"
+      "runtimeReadFailed": "本地代理状态暂时无法读取，请重试",
+      "modeClient": "使用客户端原设置",
+      "clientHint": "保留此账号原有的 .env 和系统代理设置，不使用 Cockpit 的账号或统一代理。",
+      "launch": {
+        "envChanged": "检测到代理配置被其他操作修改。原文件已保留，请检查 .env 中的代理设置后重试。",
+        "envStorage": "无法安全读取或保存代理配置，原文件已保留。请检查目录权限后重试。",
+        "envUnsupported": "当前 .env 使用了无法安全接管的格式，未覆盖文件。请检查未闭合引号或跨行设置。",
+        "stopFailed": "未能停止配置不匹配的 Codex 实例。请先退出该实例，再重试。"
+      },
+      "country": {
+        "title": "启动前检查出口国家",
+        "hint": "可选功能，有无账号代理均可开启。仅在 Cockpit 内启动时，通过 ChatGPT 的 Cloudflare trace 检查当前 HTTP 出口。桌面快捷方式不受影响。",
+        "expected": "预期国家或地区",
+        "choose": "选择国家或地区",
+        "save": "保存国家检查",
+        "saved": "国家检查设置已保存",
+        "mismatch": "出口国家不符：预期 {{expected}}，实际 {{actual}}。未启动 Codex。",
+        "unavailable": "无法确认出口国家，未启动 Codex。请检查连接后重试。",
+        "routeUnknown": "无法确定客户端的代理出口，未启动 Codex。请检查客户端代理和 .env 设置。",
+        "changed": "检查期间国家设置发生变化，请重试以检查当前设置。",
+        "storage": "无法读取或保存国家检查设置。",
+        "policyDamaged": "无法读取出口国家检查配置。可备份后重新设置。",
+        "reset": "备份并重设",
+        "resetHint": "将保留原文件，并关闭所有账号的出口国家检查。之后可按账号重新开启。",
+        "invalid": "请选择有效的国家或地区。",
+        "search": "搜索国家名称或代码，如 日本 / Japan / JP",
+        "actual": "实际国家或地区",
+        "route": "检查所用配置",
+        "checkedAt": "检查时间",
+        "notDetected": "未检测到",
+        "notRequired": "未开启",
+        "resultTitle": "出口国家检查结果",
+        "evidenceHint": "仅检查已保存的 HTTP 启动出口。下方显示本次 Cockpit 运行期间的记录，程序日志会保留检查结果；历史结果不代表当前连接。",
+        "saveFirst": "请先保存代理模式与国家设置，再检查当前出口。",
+        "noChecks": "本次运行还没有检查记录。",
+        "checkNow": "立即检查",
+        "history": "本次运行的更早记录",
+        "historyFailed": "无法读取最近的国家检查记录。",
+        "result_checking": "正在检查出口国家…",
+        "result_passed": "检查通过",
+        "result_blocked": "检查未通过",
+        "result_stale": "配置已变化，请重新检查",
+        "route_account": "Cockpit 账号代理",
+        "route_direct": "强制直连",
+        "route_env": "客户端 .env",
+        "route_environment": "继承的环境变量",
+        "route_system": "系统代理",
+        "route_network": "默认网络出口",
+        "route_unknown": "尚未确定",
+        "progressCountries": "预期：{{expected}} · 实际：{{actual}}",
+        "progressTime": "耗时：{{ms}} 毫秒"
+      },
+      "env": {
+        "title": "客户端代理环境变量",
+        "source": "识别来源：{{source}}",
+        "source_saved": "此账号已保存的设置",
+        "source_env": "客户端 .env",
+        "source_environment": "继承的环境变量",
+        "source_system": "系统代理",
+        "source_none": "未识别到显式代理",
+        "source_unknown": "未能识别",
+        "hint": "仅支持 HTTP_PROXY、HTTPS_PROXY、ALL_PROXY、NO_PROXY。保存后，在 Cockpit 下次以“使用客户端原设置”启动此账号时应用；保留 .env 中的其他内容。",
+        "variables": "代理变量",
+        "recognize": "重新读取",
+        "save": "保存 ENV 配置",
+        "saved": "已保存，下次启动时应用",
+        "unrecognized": "无法安全识别现有代理变量，可在此手填固定值；当前不会改动客户端文件。",
+        "noneHint": "未发现显式代理，不代表未使用 TUN 或其他网络代理。",
+        "readFailed": "无法读取已保存的 ENV 配置，请重试后再编辑。",
+        "saveFailed": "无法保存 ENV 配置。",
+        "changed": "配置已在别处更改，请重新读取后再保存。",
+        "invalid": "只能填写 HTTP_PROXY、HTTPS_PROXY、ALL_PROXY、NO_PROXY 的固定值，不能重复；代理地址支持 http、https、socks5、socks5h。"
+      }
     },
     "more": {
       "title": "更多",
@@ -6625,6 +7888,26 @@
       }
     },
     "requestDiagnostics": {
+      "clientOutcome": "客户端最终响应",
+      "localOutcome": "客户端最终响应（本地拒绝）",
+      "reasoning": {
+        "client": "客户端推理模式",
+        "upstream": "上游推理模式",
+        "unspecified": "未指定",
+        "unknown": "无法识别",
+        "persistentRetry": "上游不支持当前推理参数，Persistent 重试时已移除 reasoning.effort。",
+        "disabledHint": "Codex 可能用 disabled 表示 Persistent，仅凭该值无法确认。"
+      },
+      "affinity": {
+        "assigned": "为会话分配了账号",
+        "reused": "沿用本会话的账号",
+        "parent": "沿用父会话的账号",
+        "pinned": "使用指定账号",
+        "inactive": "这条会话偏好已失效。",
+        "clear": "清除本会话偏好",
+        "hint": "仅清除当前调用方在此模型和会话下的账号偏好。历史归属不变，手动重试仍可能选中同一账号。",
+        "cleared": "已清除会话偏好，请在客户端手动重试。"
+      },
       "cloudflareGatewayError": "Cloudflare 网关错误（HTTP {{status}}，Ray ID {{ray}}）",
       "responseModel": "上游回报模型",
       "responseModelDiffers": "上游回报的模型与发送的模型不同。",
@@ -6636,6 +7919,8 @@
       "instructionsBytes": "指令",
       "overloadRetry": "满载重试",
       "overloadRecovery": "恢复耗时",
+      "historyRejectionTitle": "历史结构不匹配",
+      "historyRejectionHint": "上游拒绝了请求历史的结构。仅记录数量和标记，不保存对话内容。",
       "recordPayloads": "记录请求正文",
       "recordPayloadsHint": "默认关闭。仅在本地保存有限长度的客户端和上游请求快照；关闭后停止新记录，已有正文可单独清除。",
       "privacyHint": "认证字段会脱敏，但对话正文中的敏感信息未必能识别。复制或分享前请检查。",
@@ -6648,6 +7933,7 @@
       "firstResponseHint": "新的 Responses 流式请求在网关处理完请求体后开始计首响，直至首个有效上游事件，跳过保活和限额通知。",
       "unavailable": "此请求暂无诊断详情，可稍后刷新。旧请求不会补录。",
       "attempts": "尝试轨迹",
+      "accountQueueTimeout": "本地账号并发已满，排队超时。本次请求未发送到上游。",
       "noAttempts": "未记录尝试轨迹。",
       "detailTruncated": "诊断超出容量限制，部分记录已省略。",
       "payloads": "请求快照",
@@ -6680,7 +7966,8 @@
         "canceled": "请求已由客户端取消，不属于流打开超时。",
         "gateway": "HTTP 504 表示网关等待超时；当前记录不足以确定原因，请查看上游错误和请求阶段。",
         "threshold": "本次生效阈值：{{seconds}} 秒。",
-        "settings": "调整超时"
+        "settings": "调整超时",
+        "largeRequest": "本次记录的请求体积为 {{size}}。历史记录或内联图片过大容易在上传或等待首响阶段超时，建议先压缩会话或新开对话。"
       },
       "identity": {
         "title": "会话与账号身份",
@@ -6739,17 +8026,23 @@
       "transfer": "导入 / 导出",
       "title": "模型配置",
       "description": "导出当前已保存的模型清单、默认模型及 API 服务价格、别名和路由引用。文件不含 API Key、账号凭据或服务启停设置。",
-      "importHint": "导入会立即保存到当前实例，并更新已启用的模型目录；API 服务配置为全局共用。不会启用模型管理、启动网关或接管客户端。未保存的模型编辑会被导入结果替换。",
-      "import": "导入",
-      "export": "导出",
-      "file": "选择 JSON",
-      "jsonLabel": "配置 JSON",
+      "importHint": "模型保存到当前实例，API 服务配置由所有实例共用。导入会替换未保存的模型修改。",
+      "behaviorHint": "导入会更新已启用的模型目录，不会开启模型管理、启动网关或接管客户端。",
+      "help": "导入说明",
+      "import": "确认导入",
+      "export": "导出配置",
+      "file": "选择文件",
+      "jsonLabel": "导入配置",
+      "placeholder": "粘贴配置 JSON，或选择本地文件",
       "strategy": "冲突处理",
       "keepExisting": "保留现有",
       "replace": "覆盖同名",
-      "strategyHint": "默认保留现有配置；覆盖同名仅更新文件中列出的同名条目，不删除其他条目。",
-      "preview": "预览",
-      "previewFirst": "先预览并修正所有错误，再确认导入。",
+      "strategyHint": "同名条目保留本地配置。",
+      "replaceHint": "只覆盖文件中列出的同名条目，其他条目保持不变。",
+      "preview": "预览导入",
+      "reviewTitle": "导入预览",
+      "editImport": "返回修改",
+      "noChanges": "没有需要导入的变更。",
       "previewLoading": "正在预览…",
       "importLoading": "正在导入…",
       "exported": "配置已导出。",
@@ -6881,6 +8174,7 @@
       "noCredit": "无可用次数",
       "pending": "等待确认",
       "unconfirmed": "结果未确认",
+      "rejected": "请求被拒绝，未使用次数",
       "manual": "手动使用",
       "expiry": "自动使用 · 临期",
       "weekly": "自动使用 · 周额度",
@@ -6895,7 +8189,9 @@
       "legacyReasonQuota": "低额度使用",
       "legacyReasonManual": "手动重置",
       "legacyReasonCheck": "后台检查"
-    }
+    },
+    "standaloneSwitchRequiresDesktop": "该账号需要 Cockpit Tools 桌面端写入实例配置，请先启动桌面端。",
+    "standaloneProfileMismatch": "终端与桌面端的默认 Codex 目录不同，请在目标实例中切换账号。"
   },
   "codebuddy": {
     "sessionManager": {
@@ -7047,16 +8343,16 @@
       "localClient": "从本机 VS Code 导入"
     },
     "sort": {
-      "weekly": "按 Chat messages 使用量",
-      "hourly": "按 Inline Suggestions 使用量",
-      "premium": "按 Premium requests 使用量",
-      "weeklyReset": "按 Chat messages 重置时间",
-      "hourlyReset": "按 Inline Suggestions 重置时间"
+      "weekly": "按聊天消息使用量",
+      "hourly": "按行内建议使用量",
+      "premium": "按高级请求使用量",
+      "weeklyReset": "按聊天消息重置时间",
+      "hourlyReset": "按行内建议重置时间"
     },
     "columns": {
-      "hourly": "Inline Suggestions",
-      "weekly": "Chat messages",
-      "premium": "Premium requests"
+      "hourly": "行内建议",
+      "weekly": "聊天消息",
+      "premium": "高级请求"
     },
     "usage": {
       "included": "已包含",
@@ -7071,14 +8367,6 @@
       "inject": "一键切号：本工具读取本地 VS Code 加密材料（DPAPI/Keychain/Secret Service），解密 state.vscdb 中的认证会话，替换 GitHub Copilot 令牌并重新加密 —— 全部在本机完成。",
       "reason": "权限需求：读取 VS Code 认证数据库（state.vscdb），并调用系统加密能力（Windows DPAPI / macOS Keychain / Linux Secret Service）进行解密与写回。",
       "storage": "数据范围：本机导入会读取 VS Code 中的 GitHub 登录会话，切号会更新同类会话；OAuth、Token 导入、本机导入校验和配额刷新会调用 GitHub 官方 API，仅发送必要认证字段，不上传 state.vscdb 或系统密钥。"
-    }
-  },
-  "runtime": {
-    "installedVersion": {
-      "loading": "正在检测安装版本",
-      "missing": "未检测到已安装版本",
-      "detecting": "检测中",
-      "notFound": "未检测到版本"
     }
   },
   "dashboard": {
@@ -7137,7 +8425,12 @@
     "switchTo": "切换到此账号",
     "noRecommendation": "暂无更好推荐",
     "noData": "暂无数据",
-    "viewAllAccounts": "查看所有账号"
+    "viewAllAccounts": "查看所有账号",
+    "serviceMembers": "成员",
+    "readUnavailable": "暂时无法读取账号",
+    "readFailed": "{{names}} 读取失败，已保留现有数据",
+    "readSlow": "{{names}} 仍在读取，现有数据可能不是最新的",
+    "readWaiting": "{{names}} 正在等待读取"
   },
   "error": {
     "fileCorrupted": {
@@ -7151,6 +8444,11 @@
     }
   },
   "quickSettings": {
+    "sections": {
+      "refresh": "自动刷新",
+      "config": "配置文件",
+      "alert": "额度预警"
+    },
     "codexWindow": {
       "orDivider": "满足任一条件即触发"
     },
@@ -7229,7 +8527,12 @@
       "scopeSelectedGroups": "指定模型分组",
       "selectedGroups": "指定分组",
       "selectedGroupsEmpty": "暂无可选分组",
-      "hint": "命中监控的模型分组阈值时会自动切号；启用 Credits 监控后，剩余 Credits 低于阈值时也会触发。"
+      "hint": "此开关同时适用于 Antigravity 桌面端和 Antigravity IDE。监控的模型分组剩余额度小于等于阈值时可触发自动切号。开启 Credits 监控后，剩余 Credits 小于等于其阈值时也可触发。",
+      "claudeFamily": "监控 Claude 模型额度",
+      "antigravityFamily": "监控 Antigravity 模型额度（Gemini / Carbon）",
+      "familyThreshold": "独立阈值（%）",
+      "familyThresholdInherit": "沿用原阈值",
+      "familyThresholdHint": "留空沿用上方统一阈值及 5h / 周阈值；填写后，该类所有配额窗口使用独立阈值。关闭的模型类别不参与触发、候选筛选和排序，Credits 仍单独检测。"
     },
     "quotaAlert": {
       "title": "超额预警",
@@ -7259,8 +8562,8 @@
     },
     "kiroRefreshInterval": "配额自动刷新",
     "cursor": {
-      "title": "Cursor 设置",
-      "appPath": "Cursor 路径"
+      "title": "Grok Build 设置",
+      "appPath": "Grok Build 路径"
     },
     "cursorRefreshInterval": "配额自动刷新",
     "codebuddy": {
@@ -7292,6 +8595,10 @@
       "title": "ZCode 设置",
       "appPath": "ZCode 路径"
     },
+    "t3code": {
+      "title": "T3 Code 设置",
+      "appPath": "T3 Code 启动路径"
+    },
     "zed": {
       "title": "Zed 设置",
       "appPath": "Zed 路径"
@@ -7301,7 +8608,7 @@
       "appPath": "Trae 路径"
     },
     "codebuddyCn": {
-      "appPath": "CodeBuddy CN 路径"
+      "appPath": "WorkBuddy Code CN 路径"
     },
     "workbuddy": {
       "title": "WorkBuddy 设置",
@@ -7327,6 +8634,14 @@
     "traeSoloCn": {
       "title": "TraeWork CN 设置",
       "appPath": "TraeWork CN 路径"
+    },
+    "validation": {
+      "refreshIntervalInvalid": "刷新间隔需填写 1-999 的整数，或填 -1 关闭自动刷新。",
+      "quotaAlertThresholdInvalid": "预警阈值需填写 0-100 的整数。"
+    },
+    "disableRefreshHint": "-1 表示禁用",
+    "qoderCn": {
+      "title": "Qoder CN 设置"
     }
   },
   "quotaAlert": {
@@ -7366,8 +8681,13 @@
       "title": "添加 Devin 账号",
       "password": "邮箱密码"
     },
-    "oauth": {
-      "desc": "点击下方按钮，在浏览器中完成 Devin OAuth 授权。"
+    "devinAuth": {
+      "desc": "在浏览器中完成 Devin 授权，再粘贴网页显示的授权码。",
+      "codeLabel": "授权码",
+      "openFailed": "无法打开 Devin 授权页面，请重试。",
+      "codeRejected": "Devin 拒绝了该授权码，请获取新的授权码后重试。",
+      "requestFailed": "无法连接 Devin 服务，请重试。",
+      "invalidResponse": "Devin 返回的数据不完整，请重试。"
     },
     "password": {
       "desc": "使用 Devin 账号邮箱和密码登录，自动获取 API Key 与账号信息。",
@@ -7458,6 +8778,13 @@
     }
   },
   "kiro": {
+    "externalIdp": {
+      "label": "外部身份",
+      "description": "在官方 Kiro 中选择外部身份登录，使用工作邮箱或组织的登录地址完成授权，再导入本机登录态。",
+      "open": "打开 Kiro",
+      "import": "导入外部身份",
+      "notFound": "当前 Kiro 登录态不是外部身份。请先在官方客户端完成对应登录。"
+    },
     "account": {
       "signedInWithUnknown": "登录渠道未知",
       "signedInWithProvider": "通过 {{provider}} 登录",
@@ -7533,8 +8860,10 @@
     "injectToVSCode": "切换到 Kiro"
   },
   "cursor": {
+    "deviceBoundLogin": "这次授权绑定了设备密钥。请在官方 Grok Build 中完成登录，并在那里使用该会话。",
     "subscription": "订阅状态",
-    "injectToCursor": "切换到 Cursor",
+    "authId": "认证 ID · {{id}}",
+    "injectToCursor": "切换到 Grok Build",
     "quota": {
       "weeklyUsage": "周用量",
       "monthlyUsage": "月用量",
@@ -7547,27 +8876,27 @@
       "usedPercent": "已用 {{percent}}%",
       "details": "用量详情",
       "sandUsage": "Grok Bot 用量",
-      "cursorModels": "Cursor 模型",
+      "cursorModels": "Grok Build 模型",
       "otherModels": "其他模型",
       "onDemand": "按需使用"
     },
-    "title": "Cursor 账号管理",
+    "title": "Grok Build 账号管理",
     "instances": {
       "unsupported": {
-        "descPlatform": "Cursor 应用多开仅支持 macOS、Windows 和 Linux。"
+        "descPlatform": "Grok Build 应用多开仅支持 macOS、Windows 和 Linux。"
       }
     },
     "empty": {
-      "description": "点击\"添加账号\"开始管理您的 Cursor 账号"
+      "description": "点击\"添加账号\"开始管理您的 Grok Build 账号"
     },
     "addModal": {
-      "title": "添加 Cursor 账号"
+      "title": "添加 Grok Build 账号"
     },
     "oauth": {
-      "desc": "点击下方按钮，在浏览器中完成 Cursor 授权登录。"
+      "desc": "点击下方按钮，在浏览器中完成 Grok Build 授权登录。"
     },
     "token": {
-      "desc": "粘贴 Cursor JWT、浏览器会话令牌或导出的 JSON 数据。",
+      "desc": "粘贴 Grok Build JWT、浏览器会话令牌或导出的 JSON 数据。",
       "formatHint": "必填字段与示例（点击展开）",
       "formatRequired": "单条可用 JWT 或浏览器会话令牌。批量导入使用 JSON 数组。",
       "singleExample": "单条示例（JWT）",
@@ -7575,13 +8904,13 @@
       "invalidBrowserToken": "浏览器会话令牌格式错误，或用户 ID 与 JWT 不一致。"
     },
     "import": {
-      "localDesc": "支持从本机 Cursor 客户端或 JSON 文件导入账号数据。",
-      "localClient": "从本机 Cursor 导入"
+      "localDesc": "支持从本机 Grok Build 客户端或 JSON 文件导入账号数据。",
+      "localClient": "从本机 Grok Build 导入"
     },
     "flowNotice": {
-      "title": "Cursor 账号管理说明（点击展开/收起）",
-      "desc": "支持从本地 Cursor 安装导入、粘贴 JWT 令牌或 OAuth 授权登录来管理 Cursor 账号。",
-      "reason": "权限范围：读取并写入 Cursor 本地认证存储（state.vscdb），用于账号导入与令牌注入（切号）。",
+      "title": "Grok Build 账号管理说明（点击展开/收起）",
+      "desc": "支持从本地 Grok Build 安装导入、粘贴 JWT 令牌或 OAuth 授权登录来管理 Grok Build 账号。",
+      "reason": "权限范围：读取并写入 Grok Build 本地认证存储（state.vscdb），用于账号导入与令牌注入（切号）。",
       "storage": "网络请求范围：刷新配额时携带 JWT 向 cursor.com 官方接口请求使用量、用户信息及订阅信息；不向任何第三方服务器上传数据。"
     },
     "filters": {
@@ -7768,7 +9097,7 @@
         "4": "初始化"
       },
       "outcomes": {
-        "0": "工作号/个人号环境隔离。",
+        "0": "为不同项目选择工作目录和账号。",
         "1": "多账号并行运行，减少反复登录切换。",
         "2": "新配置先在测试实例验证，再回主实例。"
       },
@@ -7777,7 +9106,7 @@
         "1": "若选“空白实例”，先启动一次初始化，再绑定账号。",
         "2": "绑定账号后，通过“启动/定位窗口/停止”管理生命周期。"
       },
-      "summary": "用于账号隔离和并行运行。每个实例有独立目录、独立状态，可避免互相污染。",
+      "summary": "可同时运行多个客户端。登录状态是否独立取决于客户端及版本，绑定前请查看平台说明。",
       "title": "应用多开（重点）"
     },
     "navTitle": "功能使用手册",
@@ -7793,19 +9122,7 @@
         "3": "Kiro 平台",
         "4": "注入",
         "5": "切号"
-      },
-      "outcomes": {
-        "0": "Codex：账号切换 + 配额刷新。",
-        "1": "GitHub Copilot/Devin/Kiro：支持注入到 VS Code 链路。",
-        "2": "每个平台都可独立做筛选、分组、导入导出。"
-      },
-      "steps": {
-        "0": "先完成 OAuth 或 Token 导入。",
-        "1": "确认账号列表中能看到计划/配额和重置时间。",
-        "2": "执行“切换/注入”并在客户端验证生效。"
-      },
-      "summary": "四个平台页结构一致：账号总览 + 应用多开，支持 OAuth、Token/JSON 导入与切换。",
-      "title": "Codex / GitHub Copilot / Devin / Kiro 平台"
+      }
     },
     "quickStart": {
       "cautions": {
@@ -7817,20 +9134,7 @@
         "1": "新手",
         "2": "首次运行",
         "3": "新手引导"
-      },
-      "outcomes": {
-        "0": "先在仪表盘看全局状态，再进入具体平台页操作。",
-        "1": "先完成一个平台的完整闭环，再扩展到其他平台。",
-        "2": "理解“账号管理”和“应用多开”是两条不同工作流。"
-      },
-      "steps": {
-        "0": "打开“仪表盘”，确认你需要管理的平台已经可见。",
-        "1": "进入目标平台页（如 Codex / GitHub Copilot），先添加 1 个账号。",
-        "2": "使用“切换/注入”按钮验证切号生效。",
-        "3": "再进入“应用多开”创建 1 个实例，验证隔离和并行运行。"
-      },
-      "summary": "按“看状态 -> 加账号 -> 切账号 -> 开多实例”的顺序完成首轮上手，避免迷路。",
-      "title": "快速开始（5 分钟）"
+      }
     },
     "resultCount": "共 {{count}} 个章节",
     "searchAria": "搜索手册",
@@ -7861,7 +9165,7 @@
       "summary": "集中管理语言、主题、自动刷新、告警阈值、应用路径与网络服务配置。",
       "title": "设置与系统能力"
     },
-    "subtitle": "按任务场景组织的内置说明：先知道“为什么用”，再按步骤“马上可用”。",
+    "subtitle": "选择平台开始新手引导，或搜索添加、切换、应用多开等操作。",
     "title": "功能使用手册",
     "wakeup": {
       "cautions": {
@@ -7903,7 +9207,21 @@
       "sessionChanged": "Qoder 会话已变更，请刷新账号列表后重试。",
       "endpointUnavailable": "无法确认该 Qoder 会话的服务地址。请在对应的 Qoder IDE 中检查登录及组织配置。",
       "switchLaunchFailed": "账号已写入，但 Qoder IDE 启动失败。{{detail}}",
-      "refreshCount": "成功刷新 {{count}} / {{total}} 个账号。"
+      "refreshCount": "成功刷新 {{count}} / {{total}} 个账号。",
+      "oauthUrlEmpty": "Qoder OAuth 授权链接为空",
+      "qoderCnPathMissing": "未找到 Qoder CN 桌面端。请在设置中填写启动路径，或安装后重试。",
+      "platformMismatch": "该账号属于其他区域版本，无法写入当前客户端。",
+      "cnRelaunchFailed": "账号已切换，但 Qoder CN 客户端启动失败。{{detail}}",
+      "cnDesktopUnsupported": "当前系统不支持 Qoder CN 桌面端切号，请选择 CLI。",
+      "clientInvalid": "客户端类型无效，请重新选择切换目标。",
+      "nativeTokenMissing": "该账号缺少可写入的登录凭据，请重新授权或重新导入。",
+      "nativeWriteVerifyFailed": "凭据写入后校验失败，已尝试回滚到原状态。请关闭客户端后重试。",
+      "nativeKeyUnreadable": "无法读取本机凭据密钥。请确认 Cockpit 与 Qoder 使用同一系统账号。",
+      "nativeImportInvalid": "导入的凭据缺少账号信息，无法识别是哪个账号。",
+      "nativeImportFailed": "导入本地 Qoder 登录信息失败。请先在客户端登录后重试。",
+      "nativeProcessProbeFailed": "无法检测 Qoder 进程状态，请稍后重试。",
+      "regionUnsupported": "无法识别该账号所属的区域版本，请重新授权。",
+      "clientRunning": "请先退出 {{client}} 再切换账号。"
     },
     "title": "Qoder 账号管理",
     "flowNotice": {
@@ -7920,7 +9238,7 @@
       "enterpriseManaged": "企业管理",
       "title": "用量概览",
       "viewDetails": "查看详情",
-      "includedCredits": "套餐内 Credits",
+      "includedCredits": "套餐内积分",
       "usedOfTotal": "{{used}} / {{total}}",
       "usedEmpty": "-- / --",
       "upgradeHint": "升级套餐以提升每月额度",
@@ -7945,6 +9263,38 @@
     },
     "empty": {
       "desc": "点击“添加账号”，可使用授权登录、本机导入或 JSON 导入。"
+    },
+    "region": {
+      "cn": "Qoder CN · 国内版",
+      "global": "Qoder · 国际版"
+    },
+    "clientTarget": {
+      "importSource": "导入来源",
+      "initializeHint": "请先打开此客户端，完成首次启动设置后再重试。",
+      "label": "切换／本机导入目标",
+      "ariaLabel": "Qoder 客户端",
+      "desktop": "Qoder 桌面端",
+      "desktopCn": "Qoder CN 桌面端",
+      "cli": "Qoder CLI",
+      "cliCn": "Qoder CN CLI",
+      "ide": "Qoder IDE",
+      "switchSuccess": "账号已切换，请重新打开对应客户端。",
+      "desktopSwitchSuccess": "账号已切换，{{client}}已重新启动。",
+      "relaunchFailed": "账号已切换，但 {{client}}自动启动失败，请手动打开。",
+      "windowsOnly": "（仅 Windows）"
+    },
+    "cn": {
+      "nativeOnly": "国内账号请选择桌面端或 CLI。",
+      "ideUnavailable": "国内账号请选择桌面端或 CLI；此处 IDE 适配器只用于国际版。",
+      "instancesUnsupported": "国内版桌面端与 CLI 支持默认客户端账号切换，当前暂不支持应用多开。",
+      "flowNoticeDesc": "支持官方授权、桌面端或 CLI 本机导入、JSON 导入与配额查询。切号时选择客户端，可仅更新登录或切号后启动该客户端。",
+      "flowNoticePermission": "本机导入读取桌面端或 CLI 的登录状态。切号只更新所选 Qoder CN 客户端的本机登录数据。",
+      "flowNoticeNetwork": "网络范围：官方授权登录需联网请求 Qoder CN 官方服务完成回调；配额查询通过 Qoder CN API 获取用量数据。不上传本地密钥或凭证。",
+      "flowNoticeTitle": "Qoder CN 账号接入说明（点击展开/收起）",
+      "oauthHint": "点击下方按钮，在浏览器中完成 Qoder CN 账号 OAuth 授权。",
+      "importJsonHint": "导入由本工具导出的 Qoder CN JSON 文件。",
+      "importLocalDesc": "从本机 Qoder CN 客户端读取当前登录状态（包含用户信息、套餐与 Credits 使用情况）。",
+      "importLocalSuccess": "已从本机 Qoder CN 导入账号。"
     }
   },
   "zcode": {
@@ -8001,6 +9351,318 @@
     },
     "instances": {
       "unsupported": "ZCode 多开仅支持 macOS、Windows 和 Linux。"
+    },
+    "exposeToCodex": {
+      "startPlan": "请刷新 ZCode 额度，确认已启用个人 Z.ai Start Plan。",
+      "projectKey": "请通过 BigModel API Key 账号接入项目密钥。",
+      "signIn": "请重新登录 ZCode 后重试。",
+      "title": "仅在 Native Rust 网关中接入，不会复制 ZCode API Key 或 OAuth Token 到 Codex 配置"
+    }
+  },
+  "t3code": {
+    "accountConfig": {
+      "title": "账号配置",
+      "providers": "提供方账号",
+      "codexCatalogPending": "第三方 Key 待同步模型目录：{{count}} 个"
+    },
+    "commonSettings": {
+      "language": "T3 Code 语言"
+    },
+    "platformOrder": {
+      "title": "平台排序",
+      "hint": "拖动把手，调整账号总览中的平台分组顺序。",
+      "saveFailed": "无法保存平台顺序，请重试。{{error}}"
+    },
+    "desktopPrivacy": {
+      "title": "T3 Code 隐私设置",
+      "enableAll": "一键开启遥测",
+      "disableAll": "一键关闭遥测",
+      "statusOn": "已开启",
+      "statusOff": "已关闭",
+      "connection": "关闭遥测后，手机仍可配对并与电脑实时通信。",
+      "launchScope": "遥测设置适用于由 Cockpit Tools 启动的 T3 Code 默认实例。",
+      "restartPending": "设置已保存。重启 T3 Code 后，遥测设置生效。",
+      "environmentBlocked": "已由环境变量 {{variable}} 关闭。",
+      "policyBlocked": "已由系统策略关闭。",
+      "linked": "产品使用分析关闭时，连接追踪也会关闭。",
+      "statusPending": "暂未生效",
+      "doNotTrack": {
+        "label": "禁止追踪",
+        "description": "DO_NOT_TRACK 开启时暂停产品使用分析和桌面连接追踪。各项开关的选择会保留。"
+      },
+      "analytics": {
+        "label": "产品使用分析",
+        "description": "向 T3 Code 发送应用版本、平台和使用统计。"
+      },
+      "tracing": {
+        "label": "桌面连接追踪",
+        "description": "发送连接耗时和错误类型。此开关也控制 OpenTelemetry 导出。"
+      },
+      "agentActivity": {
+        "label": "Agent 活动推送",
+        "description": "向 T3 Connect 中继发送项目名、对话标题、模型名和任务状态。关闭后，手机锁屏动态和离线通知会停用。"
+      }
+    },
+    "nativeSettings": {
+      "defaultModel": "新对话默认模型",
+      "reasoning": "推理强度",
+      "notifications": "通知",
+      "desktop": "桌面通知",
+      "sound": "提示音",
+      "both": "通知和提示音",
+      "clientDefault": "T3 Code 默认",
+      "connectRequired": "通过 Cockpit 启动 T3 Code 后可读取可用模型。",
+      "savedForLaunch": "已保存，下次启动时读取。",
+      "saveFailed": "T3 Code 未能保存此设置。",
+      "invalidModel": "此模型或推理选项已不可用。",
+      "sectionTitle": "客户端设置"
+    },
+    "search": "搜索 T3 Code 账号...",
+    "flowNotice": {
+      "title": "T3 Code 内部提供方账号绑定说明（点击展开/收起）",
+      "desc": "从 Cockpit 已保存的账号中选择，配置 T3 Code 的默认账号和并行账号。",
+      "permission": "Cockpit 更新本机 T3 Code 设置和受管提供方目录。提供方状态和额度胶囊通过本机连接同步。",
+      "network": "刷新额度时会请求所选账号的提供方接口或本机网关。"
+    },
+    "empty": "暂无 T3 Code 宿主账号",
+    "addAccount": "添加 T3 Code 账号",
+    "oauth": {
+      "desc": "请先在 T3 Code 客户端完成 Clerk 登录，再点击「从本机 T3 Code 导入」或粘贴 Clerk Token。",
+      "title": "T3 Code Clerk 登录",
+      "item1": "支持读取并保存 ~/.t3/userdata/clerk/clerk-tokens.json 登录态",
+      "item2": "支持为不同 T3 Code 多开实例绑定独立配置与 Provider 账号",
+      "item3": "支持聊天底部 Composer 栏常驻额度与网关 tok/s 速率胶囊注入",
+      "urlPlaceholder": "T3 Code 授权地址",
+      "waiting": "等待 T3 Code 登录...",
+      "openWindow": "在浏览器中打开"
+    },
+    "token": {
+      "tab": "Token / JSON",
+      "desc": "粘贴 T3 Code 的 Clerk Session JWT 或 clerk-tokens.json 内容，切号时将真实写入目标 T3 Code 实例的 clerk-tokens.json。",
+      "placeholder": "粘贴 Clerk JWT (eyJ...) 或 clerk-tokens.json...",
+      "add": "保存 Token 账号"
+    },
+    "import": {
+      "localDesc": "请先在 T3 Code 左下角完成 T3 Connect 登录，再点击下方按钮导入当前本机凭据（启动 T3 Code 后将自动同步邮箱与隧道用量）。",
+      "localClient": "从本机 T3 Code 导入"
+    },
+    "providerWorkspace": {
+      "switchCodexRequiresGpt": "此 Codex 绑定需要支持 GPT 或 Codex 对话模型。",
+      "viewAccounts": "查看全部 {{count}} 个账号",
+      "accountInUse": "使用中",
+      "accountRestartPending": "待重启",
+      "switchAccount": "切换账号",
+      "switchingAccount": "正在切换账号…",
+      "switchAfterReply": "切换会等此提供方当前回复结束。",
+      "switchActiveRunTimeout": "当前回复仍在生成，请等回复结束后再切换。",
+      "switchSaved": "账号绑定已保存，重启 T3 Code 后生效。",
+      "switchBusy": "此 T3 Code 实例正在修改提供方，请稍后再试。",
+      "switchTargetChanged": "提供方或账号已变更，请重新选择。",
+      "defaultAccountUnavailable": "请先将原默认账号导入 Cockpit，以便保留它。",
+      "defaultAccountSaved": "默认账号已更新。",
+      "defaultSelectionSaved": "已保存默认账号选择。",
+      "defaultWaiting": "默认待生效",
+      "defaultApplyFailed": "默认账号应用失败",
+      "accountRemoved": "账号已从 T3 Code 移除。",
+      "removeSaved": "移除已保存，重启 T3 Code 后生效。",
+      "accountAlreadyAdded": "该账号已接入此 T3 Code 环境。",
+      "switchControlUnavailable": "暂时无法连接 T3 Code 的提供方控制接口。",
+      "switchControlRejected": "T3 Code 拒绝了提供方配置变更。",
+      "switchDetachTimeout": "等待旧提供方会话解绑超时。",
+      "switchVerificationFailed": "T3 Code 未能验证新账号。",
+      "switchRollbackFailed": "未能恢复原提供方配置，请检查提供方设置。",
+      "linkTab": "账号联动",
+      "linkAccount": "添加到 T3 Code",
+      "addAccount": "添加账号",
+      "unbound": "未绑定",
+      "modelsReady": "模型可用 · {{count}}",
+      "authRequired": "需要授权",
+      "runtimePending": "T3 Code 正在配置中",
+      "modelRefreshFailed": "模型刷新失败",
+      "modelRefreshInterrupted": "T3 Code 中断了模型刷新，请重试。",
+      "modelRefreshTimedOut": "等待 T3 Code 刷新模型超时，请重试。",
+      "modelRefreshRejected": "T3 Code 未完成模型刷新，请重试。",
+      "modelsUnverified": "模型待验证",
+      "runtimeNotFound": "缺少 {{app}}",
+      "runtimeError": "运行时不可用",
+      "runtimeExplicitPath": "请在 T3 Code 的「智能体提供方」设置中检查该提供方的自定义路径。",
+      "runtimeInstall": "安装托管运行时",
+      "runtimeInstallStarted": "T3 Code 已开始在后台安装。",
+      "platformAccount": "Cockpit 账号",
+      "replaceAccount": "换绑账号",
+      "noAccounts": "此平台暂无可接入的账号",
+      "saved": "已保存账号绑定",
+      "currentAccount": "当前绑定",
+      "runtimeStatus": "运行状态",
+      "linkMode": "接入方式",
+      "providerInstance": "提供方实例",
+      "selectInstance": "选择目标实例",
+      "gatewayDisabled": "请先启用 Codex API 服务，再绑定到 T3 Code。",
+      "claudeCodeOnly": "请使用 Claude Code 账号。此账号属于 Claude Desktop。",
+      "title": "T3 Code 内部 Provider 账号绑定与切换",
+      "desc": "在原版 T3 Code settings.json 中配置并切换多平台提供方实例，区分 Cockpit 凭据隔离直绑与 CLI 自有登录，启动后同步运行状态与额度胶囊。",
+      "defaultInstance": "默认实例 (~/.t3)",
+      "targetInstance": "目标 T3 Code 实例",
+      "addProviderInstance": "新建 Provider 实例",
+      "isolatedHome": "独立目录",
+      "sharedHome": "默认环境",
+      "selectAccountPlaceholder": "选择要绑定并切入的账号...",
+      "quotaLabel": "剩余额度",
+      "noQuotaData": "绑定账号后显示实时配额",
+      "cacheHit": "缓存命中",
+      "modalTitle": "新建 T3 Code 内部 Provider 实例",
+      "driverKindLabel": "Provider 驱动类型",
+      "instanceNameLabel": "实例显示名称",
+      "instanceNamePlaceholder": "例如：Codex Pro #2 / Claude Work",
+      "initialAccountLabel": "初始绑定账号（可选）",
+      "errors": {
+        "nameRequired": "请输入 Provider 实例名称"
+      },
+      "injectionConnected": "注入已连接",
+      "needsRestartNotice": "T3 Code 正在运行中，新的账号配置将在重启后生效。",
+      "addProviderBtn": "添加提供方",
+      "builtinTag": "默认",
+      "customTag": "自定义",
+      "sharedLegacyTag": "共享配置（建议重选以隔离）",
+      "switchAndVerify": "绑定并验证...",
+      "toggleEnabled": "切换启用状态",
+      "refreshAccountQuota": "刷新账号配额",
+      "renameInstance": "重命名实例",
+      "deleteConfirmTitle": "删除 Provider 实例",
+      "deleteConfirmDesc": "将「{{name}}」从 T3 Code 解除绑定。Cockpit 中的账号和会话记录会保留。",
+      "verifiedReady": "已验证 · {{count}} 个模型",
+      "stagedReady": "已就绪 · {{count}} 个模型（待重启）",
+      "needsSyncVerify": "待同步验证",
+      "readyOnLaunch": "启动后加载",
+      "reverifyAccount": "重新同步并验证凭据",
+      "accountPlatformsGroup": "Cockpit 账号直绑",
+      "cliPlatformsGroup": "CLI / ACP 自有登录",
+      "cliModeDesc": "将按原版 T3 Code 规范注册 {{platform}} 入口，登录态与可用模型由对应 CLI 或 ACP 进程自身管理。",
+      "cliOwnLogin": "CLI 自有登录",
+      "cliManagedQuota": "配额由 CLI 自身管理",
+      "cliReady": "CLI 已就绪"
+    },
+    "usageNormal": "正常",
+    "usageAbnormal": "异常",
+    "usageViewDetail": "查看详情",
+    "usageDetailTitle": "用量状态详情",
+    "usage": "用量状态",
+    "quota": {
+      "included": "T3 Connect 隧道",
+      "models": "模型额度",
+      "usedOfTotal": "{{used}} / {{total}}",
+      "updatedAt": "更新：{{time}}",
+      "expireAt": "到期：{{time}}"
+    },
+    "quotaQuery": {
+      "restartToApply": "重启 T3 Code 生效",
+      "multipleModels": "多个模型",
+      "failedRefreshCompact": "配额查询失败",
+      "empty": "暂无配额数据",
+      "sectionTitle": "配额"
+    },
+    "instances": {
+      "unsupported": "T3 Code 多开实例仅支持 macOS、Windows 和 Linux 桌面端。"
+    },
+    "planUnlinked": "未关联",
+    "usagePending": "待同步",
+    "syncUnavailable": "无法同步隧道配额。请从 Cockpit Tools 启动 T3 Code 并登录此账号。",
+    "pendingSyncIdentity": "待启动同步身份",
+    "overview": {
+      "setDefaultAccount": "设为默认",
+      "removeAccount": "移除",
+      "actions": "操作",
+      "noLinkedAccounts": "暂无已接入账号",
+      "defaultAffectsExisting": "旧会话继续使用其原有提供方入口，该入口后续会使用新的账号。",
+      "accountMismatch": "账号不一致",
+      "localGatewayBadge": "本地网关",
+      "bindAccountAction": "绑定账号",
+      "openPlatformPool": "{{platform}} 账号池",
+      "searchProvidersPlaceholder": "搜索实例、账号或平台...",
+      "sortByDefault": "默认顺序",
+      "sortByQuota": "按剩余配额",
+      "sortByName": "按名称",
+      "viewCandidateAccounts": "备选账号 ({{count}})",
+      "viewMoreAccounts": "+{{count}} · 查看更多",
+      "platformAccountsTitle": "{{platform}} 账号",
+      "mountAsParallelInstance": "添加并行账号",
+      "manageInSourcePlatform": "前往 {{platform}}",
+      "searchAccountsPlaceholder": "搜索 {{platform}} 账号...",
+      "goAddSourceAccount": "去 {{platform}} 添加账号",
+      "emptyPoolDesc": "请先在 {{platform}} 页面添加可用账号，随后即可一键切入 T3 Code。"
+    },
+    "usageStats": {
+      "tab": "Token 用量",
+      "title": "用量",
+      "instance": "T3 实例",
+      "provider": "提供方",
+      "allProviders": "所有提供方",
+      "sourceScope": "数据范围",
+      "scopeAll": "全部来源",
+      "scopeT3Only": "仅 T3 目录",
+      "rangeLabel": "时间范围",
+      "metricLabel": "统计指标",
+      "range": {
+        "24h": "过去 24 小时",
+        "7d": "7 天",
+        "30d": "30 天",
+        "90d": "90 天"
+      },
+      "metric": {
+        "cost": "费用",
+        "tokens": "Token"
+      },
+      "offlineCachedNotice": "T3 Code 未连接，当前展示上次同步快照（{{time}}）。",
+      "startT3": "启动 T3 Code",
+      "malformedNotice": "已跳过 {{count}} 条格式错误或不一致的用量记录；用量可能不完整。",
+      "accessRequestNotice": "以下平台尚未在 T3 Code 授权用量读取：{{providers}}。请在 T3 Code 按 Cmd+U 或设置中开启。",
+      "openT3ForAuth": "前往 T3 Code",
+      "loadingTitle": "正在从 T3 Code 读取用量统计…",
+      "emptyTitle": "暂无可展示的用量数据",
+      "emptyDesc": "请确认已在 T3 Code 中授权对应平台的用量读取权限，随后点击刷新。",
+      "notRunningTitle": "T3 Code 当前未运行",
+      "notRunningDesc": "启动 T3 Code 后即可同步多平台 Token 与参考费用统计，同步成功后将自动缓存以便离线查看。",
+      "heroSub": "{{sessions}} 个会话 · API 估算",
+      "sessionsCount": "{{count}} 个会话",
+      "shareLine": "占 {{share}} · {{secondary}}",
+      "chart": {
+        "hourlyCost": "每小时费用",
+        "hourlyTokens": "每小时 Token",
+        "dailyCost": "每天费用",
+        "dailyTokens": "每天 Token",
+        "empty": "当前时间范围内暂无记录"
+      },
+      "totals": {
+        "title": "总计",
+        "processedTokens": "处理的 Token",
+        "cachedInput": "缓存的输入",
+        "uncachedInput": "未缓存的输入",
+        "output": "输出",
+        "cacheSavings": "缓存节省"
+      },
+      "share": {
+        "costByType": "按类型统计的费用",
+        "tokensByType": "按类型统计的 Token",
+        "costBySpeed": "按速度统计的费用",
+        "input": "输入",
+        "cacheRead": "缓存读取",
+        "cacheWrite": "缓存写入",
+        "output": "输出",
+        "reasoning": "思考",
+        "other": "其他"
+      },
+      "speed": {
+        "standard": "标准",
+        "fast": "快速",
+        "ultrafast": "极速",
+        "premium": "溢价 {{amount}}"
+      },
+      "details": {
+        "title": "明细",
+        "byModel": "模型",
+        "byDay": "天",
+        "share": "占比"
+      }
     }
   },
   "zed": {
@@ -8033,7 +9695,7 @@
       "overdueField": "是否欠费",
       "overdueYes": "是",
       "overdueNo": "否",
-      "usageUpdatedAt": "Updated: {{time}}"
+      "usageUpdatedAt": "更新时间：{{time}}"
     },
     "runtime": {
       "title": "当前 Zed 会话",
@@ -8115,6 +9777,7 @@
       "payAsYouGoConsuming": "超额自动扣费：消耗中",
       "payAsYouGoEnabled": "超额自动扣费：已开启",
       "payAsYouGoEmpty": "超额自动扣费：--",
+      "creditsLeft": "剩余 {{value}} 积分",
       "fastAvailable": "速通可用 {{times}}",
       "fastTimes": "{{count}} 次",
       "fastUnlimited": "无限次",
@@ -8143,20 +9806,11 @@
       "networkCn": "网络范围：{{platform}} OAuth 登录、令牌刷新和套餐查询会请求 trae.cn / trae.com.cn 官方接口；不会向第三方服务上传本地账号文件或原始存储内容。"
     },
     "checkin": {
-      "modalTitle": "每日签到",
-      "durationMs": "{{ms}} 毫秒",
-      "durationSeconds": "{{seconds}} 秒",
-      "durationTitle": "累计签到耗时",
-      "logSuccess": "成功 ({{done}}/{{total}})",
-      "logPartial": "部分成功 ({{done}}/{{total}})",
-      "logIncomplete": "未完成",
-      "detailSuccess": "签到成功",
-      "detailAlreadyClaimed": "今日已领",
-      "detailError": "签到异常"
+      "modalTitle": "每日签到"
     }
   },
   "codebuddyCli": {
-    "launchTitle": "启动 CodeBuddy CN",
+    "launchTitle": "启动 {{app}}",
     "launchDesktop": "启动桌面版",
     "recheck": "重新检测",
     "checking": "正在检测 CodeBuddy CLI…",
@@ -8177,7 +9831,7 @@
       "cliCheckFailed": "无法检测 CodeBuddy CLI。",
       "accountMissing": "找不到已保存的账号。",
       "accountUnreadable": "无法读取已保存的账号。",
-      "credentialMissing": "该账号缺少访问令牌，请在 CodeBuddy 或 CodeBuddy CN 中重新授权。",
+      "credentialMissing": "该账号缺少访问令牌，请在 CodeBuddy 或 WorkBuddy Code CN 中重新授权。",
       "workingDirInvalid": "请选择已存在的工作目录。",
       "nameRequired": "请输入实例名称。",
       "instanceMissing": "找不到该实例。",
@@ -8186,35 +9840,61 @@
       "launchFailed": "CodeBuddy CLI 启动失败。",
       "terminalFailed": "无法打开终端。",
       "terminalUnsupported": "请在通用设置中选择受支持的终端。macOS 可用 Terminal、iTerm2 或 Ghostty。"
-    }
+    },
+    "followTitle": "终端跟随账号",
+    "followHint": "可选开启：开启后，终端里直接输入 codebuddy 会自动跟随 Cockpit 当前选中的账号；带参数的调用仍走原 CLI。可随时关闭以移除该钩子。",
+    "followInstall": "开启终端跟随",
+    "followUninstall": "关闭终端跟随",
+    "followEnabled": "终端跟随已开启",
+    "followDisabled": "终端跟随未开启"
   },
   "codebuddyCn": {
-    "title": "CodeBuddy CN 账号管理",
-    "noAccounts": "暂无 CodeBuddy CN 账号",
-    "addAccount": "添加 CodeBuddy CN 账号",
-    "search": "搜索 CodeBuddy CN 账号...",
-    "oauthDesc": "点击下方按钮将在浏览器中打开 CodeBuddy CN 授权页面。",
-    "tokenDesc": "粘贴 CodeBuddy CN 的 access token：",
+    "title": "WorkBuddy Code CN 账号管理",
+    "noAccounts": "暂无 WorkBuddy Code CN 账号",
+    "addAccount": "添加 WorkBuddy Code CN 账号",
+    "search": "搜索 WorkBuddy Code CN 账号...",
+    "oauthDesc": "点击下方按钮将在浏览器中打开 WorkBuddy Code CN 授权页面。",
+    "tokenDesc": "粘贴 WorkBuddy Code CN 的 access token：",
     "flowNotice": {
-      "title": "CodeBuddy CN 账号管理说明（点击展开/收起）",
-      "desc": "切换账号需读取 CodeBuddy CN 本地认证存储并调用系统凭据服务进行加解密，数据仅在本地处理。",
-      "permission": "权限范围：读取 CodeBuddy CN 认证数据库 (state.vscdb)，调用系统凭据能力（macOS Keychain / Windows DPAPI / Linux Secret Service）进行解密/回写。",
-      "network": "网络范围：OAuth 授权登录与 Token 刷新需联网请求 codebuddy.cn 与 copilot.tencent.com；资源包配额刷新需调用计费 API。不上传本地密钥或凭证。"
+      "title": "WorkBuddy Code CN 账号管理说明（点击展开/收起）",
+      "desc": "切换账号需读取 WorkBuddy Code CN 本地认证存储并调用系统凭据服务进行加解密，数据仅在本地处理。",
+      "permission": "权限范围：读取 WorkBuddy Code CN 认证数据库 (state.vscdb)，调用系统凭据能力（macOS Keychain / Windows DPAPI / Linux Secret Service）进行解密/回写。",
+      "network": "登录、续期和查询额度时，会向 copilot.tencent.com 或 codebuddy.cn 发送所需的账号令牌。扫码登录还会访问微信服务。登录文件和系统密钥保留在本机。"
     },
     "import": {
-      "localDesc": "支持从本机 CodeBuddy CN 客户端或 JSON 文件导入账号数据。",
-      "localClient": "从本机 CodeBuddy CN 导入"
+      "localDesc": "支持从本机 WorkBuddy Code CN 客户端或 JSON 文件导入账号数据。",
+      "localClient": "从本机 WorkBuddy Code CN 导入"
     },
     "instances": {
       "unsupported": {
-        "descPlatform": "CodeBuddy CN 应用多开仅支持 macOS、Windows 和 Linux。"
+        "descPlatform": "WorkBuddy Code CN 应用多开仅支持 macOS、Windows 和 Linux。"
       }
     },
     "syncFailed": "同步失败: {{error}}",
     "syncSuccess": "成功同步 {{count}} 个账号到 WorkBuddy",
-    "syncToWorkbuddy": "同步到 WorkBuddy"
+    "syncToWorkbuddy": "同步到 WorkBuddy",
+    "injectToEditors": "注入登录态",
+    "injectConfirm": "将把当前账号登录态写入目标，确认继续？",
+    "injectConfirmCli": "请先退出正在运行的 CodeBuddy CLI 会话。写入后，下次启动 cbc 将使用所选账号。确认继续？",
+    "injectHint": "将当前账号登录态写入目标（VS Code 插件 / JetBrains IDE / CLI），不会关闭正在运行的程序。写入后当前实例仍用原账号，需重启才生效（VS Code 请于 24 小时内完成，cbc 请退出后重新启动）。",
+    "injectToVSCodeExt": "注入到 VS Code 插件",
+    "injectToJetBrains": "注入到 JetBrains IDE",
+    "injectToCli": "注入到 CLI（cbc）",
+    "injectResult": {
+      "vscodeExt": "已写入登录态：{{account}}（VS Code CodeBuddy 插件）。{{hint}}。",
+      "jetbrains": "已写入登录态：{{account}}（JetBrains IDE）。{{hint}}。",
+      "cli": "已写入登录态：{{account}}（CodeBuddy CLI）。{{hint}}。",
+      "unknown": "已写入登录态：{{account}}。{{hint}}。"
+    },
+    "injectReloadHint": {
+      "restartVscode24h": "重启 VS Code 生效，需于 24 小时内完成",
+      "restartIde": "重启 IDE 生效",
+      "restartCli": "新开的 cbc 立即生效；正在运行的 cbc 需退出重启，否则它刷新令牌时会覆盖本次注入",
+      "unknown": "重启编辑器生效"
+    }
   },
   "workbuddyAi": {
+    "dailyReset": "每日额度重置 · {{time}}",
     "search": "搜索 WorkBuddy AI 账号",
     "noAccounts": "暂无 WorkBuddy AI 账号",
     "addAccount": "添加 WorkBuddy AI 账号",
@@ -8236,6 +9916,14 @@
     }
   },
   "workbuddy": {
+    "errors": {
+      "nodeAppPath": "当前路径指向 Node 运行时（{{path}}）。请选择 WorkBuddy.exe。",
+      "keyBindingUnavailable": "当前 WorkBuddy 客户端版本不支持在后台读取加密密钥。请将 WorkBuddy 升级至 5.12.0 或更高版本后重试。",
+      "keyPreparing": "WorkBuddy 官方加密密钥正在准备，请稍后重试。",
+      "keyReadTimedOut": "读取 WorkBuddy 官方加密密钥超时，请重试。",
+      "keyWorkerFailed": "无法开始读取 WorkBuddy 官方加密密钥，请重试。",
+      "keyProcessFailed": "读取 WorkBuddy 官方密钥失败，已停止覆盖登录信息。请在设置中核对客户端路径（{{path}}），并在确认路径正确后检查客户端更新。"
+    },
     "desktopEdition": "WorkBuddy 国内版",
     "credits": {
       "planBase": "套餐基础积分",
@@ -8264,7 +9952,11 @@
       "creditUsed": "积分消耗",
       "model": "模型",
       "recentUsage": "仅展示最近的 5 条数据",
-      "viewMore": "查看更多"
+      "viewMore": "查看更多",
+      "expiringHintTitle": "查看即将到期的积分明细",
+      "expiringSoon": "24h内 {{amount}}",
+      "expiringSoonTitle": "24小时内到期的积分",
+      "expiringSoonSummary": "合计 {{amount}} · {{packageCount}} 个积分包"
     },
     "title": "WorkBuddy 账号管理",
     "noAccounts": "暂无 WorkBuddy 账号",
@@ -8315,7 +10007,7 @@
     "flowNotice": {
       "title": "WorkBuddy 账号管理说明（点击展开/收起）",
       "desc": "切换账号会按当前 WorkBuddy 官方客户端登录文件布局写入本机；本机导入读取同一登录文件，数据仅在本地处理。若检测到无法解密的官方封装，会保留原文件并停止覆盖。",
-      "permission": "权限范围：读取并写入 WorkBuddy 登录文件（CodeBuddyExtension/Data/Public/auth/workbuddy-desktop.info），用于本机导入与账号切换；不再读取或修改旧版 state.vscdb。遇到官方加密封装且未取得密钥时不会覆盖原文件。",
+      "permission": "权限范围：读取并写入 WorkBuddy 登录文件（迁移后为实例配置目录下的 auth/workbuddy-desktop.info，默认位于 ~/.workbuddy/auth，迁移前位于 CodeBuddyExtension/Data/Public/auth），用于本机导入与账号切换；不再读取或修改旧版 state.vscdb。遇到官方加密封装且未取得密钥时不会覆盖原文件。",
       "network": "OAuth 登录和 Token 刷新会请求 WorkBuddy 服务。积分余额与明细查询使用账号 Token 请求 WorkBuddy 计费服务。本地登录文件和系统密钥保留在本机。 模型探测还会向 WorkBuddy 对话服务和其会话端点发送所选模型及测试消息，并读取回复。"
     },
     "nickname": "昵称",
@@ -8440,13 +10132,34 @@
       "retained": "测试会话已保留",
       "cleanupFailed": "会话删除失败，可稍后手动清理。",
       "protocolFailure": "尚未完成协议确认，可重试或检查账号授权。",
+      "freeQuotaFailed": "免费额度查询失败",
+      "freeQuotaRemain": "免费额度剩余 {{percent}}%",
+      "freeQuotaReset": "，{{duration}}后重置",
+      "freeQuotaExhausted": "免费额度暂时用尽",
       "open": "探测模型"
     },
     "probeNotice": {
       "recovered": "{{model}} 已恢复（{{time}}）",
       "until": "{{model}} 上次探测受限，恢复时间 {{time}}",
       "unavailable": "{{model}} 上次探测受限",
-      "failed": "{{model}} 上次探测失败"
+      "failed": "{{model}} 上次探测失败",
+      "logUntil": "{{model}} 客户端日志受限，恢复时间 {{time}}",
+      "logUnknownUntil": "客户端日志检测到限流，恢复时间 {{time}}",
+      "logHits": "日志命中 {{count}} 次"
+    },
+    "nativeCodex": {
+      "enterpriseUnsupported": "首版尚不能严格绑定企业租户，仅支持个人 WorkBuddy 来源。",
+      "sourceUnavailable": "该 WorkBuddy 来源不可用，请检查登录状态。不会尝试其他账号。"
+    },
+    "sort": {
+      "activationFailed": "未能保存是否启用自定义排序。",
+      "orderFailed": "未能保存账号顺序。"
+    },
+    "recovery": {
+      "conflicts": "WorkBuddy 已保留 {{count}} 处较新的修改。恢复记录保存在 {{path}}。",
+      "failed": "WorkBuddy 会话恢复失败。{{error}}",
+      "loginChanged": "WorkBuddy 登录状态已更改，已保留最新状态。请重试。",
+      "loginUnavailable": "无法读取 WorkBuddy 登录信息。"
     }
   },
   "minimaxCode": {
@@ -8673,7 +10386,8 @@
     "migrationImageAlt": "迁移二维码，第 {{current}} 张，共 {{total}} 张",
     "migrationInvalidRecord": "部分记录的密钥无效，无法生成迁移二维码。请检查后重试。",
     "migrationRecordTooLarge": "单个账号的信息过长，无法放入迁移二维码。请缩短账号名称后重试。",
-    "migrationUnsupportedParameters": "当前迁移导出仅支持 SHA1、6 位、30 秒验证码；部分账号参数不受支持。",
+    "migrationSkipped": "已跳过 {{count}} 条无效或不支持的凭据。",
+    "migrationUnsupportedParameters": "Google 迁移二维码支持 30 秒周期、6 或 8 位、SHA1、SHA256 或 SHA512。其他配置请使用 JSON 导出。",
     "migrationQrFailed": "迁移二维码生成失败，请重试。",
     "exportFailed": "导出失败，请检查保存位置后重试。"
   },
@@ -8684,9 +10398,22 @@
     "invalidCode": "无效秘钥",
     "copyCode": "复制验证码",
     "copied": "已复制",
-    "refreshIn": "{{time}}s"
+    "refreshIn": "{{time}}s",
+    "show": "显示当前账号和验证码",
+    "hide": "隐藏当前账号和验证码"
   },
   "logViewer": {
+    "compact": "切换到日志小窗",
+    "moveHint": "拖动标题栏或按方向键移动，按住 Shift 再按方向键调整大小",
+    "follow": "跟随最新",
+    "pause": "暂停跟随",
+    "latest": "回到最新",
+    "lineLimit": "行数",
+    "openDirectory": "打开日志目录",
+    "copyPath": "复制日志文件路径",
+    "copyLogs": "复制日志",
+    "clearOutput": "清屏",
+    "previewTruncated": "日志过长，仅显示末尾 1 MiB。原文件完整保留。",
     "fileLabel": "日志文件",
     "levelLabel": "级别",
     "noMatches": "当前筛选下无匹配日志",
@@ -8708,22 +10435,22 @@
   },
   "twoFactorAuth": {
     "pageTitle": "2FA",
-    "pageDescNew": "保存并管理您的 2FA 密钥等敏感认证信息。以下 2FA 数据仅在本地存储，误删、清缓存、换/丢设备都可能导致 2FA 丢失，请务必自行备份。",
-    "panelQuery": "功能区 (查询面板)",
+    "pageDescNew": "2FA 密钥仅保存在本机。删除记录、清理缓存或更换、丢失设备可能导致数据丢失，请自行备份。",
+    "panelQuery": "查询动态码",
     "inputSecretPlaceholder": "在此粘贴 2FA 秘钥 (如: JBSWY3DPEHPK3PXP)",
     "inputRemarkPlaceholder": "[选填] 给这个秘钥设置一个备注名称",
-    "btnQuery": "查 询",
+    "btnQuery": "查询",
     "btnSaveToFavorites": "保存到列表",
     "refreshInSeconds": "{{time}} 秒后刷新",
-    "emptyQueryData": "暂未查询数据",
+    "emptyQueryData": "暂无动态码",
     "invalidSecretFormat": "检测到无效秘钥格式",
-    "tabSaved": "★ 已保存",
+    "tabSaved": "已保存",
     "tabHistory": "近期查询",
     "btnImport": "导入",
     "btnExport": "导出",
     "btnClear": "清空",
     "tableRemark": "备注",
-    "tableSecret": "秘钥",
+    "tableSecret": "密钥",
     "tableCode": "动态码",
     "tableAddedTime": "添加时间",
     "tableQueryTime": "查询时间",
@@ -8747,6 +10474,7 @@
     "btnExportTitle": "导出已保存为 JSON"
   },
   "grok": {
+    "cursorSession": "Cursor 登录由 Grok CLI 管理。请在 CLI 查看额度或重新登录。",
     "emptyBillingQuota": "Grok 账单接口未返回额度数据，请稍后重试。",
     "search": "搜索 Grok CLI 账号...",
     "flowNotice": {
@@ -8825,7 +10553,6 @@
     "quota": {
       "cliUnavailable": "CLI 用量暂不可得",
       "weekly": "每周用量",
-      "sharedPool": "共享额度",
       "monthly": "每月用量",
       "onDemand": "按量用量",
       "balance": "余额与积分",
@@ -8845,6 +10572,21 @@
     }
   },
   "claude": {
+    "loginIp": {
+      "check": "查看出口 IP",
+      "recheck": "重新检测",
+      "scope": "点击后向 claude.ai（Cloudflare）查询，不发送账号信息、Cookie 或授权凭据。结果仅代表本次检测，登录时的出口可能不同。",
+      "failed": "未能检测出口 IP。可重试或直接登录。"
+    },
+    "officialCliLogin": {
+      "tab": "Claude Code 登录",
+      "description": "由官方 Claude Code 在终端打开浏览器并完成登录。登录后可在这里检查 CLI 登录状态。",
+      "open": "打开 Claude Code 登录",
+      "check": "检查登录状态",
+      "signedIn": "官方 CLI 已登录。",
+      "signedOut": "官方 CLI 尚未登录。",
+      "statusUnavailable": "无法读取 Claude Code 的登录状态。"
+    },
     "import": {
       "localSuccess": "已导入本机 Claude 登录态：{{count}} 个",
       "localClient": "导入当前 Claude",
@@ -8894,6 +10636,17 @@
       "executeInTerminal": "在终端运行",
       "startSuccess": "Claude 已启动"
     },
+    "subscription": {
+      "label": "订阅",
+      "active": "有效",
+      "ending": "{{date}} 到期",
+      "ended": "已结束",
+      "paused": "已暂停",
+      "paymentFailed": "付款失败",
+      "renews": "{{date}} 续费",
+      "until": "至 {{date}}",
+      "accessUntil": "可用至 {{date}}"
+    },
     "quota": {
       "title": "额度",
       "fiveHour": "Current session",
@@ -8902,6 +10655,8 @@
       "extra": "额外用量",
       "empty": "暂无额度",
       "unsupported": "不可刷新",
+      "sessionInvalid": "登录已失效",
+      "sessionInvalidHint": "登录已失效，显示的是失效前的额度。请重新登录；如果无法登录，账号可能已被停用。",
       "updatedAt": "更新：{{time}}",
       "resetAt": "{{label}} 重置：{{time}}",
       "refreshSuccess": "额度已刷新",
@@ -8932,7 +10687,7 @@
     "apiKey": {
       "desc": "保存 Claude CLI API Key 作为独立凭证；切换或启动 CLI 时会写入 Claude Code settings.json 的 env，不会写入 Claude 登录态。",
       "nameLabel": "账号名称",
-      "namePlaceholder": "可选，例如 APIKEY.FUN",
+      "namePlaceholder": "可选，例如 Anthropic API",
       "keyLabel": "API 密钥",
       "placeholder": "粘贴供应商 API Key",
       "hide": "隐藏 API Key",
@@ -9396,6 +11151,7 @@
     "addBackup": "添加备用账号",
     "backupEmpty": "启用前，请从当前 API 账号池选择备用账号。",
     "declarations": "能力声明（用户设置）",
+    "chatWebSearch": "若网关支持独立搜索，可在 config.toml 的 [features] 下设置 standalone_web_search = true。无需联网搜索时，可在顶层设置 web_search = \"disabled\"。",
     "declarationHint": "未声明的项目继承“全部模型”声明，否则视为未知。未知能力不会作为兼容备用账号使用。具体模型的声明优先；手动声明未经实测，不能覆盖协议限制。",
     "addDeclaration": "添加声明",
     "account": "选择账号",
@@ -9426,6 +11182,8 @@
       "function": "函数工具",
       "custom": "自定义工具",
       "namespace": "工具命名空间",
+      "code_mode_only": "搜索与代码模式",
+      "responses_tool_search": "Responses · 工具搜索",
       "tool_search_client": "客户端工具搜索",
       "tool_search": "托管工具搜索",
       "web_search": "网页搜索",
@@ -9458,6 +11216,40 @@
     "saved": "已保存，后续请求使用新设置。"
   },
   "antigravityTokenUsage": {
+    "activity": {
+      "previous": "上一页",
+      "next": "下一页",
+      "title": "分钟用量明细",
+      "count": "{{formatted}} 条记录",
+      "description": "每行按分钟、会话、模型和供应商汇总。点击会话查看逐轮用量。",
+      "time": "时间",
+      "source": "实例 / 来源",
+      "allSources": "全部来源",
+      "main": "桌面主实例",
+      "secondary": "桌面副实例 {{number}}",
+      "modelProvider": "模型 / 供应商",
+      "newInput": "未缓存输入",
+      "cacheRead": "缓存读取",
+      "cacheWrite": "缓存写入",
+      "cacheHit": "缓存命中率",
+      "cacheFormula": "缓存读取 ÷（未缓存输入 + 缓存写入 + 缓存读取），按日志中上报的 Token 计算。",
+      "estimated": "估算 Token",
+      "loading": "正在加载用量…",
+      "empty": "当前筛选范围内没有用量。",
+      "page": "第 {{page}} / {{total}} 页",
+      "hourly": "按小时统计",
+      "unknownTime": "未记录时间",
+      "tab": "分钟明细"
+    },
+    "context": {
+      "requestContext": "请求上下文",
+      "coverage": "{{reported}} 轮有记录 · {{estimated}} 轮估算 · {{missing}} 轮缺失",
+      "largestGrowth": "第 #{{step}} 步增幅最大 {{total}}",
+      "growthParts": "输入 {{input}} · 缓存读取 {{read}} · 缓存写入 {{write}}",
+      "method": "请求上下文由输入和缓存 Token 相加。变化量比较相邻两轮有实测数据的请求。日志未提供消息、工具输出和附件各自的占用。",
+      "unplacedCompactions": "有 {{count}} 次压缩缺少步骤编号",
+      "compactionStep": "上下文压缩"
+    },
     "tab": "会话用量",
     "subtitle": "Antigravity 本地会话 Token 用量统计",
     "title": "Antigravity 会话 Token 用量",
@@ -9482,7 +11274,11 @@
       "7d": "近 7 天",
       "30d": "近 30 天",
       "month": "本月",
-      "all": "全部"
+      "all": "全部",
+      "custom": "自定义区间",
+      "customInterval": "起止日期",
+      "customFrom": "开始日期",
+      "customTo": "结束日期"
     },
     "granularity": {
       "label": "时间粒度",
@@ -9500,24 +11296,32 @@
       "kindLabel": "会话类型",
       "modelLabel": "模型",
       "workspaceLabel": "工作区",
+      "accountLabel": "账号",
       "allModels": "全部模型",
       "allWorkspaces": "全部工作区",
+      "allAccounts": "全部账号",
       "searchPlaceholder": "搜索标题、会话 ID、工作区、模型…"
     },
     "dataDir": {
+      "keepDeleted": "保留已删会话用量",
+      "clearDeleted": "关闭保留并清除已删除会话的用量统计？",
+      "instanceDirs": "已纳入 {{count}} 个副实例数据目录",
       "label": "数据目录：",
       "customBadge": "自定义",
       "choose": "切换目录",
-      "reset": "恢复默认"
+      "reset": "恢复默认",
+      "instanceDirs_one": "已纳入 {{count}} 个副实例数据目录",
+      "instanceDirs_other": "已纳入 {{count}} 个副实例数据目录"
     },
     "actions": {
       "refresh": "刷新",
       "rebuild": "重新扫描",
-      "backToAccounts": "返回账号总览"
+      "backToAccounts": "返回账号总览",
+      "settings": "数据设置"
     },
     "rebuildConfirm": {
       "title": "重新扫描",
-      "message": "将清空 Cockpit Tools 的本地扫描缓存，并以只读方式重新读取全部 Antigravity 会话数据。确认继续？"
+      "message": "将以只读方式重新扫描全部 Antigravity 会话。目录读取失败时会保留原有统计。确认继续？"
     },
     "status": {
       "scanning": "正在扫描 Antigravity 会话数据库…",
@@ -9536,7 +11340,9 @@
       "conversations": "会话数",
       "turns": "响应轮次",
       "coverage": "精确覆盖率",
-      "avgPerDay": "活跃日均"
+      "avgPerDay": "活跃日均",
+      "refCost": "API 等价参考",
+      "cacheSavingsHint": "Prompt 缓存约节省 {{savings}}"
     },
     "estimated": {
       "notice": "另有 {{turns}} 轮缺少原始 API 用量，已单独估算（不计入精确合计）："
@@ -9569,12 +11375,628 @@
     "empty": {
       "title": "当前筛选下暂无会话 Token 数据",
       "desc": "可尝试将时间范围切换为“全部”，或在使用 Antigravity 后点击刷新。",
-      "dirMissing": "未找到 Antigravity 数据目录，请检查上方目录路径。",
+      "dirMissing": "未找到 Antigravity 数据目录。请检查目录路径。",
       "noRows": "暂无匹配数据"
     },
     "errors": {
       "loadFailed": "读取 Token 用量失败：{{error}}",
       "syncFailed": "扫描 Token 用量失败：{{error}}"
+    },
+    "heatmap": {
+      "title": "365 天活跃热力图",
+      "activeDays": "{{count}} 活跃天",
+      "peak": "峰值 {{date}} ({{tokens}})",
+      "less": "少",
+      "more": "多"
+    },
+    "rehydrate": {
+      "title": "压缩后记忆回灌 (Rehydrate Hook)",
+      "enabledBadge": "已启用",
+      "disabledBadge": "未启用",
+      "desc": "当会话触发上下文压缩 (CHECKPOINT) 后，自动在下一次调用前注入用户请求时间线、最近编辑文件与关键结论，防止 AI 失忆或重做已完成工作。",
+      "noPython": "未检测到 python3",
+      "enableBtn": "一键启用",
+      "disableBtn": "停用钩子"
+    },
+    "audit": {
+      "title": "上下文与工具执行审计",
+      "peakContext": "单步峰值上下文",
+      "compactions": "压缩 {{count}} 次",
+      "userPrompts": "用户提问",
+      "toolCalls": "工具调用",
+      "fileOps": "文件读 / 写",
+      "commands": "命令执行",
+      "subagents": "子代理调用"
+    },
+    "tabs": {
+      "usage": "会话用量",
+      "calibration": "配额容量测算"
+    },
+    "calibration": {
+      "scope": {
+        "tierLabel": "套餐范围",
+        "accountLabel": "账号筛选",
+        "auto": "自动（最活跃套餐）",
+        "all": "全部套餐",
+        "allAccounts": "当前套餐全部账号",
+        "resolved": "当前范围：{{tier}}"
+      },
+      "filters": {
+        "sinceLabel": "自定义起始时间"
+      },
+      "actions": {
+        "toggleMask": "隐藏或显示账号邮箱",
+        "mask": "脱敏邮箱",
+        "unmask": "显示邮箱"
+      },
+      "empty": {
+        "title": "暂无配额观测历史",
+        "desc": "在使用 Antigravity 期间于 Cockpit Tools 中刷新账号配额，即可将配额扣减与本地 Token 消耗关联测算。"
+      },
+      "attribution": {
+        "attributed": "当前窗口的 Token 消耗已按桌面实例归属时段精确拆分至对应账号。",
+        "localPool": "当前窗口按本机全部 Antigravity 会话汇总计算；建议将套餐范围筛选为实际消耗配额的层级以获得最准确结果。"
+      },
+      "confidence": {
+        "high": "高置信度",
+        "medium": "中等置信度",
+        "low": "样本偏少",
+        "lowHint": "当前窗口累计扣减较少（周 {{weeklyDrop}}% / 5h {{h5Drop}}%），百分比整数取整误差会放大波动；消耗达 ≥15% 周额度后结果更稳定。"
+      },
+      "era": {
+        "custom": "自定义窗口",
+        "current": "周期 {{index}}（当前）",
+        "historical": "周期 {{index}}",
+        "now": "当前"
+      },
+      "kpi": {
+        "weeklyPool": "单号 100% 周池等效价值",
+        "projectedFrom5h": "5h×4 推算：{{usd}}",
+        "h5Pool": "单号 100% 5h 池等效价值",
+        "ratio5hWeekly": "5h / 周扣减比：{{ratio}}×",
+        "no5hRatio": "暂无 5h 扣减样本",
+        "windowSpend": "窗口等效消耗与扣减",
+        "dropSummary": "周 -{{weekly}}% · 5h -{{h5}}% · {{turns}} 轮",
+        "cacheMix": "缓存命中率与计费结构",
+        "mixObserved": "实测结构（{{tokens}}）",
+        "mixFallback": "参考结构（90% 缓存 / 9% 输入 / 1% 输出）"
+      },
+      "sections": {
+        "modelCapacity": "等效模型 Token 容量估算",
+        "modelCapacityHint": "按时序官网定价与当前缓存结构加权折算",
+        "cycleHistory": "重置周期校准对比",
+        "cycleCount": "共识别 {{count}} 个周期",
+        "accounts": "账号配额观测明细",
+        "accountCount": "范围内 {{count}} 个 / 共 {{total}} 个"
+      },
+      "columns": {
+        "model": "模型",
+        "blendedRate": "加权单价 $/1M",
+        "weeklyCapacity": "单号 100% 周容量",
+        "h5Capacity": "单号 100% 5h 容量",
+        "remainingWeekly": "当前范围预计剩余",
+        "cycle": "周期",
+        "window": "统计时间窗",
+        "drops": "周 / 5h 扣减",
+        "geminiSpend": "Gemini 等效支出",
+        "weeklyUsd": "100% 周池美元",
+        "h5Usd": "100% 5h 池美元",
+        "confidence": "置信度",
+        "account": "账号",
+        "tier": "套餐",
+        "h5Remaining": "5h 剩余",
+        "weeklyRemaining": "周剩余",
+        "resetAt": "周重置时间",
+        "windowDrop": "窗口内扣减"
+      },
+      "smart": {
+        "subtitle": "按{{range}}的配额扣减和本机用量，估算单个 Pro 或 Ultra 账号整周额度对应的 API 费用和 Gemini 4 Neon Token 数。",
+        "tierCardTitle": "{{tier}} 周额度等效估算",
+        "accountCountShort": "{{count}} 个账号",
+        "carpoolBadge": "车队 / 共享",
+        "carpoolTag": "家庭组 / 车队共享",
+        "carpoolShort": "车队",
+        "carpoolTooltip": "检测到共享/车队特征（约 {{pct}}% 的配额扣减发生在本机零调用时段）。系统已自动取高负载独占时段反推 100% 真实池容量。",
+        "weeklyApiValue": "100% 周额度等价 API 价格",
+        "h5PoolInline": "5h 池 {{usd}} · 5h/周 {{ratio}}×",
+        "pendingSample": "正在累积配额扣减样本…",
+        "neonWeeklyTokens": "Gemini 4 Neon 等效 Token（100% 周）",
+        "neonH5Inline": "5h {{h5}} · 加权 {{rate}}/1M",
+        "neonRateOnly": "加权单价 {{rate}}/1M",
+        "cacheBasis": "{{range}} · 实测缓存命中率 {{pct}}%",
+        "remainingNeon": "当前套餐预计剩余：{{tokens}} Neon",
+        "carpoolSectionTitle": "Ultra 车队共享 · 本机已用额度",
+        "carpoolSectionHint": "按本机实际归属消费拆分，直观区分本机用量与车队总消耗",
+        "viewAccountUsage": "查看此号用量",
+        "localWeeklyUsed": "本机已用（本周额度）",
+        "localH5Used": "本机已用（当前 5h 额度）",
+        "poolTotalUsed": "全队共耗 {{pct}}",
+        "weeklyResetLabel": "周重置：{{time}}",
+        "h5ResetLabel": "5h 重置：{{time}}",
+        "local7dSummary": "本机近 7 天：{{usd}}（{{tokens}}）",
+        "modelTableTitle": "{{tier}} 各模型等效 Token 容量",
+        "showNeonOnly": "仅看 Neon",
+        "showAllModels": "展开全部模型",
+        "accountsTitle": "各账号配额与本机消耗明细",
+        "accountsHint": "共 {{total}} 个账号 · 点击右侧按钮可筛选该账号会话用量",
+        "colLocalQuota": "本机本周期已用（周 / 5h）",
+        "colLocal7d": "本机近 7 天",
+        "colLocalWindow": "本机所选区间",
+        "range14d": "近 14 天",
+        "customStart": "开始时间",
+        "customEnd": "结束时间",
+        "local7dTitle": "{{turns}} 轮 · {{tokens}}",
+        "inspectBtn": "看用量"
+      }
+    },
+    "forecast": {
+      "title": "未来 14 天的配额",
+      "basis": "Pro 账号 · Gemini 4 Hydrogen 等价 Token",
+      "assumptions": "按本地时间，以过去 14 个完整自然日内可归属到 Pro 账号的 Gemini 用量估算。假设用量均匀分布，每个配额周期只计算已知的下一次重置。",
+      "method": "估算依据",
+      "knownCoverage": "已知可覆盖",
+      "demand": "预计需求",
+      "covered": "预计可覆盖",
+      "statusCovered": "配额充足",
+      "statusUnknown": "后续配额未知",
+      "statusGap": "预计有缺口",
+      "todaySlots": "今日分时预测",
+      "needHistory": "近 14 天的 Pro 账号 Gemini 用量或配额记录不足。使用 Gemini 后，请在账号总览刷新配额。",
+      "needQuota": "没有同时读到 Pro 账号的 5 小时和每周配额。",
+      "failed": "无法加载配额预测数据。",
+      "splits": "各账号预计分担",
+      "resets": "已知重置时间",
+      "missingAccounts": "部分账号的配额窗口无法确认。",
+      "shortReset": "5 小时配额重置",
+      "tab": "配额预测",
+      "unavailable": "暂时无法估算覆盖量",
+      "todayDemand": "今日剩余时段需求",
+      "dailyDemand": "预计每日需求",
+      "weeklyReset": "周配额重置"
     }
+  },
+  "antigravity": {
+    "apiService": {
+      "entry": "API 服务",
+      "title": "Antigravity API 服务",
+      "description": "使用现有原生网关和独立密钥。密钥仅能在本机访问 Antigravity ACP 模型，请使用支持 OpenAI Responses 协议的客户端。",
+      "gatewayRequired": "请先启动共享原生网关。此窗口不会启动或修改网关。",
+      "localhostRequired": "共享网关开启局域网访问时，此密钥不可用。",
+      "noModels": "暂无 Antigravity 模型。请在共享网关添加 Antigravity ACP 账号并刷新模型。",
+      "exampleModel": "模型示例：",
+      "copyUrl": "复制 Base URL",
+      "copyKey": "复制 Antigravity 密钥",
+      "copied": "已复制。",
+      "copyFailed": "无法复制到剪贴板。",
+      "failed": "无法读取或更新 Antigravity API 服务设置。",
+      "openGateway": "打开共享网关",
+      "retry": "重试",
+      "create": "创建 Antigravity 密钥",
+      "revoke": "撤销密钥",
+      "confirmRevoke": "确认撤销",
+      "revokeNotice": "使用此密钥的新请求将被拒绝，网关其他密钥不受影响。"
+    },
+    "ssh": {
+      "description": "切号时只同步选中且已连接的 Linux x64 主机。",
+      "configured": "已配置 {{count}} 台 SSH 主机",
+      "modalHint": "选择使用 Antigravity 的 Linux x64 主机。VS Code Remote-SSH 需在远端窗口单独登录。",
+      "hosts": "SSH 主机",
+      "selected": "已选择 {{count}} 台",
+      "noHosts": "未发现已连接的 Antigravity SSH 主机。",
+      "offlineHint": "暂未连接的主机会保留配置，恢复连接后可在下次切号时自动同步。",
+      "confirmAgain": "重新确认",
+      "limit": "最多可选择 {{count}} 台主机。",
+      "loadFailed": "无法读取 SSH 同步配置。",
+      "discoveryFailed": "无法获取 SSH 连接状态，请刷新后重试。",
+      "saveFailed": "无法保存 SSH 同步配置。",
+      "stale": "配置已更新，请关闭并重新打开此窗口。",
+      "targetChanged": "无法验证所选主机，请刷新列表并确认主机身份。",
+      "synced": "{{count}} 台 SSH 主机同步成功",
+      "restartHint": "切换会重启所选 Host 上的 Antigravity 服务，可能中断该 Host 上正在运行的任务和终端。",
+      "failed": "未能确认 SSH 切号结果，请先查看对应窗口再重试。",
+      "status": {
+        "offline": "暂未连接",
+        "changed": "主机身份已变化",
+        "unverified": "无法验证主机身份"
+      },
+      "outcome": {
+        "reconnect": "{{host}} 凭据已更新，请回到该 SSH 窗口重新连接。",
+        "unverified": "{{host}} 凭据已更新，请在该 SSH 窗口确认账号。",
+        "manualSignIn": "请在 {{host}} 的 SSH 窗口登录所选 Google 账号。",
+        "incompatible": "无法确认 {{host}} 的 Antigravity 服务兼容自动切号，已跳过该主机。",
+        "busy": "{{host}} 的 Antigravity 服务正忙，请稍后重试。",
+        "unavailable": "无法确认 {{host}} 的活动连接，请检查该 SSH 窗口后重试。",
+        "failed": "未能确认 {{host}} 的切号结果，请先查看该 SSH 窗口再重试。",
+        "offline": "{{host}} 暂未连接，已跳过。",
+        "identityChanged": "{{host}} 的身份已变化或无法验证，请在 SSH 同步配置中重新确认。",
+        "interrupted": "{{host}} 的同步已中断，请检查对应 SSH 窗口。",
+        "cancelled": "{{host}} 的同步已取消。"
+      }
+    },
+    "powertoolsSync": {
+      "title": "与 agy-powertools 自动双向同步账号",
+      "description": "启用后在 Antigravity 桌面切号及后台轮询时双向同步 Cockpit Tools 与 agy-powertools 的可用账号及当前登录状态。",
+      "syncNow": "立即同步",
+      "pendingSwitch": "Powertools 正在切换账号，已跳过本次同步。",
+      "syncedSummary": "同步完成：导入/更新 {{imported}} 个到 Cockpit，同步 {{exported}} 个到 Powertools。",
+      "syncFailed": "同步失败：{{error}}"
+    },
+    "proxy": {
+      "followHint": "使用设置中的全局代理；未启用时使用默认网络。",
+      "independentHint": "只更改这个账号，优先于全局代理。",
+      "quotaHint": "保存后，下次刷新额度就会使用此代理。",
+      "sourceLabel": "出口类型",
+      "sourceResource": "资源节点",
+      "sourceDirect": "直连地址",
+      "directHint": "支持 HTTP、HTTPS、SOCKS5、SOCKS5H，可带用户名和密码；凭据加密保存，不显示在账号列表。",
+      "directAuthSaved": "已保存凭据；用户名和密码留空会沿用已保存的值。",
+      "directAuthRequired": "填写密码时必须同时填写用户名。",
+      "entryUnavailable": "本机代理入口无法启动，已保留原有设置。请稍后重试或重启 Cockpit。",
+      "showPassword": "显示密码",
+      "hidePassword": "隐藏密码",
+      "authBadge": "含认证",
+      "legacyNotice": "该账号仍使用旧版代理地址，仅对读取环境变量的 CLI 生效。",
+      "legacyMigrate": "改为直连地址",
+      "invalidUrl": "代理地址无效：仅支持 http、https、socks5、socks5h 协议，且必须填写主机与端口。",
+      "restartHint": "首次绑定、清除绑定或切换账号后，请重新启动 Antigravity。代理失败不会回退直连。",
+      "hostHint": "请保持 Cockpit 运行。重启 Cockpit 后，需通过 Cockpit 重新启动客户端以恢复代理入口。"
+    }
+  },
+  "usageEditorial": {
+    "tokensByType": "按类型分布",
+    "uncachedInput": "未缓存输入",
+    "other": "其他"
+  },
+  "orca": {
+    "codexNative": {
+      "title": "更新 Codex 供应商？",
+      "reason": "Orca 需要 OpenAI 官方供应商来同步 ChatGPT 账号和额度。",
+      "customProvider": "自定义供应商",
+      "description": "使用默认配置的 Codex 将改走 OpenAI，现有登录会保留。",
+      "addAction": "更新配置并添加",
+      "syncAction": "更新配置并同步",
+      "remember": "以后从 Cockpit 同步 Orca 时，自动将供应商改为 OpenAI",
+      "configChanged": "Codex 配置刚被修改，请重试。",
+      "updatedLaunchFailed": "Codex 配置已更新，但 Orca 启动失败。",
+      "unconfirmed": "Codex 配置已更新，Orca 尚未确认该账号。"
+    },
+    "flowNotice": {
+      "title": "Orca 多平台账号联动说明",
+      "desc": "直接复用 Cockpit 本地已保存的 11 个平台账号，不向外部上传凭据；按绑定项在 Orca userData 下生成独立隔离目录与 CLI 启动包装器。",
+      "isolation": "Antigravity、Codex 和 Claude Code 的托管账号通过 Orca 的账号接口同步，其他代理使用各自的启动配置。",
+      "modes": "支持 Orca 内置对话和终端代理，并可导入本机 Orca 的 Codex 与 Claude Code 账号。"
+    },
+    "overview": {
+      "searchPlaceholder": "搜索平台、账号或套餐...",
+      "rpcConnected": "RPC 已连接",
+      "noPlatformsAvailable": "暂无匹配的平台或已关联账号",
+      "sharedCodebuddySlot": "共用 CodeBuddy 槽位",
+      "sharedCodebuddySlotDesc": "Orca 内置单个 codebuddy 槽位，CodeBuddy 国际版与国内版共用该默认激活位，启用其一会自动切换。",
+      "activeTag": "当前启用",
+      "useInOrca": "设为启用",
+      "removeConfirmDesc": "确定从 Orca 关联列表中移除 {{name}} 吗？Cockpit 中的原始账号不会被删除。"
+    },
+    "modes": {
+      "nativeChat": "原生对话",
+      "acpChat": "ACP 对话",
+      "terminalCli": "终端 CLI"
+    },
+    "status": {
+      "isolatedCodex": "独立登录",
+      "isolatedCodexDesc": "Orca 的新 Codex 对话和终端使用此 Cockpit 账号。请在此处选择默认账号。",
+      "liveActive": "已热更新",
+      "readyOnLaunch": "等待同步",
+      "standby": "候选中",
+      "cliNotDetected": "未检测到 CLI",
+      "cliNotDetectedDesc": "默认路径未检测到对应 CLI 可执行文件，可在「运行参数」中手动指定命令路径。"
+    },
+    "nativeSettings": {
+      "sectionTitle": "Orca 工作区偏好",
+      "defaultSurface": "默认交互界面",
+      "defaultSurfaceDesc": "设置新建 Orca 智能体会话时默认打开对话面板还是终端标签页。",
+      "surfaceChat": "对话面板",
+      "surfaceTerminal": "终端标签页",
+      "defaultAgent": "默认工作区智能体",
+      "defaultAgentDesc": "打开新工作区时优先选中的 Orca 内置智能体。",
+      "agentAuto": "跟随 Orca 默认"
+    },
+    "platformOrder": {
+      "button": "平台排序",
+      "title": "平台显示顺序",
+      "hint": "拖拽或使用上下箭头调整 Orca 页面中 11 个平台分组的排列顺序。",
+      "saveFailed": "保存平台顺序失败：{{error}}"
+    },
+    "runtimeModal": {
+      "shortButton": "运行参数",
+      "title": "运行参数配置",
+      "commandPath": "自定义 CLI / 可执行文件路径",
+      "commandPathDesc": "留空则自动探测官方 CLI 或使用 Cockpit 隔离启动包装器。",
+      "commandPathPlaceholder": "留空自动探测默认路径",
+      "extraArgs": "附加启动参数",
+      "extraArgsDesc": "追加到 Orca 智能体启动命令末尾（以空格分隔）。",
+      "extraEnv": "附加环境变量",
+      "extraEnvDesc": "在 Cockpit 托管凭据与代理环境变量之上合并注入。",
+      "addEnv": "添加变量"
+    },
+    "localImport": {
+      "button": "从 Orca 导入",
+      "buttonDesc": "扫描本机 Orca 的 codex-accounts 与 claude-profiles 目录，将未收录账号导入 Cockpit。",
+      "successSummary": "已从本机 Orca 导入：Codex +{{codex}}、Claude +{{claude}}（跳过已存在 {{skipped}} 项）。",
+      "allExisting": "本机 Orca 中的 {{skipped}} 个 Codex/Claude 配置均已存在于 Cockpit。",
+      "empty": "未在本机 Orca 数据目录中发现可导入的 Codex 或 Claude 账号配置。"
+    },
+    "dashboard": {
+      "primaryAgent": "主启用智能体",
+      "secondaryAgent": "次启用智能体",
+      "noActiveProviders": "暂未启用 Orca 关联平台",
+      "noMoreProviders": "暂无更多启用智能体",
+      "manageProviders": "管理 Orca 关联账号"
+    },
+    "messages": {
+      "selectionNotConfirmed": "Orca 未确认目标账号。",
+      "accountUnavailable": "找不到此 Cockpit 账号。",
+      "bindingRemoved": "已移除关联。",
+      "appliedLive": "已通过本地 RPC 实时同步到运行中的 Orca。",
+      "restartRequired": "已写入 Orca 配置，重启 Orca 后生效。",
+      "savedForNextLaunch": "绑定已保存在 Cockpit。Orca 连接后会同步。",
+      "restartBanner": "检测到 Orca 正在运行但本次变更未能通过 RPC 热应用，请重启 Orca 使最新绑定生效。",
+      "launchedSuccess": "已按当前关联配置启动 Orca。",
+      "restartedSuccess": "已重启 Orca 并应用最新关联配置。"
+    },
+    "usageStats": {
+      "scopeOrcaOnly": "仅 Orca 目录",
+      "loadingTitle": "正在读取 Orca 本地用量统计…",
+      "emptyDesc": "当前时间范围内未发现本地会话 Token 记录，在 Orca 中运行智能体会话后点击刷新即可更新。",
+      "notRunningTitle": "Orca 当前未运行",
+      "notRunningDesc": "启动 Orca 并运行智能体会话后，即可在本地统计多平台 Token 与参考费用。",
+      "startOrca": "启动 Orca",
+      "offlineCachedNotice": "当前展示上次扫描的本地用量快照（{{time}}）。"
+    }
+  },
+  "clientExtensions": {
+    "library": {
+      "title": "Cockpit 库",
+      "clientOnly": "仅客户端",
+      "import": "导入到库",
+      "importZip": "导入 ZIP",
+      "pending": "待同步",
+      "remove": "从库删除",
+      "removeDescription": "从 Cockpit 库删除 {{name}}。客户端里的副本会保留。",
+      "removeFromClients": "从客户端移除",
+      "save": "保存到库",
+      "saveOnly": "保存后，可另行选择要同步的客户端。"
+    },
+    "common": {
+      "builtin": "内置",
+      "confirmRemove": "移除",
+      "defaultInstance": "默认",
+      "notDetected": "未检测到",
+      "remove": "移除",
+      "searchPlaceholder": "搜索服务或技能",
+      "selectAllDetected": "选择已检测",
+      "sync": "同步",
+      "warningsTitle": "警告",
+      "resetFilters": "重置筛选",
+      "emptyMcp": "暂无 MCP 服务",
+      "emptySkills": "暂无技能",
+      "noMatchingTitle": "没有匹配项"
+    },
+    "mcp": {
+      "addServer": "添加服务",
+      "conflictHint": "各目标配置不同，请先选择一个作为同步来源。",
+      "errorCommandRequired": "STDIO 传输需要填写命令。",
+      "errorKeyValueFormat": "每行必须是 KEY=VALUE 格式。",
+      "errorServerIdRequired": "请填写服务 ID。",
+      "errorUrlRequired": "HTTP 传输需要填写地址。",
+      "fieldArgs": "参数",
+      "fieldArgsPlaceholder": "每行一个参数",
+      "fieldCommand": "命令",
+      "fieldCommandPlaceholder": "例如 npx",
+      "fieldEnv": "环境变量",
+      "fieldEnvPlaceholder": "KEY=VALUE，每行一个",
+      "fieldHeaders": "HTTP 头",
+      "fieldHeadersPlaceholder": "Header=Value，每行一个",
+      "fieldServerId": "服务 ID",
+      "fieldServerIdPlaceholder": "例如 context7",
+      "fieldTransport": "传输方式",
+      "fieldUrl": "地址",
+      "fieldUrlPlaceholder": "https://example.cn/mcp",
+      "pageTitle": "MCP 服务",
+      "removeModalDesc": "以下目标将移除该 MCP 服务。",
+      "removeModalTitle": "移除 MCP 服务",
+      "runtimeBoundaryNote": "改动写入各客户端自己的 MCP 配置；运行中的客户端可能需要重启。",
+      "syncTargets": "同步目标",
+      "serversTab": "服务列表",
+      "configSectionTitle": "连接配置",
+      "builtinUnavailableHint": "需先安装 Cockpit CLI 才能启用内置 MCP 服务。"
+    },
+    "skills": {
+      "detailFilesLabel": "文件",
+      "pageTitle": "技能",
+      "removeModalDesc": "以下目标将移除该技能。",
+      "removeModalTitle": "移除技能",
+      "sharedBoundaryNote": "部分客户端共用同一个技能目录，同步其中一个可能影响其他客户端。",
+      "sharedGroupBadge": "共用 ({{count}})",
+      "sharedImpactHint": "同时影响：{{targets}}",
+      "sourceTargetLabel": "来源",
+      "viewDetail": "查看",
+      "skillsTab": "技能列表"
+    },
+    "status": {
+      "disabled": "已停用",
+      "notInstalled": "未安装",
+      "variantConflict": "存在差异"
+    },
+    "reload": {
+      "desktop": "桌面端",
+      "pending": "正在重载…",
+      "mcpAccepted": "已接受 MCP 重载请求",
+      "skillsRefreshed": "已刷新技能列表",
+      "automatic": "由客户端按自身设置自动检测。若未生效，请在客户端刷新或新建会话。",
+      "nextStart": "未连接，将在下次启动或新建会话时读取。",
+      "manual": "请在客户端刷新，或新建会话。仍未更新时请重启客户端。",
+      "failed": "未确认重载。请重试或重启客户端。",
+      "retry": "重试重载"
+    },
+    "matrix": {
+      "pluginCache": "插件缓存（只读）",
+      "services": "服务名称",
+      "platforms": "全部平台",
+      "columns": "平台列设置",
+      "pin": "固定列",
+      "unpin": "取消固定",
+      "sidebarOrder": "列顺序跟随侧边栏。翻页时优先显示固定列。",
+      "different": "差异",
+      "unconfigured": "未配置",
+      "installed": "已安装",
+      "install": "安装",
+      "installedFirst": "已安装优先",
+      "mostPlatforms": "安装平台数 ↓",
+      "addSkill": "添加技能",
+      "addEnable": "添加并启用",
+      "enableTo": "启用到…",
+      "installTo": "安装到…",
+      "saveEnable": "保存并启用",
+      "selected": "已选 {{count}} 项",
+      "platformCount": "{{count}} 个平台",
+      "ratio": "{{state}}实例 / 总数",
+      "pickSource": "选择来源",
+      "replace": "将替换 {{count}} 处已有配置或技能。",
+      "applied": "所选位置均已启用或安装。",
+      "cwd": "工作目录",
+      "hideValues": "隐藏值",
+      "showValues": "显示值",
+      "paste": "粘贴 JSON",
+      "badJson": "请粘贴单个服务的 JSON，包含命令或地址。",
+      "local": "本地导入",
+      "market": "技能市场",
+      "repos": "仓库",
+      "folder": "选择文件夹",
+      "repoHint": "请输入 GitHub 仓库，格式为 owner/repo。",
+      "localHint": "选择含 SKILL.md 的技能目录或单个技能的 ZIP。将复制文件到本机库，保留原件。",
+      "onlineHint": "搜索词会发送到 skills.sh。浏览和导入公开仓库会访问 GitHub。",
+      "pauseNote": "停用时，Cockpit 在本机保留配置并从客户端移出，启用时恢复。",
+      "libraryNote": "配置和凭据保存在本机库。勾选平台时只新增或启用，不替换已有配置。",
+      "syncNote": "同步会写入命令、参数、环境变量或请求头中的凭据。客户端可能需要重启。",
+      "diffFilter": "差异"
+    }
+  },
+  "accountGuide": {
+    "status": {
+      "new": "未开始",
+      "started": "进行中",
+      "skipped": "已跳过",
+      "complete": "已完成"
+    },
+    "methods": {
+      "standard": "首次使用建议选择授权登录。已有 Token 或 JSON 可直接粘贴，已登录客户端或有备份文件可选本地导入。",
+      "codex": "Codex 可用官方登录或浏览器授权。已有 Token、JSON 或 API Key，选对应页签。本机已登录可选本地导入。",
+      "kiro": "Kiro 个人账号可授权登录，组织账号按需选择 IAM Identity Center。也可导入 Token、JSON 或本机账号。",
+      "devin": "Devin 可在浏览器中授权后粘贴授权码，也可用密钥、邮箱密码或本地导入。",
+      "key": "可授权登录，已有 API Key 可选密钥页签。也可从本机或文件导入。",
+      "desktop": "登录 Claude Desktop，或使用 Gateway 配置。已有备份可导入 JSON。",
+      "cli": "已登录 Claude Code 可从本机导入。也可按提示登录，或使用 API Key、JSON。",
+      "login": "按窗口提示完成登录，授权后返回这里。",
+      "token": "可授权登录或粘贴 Token / JSON。有本地导入选项时，也可读取本机账号。",
+      "link": "选中来源账号并确认。如果列表为空，先前往对应平台添加账号，再回来关联。"
+    },
+    "actions": {
+      "switch": "点击高亮按钮切换账号。根据平台和设置，客户端可能会启动或重启。",
+      "choose": "点击高亮按钮，确认目标和启动方式。选择启动时，客户端可能会重启。",
+      "launch": "点击启动，选择要使用此账号的客户端，再确认操作。",
+      "cli": "点击启动，选择工作目录后在终端运行 Claude CLI。",
+      "linked": "在这一行查看默认账号或更换关联。需要重启时，按页面提示操作。",
+      "picker": "打开 Gemini 账号选择器，在客户端中完成切换。"
+    },
+    "title": "新手引导",
+    "add": "添加账号",
+    "link": "关联账号",
+    "method": "选择添加方式",
+    "added": "账号已添加",
+    "current": "正在使用此账号",
+    "use": "使用这个账号",
+    "complete": "引导已完成",
+    "auto": "各平台首次使用时自动引导",
+    "start": "开始",
+    "resume": "继续",
+    "repeat": "重看",
+    "skip": "跳过",
+    "later": "稍后再说",
+    "finish": "完成引导",
+    "showAction": "查看操作位置",
+    "manual": "选择平台，跟着高亮提示添加账号，再切换或启动客户端。已有账号也可以只看操作位置。",
+    "replayHint": "随时点击账号总览加号旁的问号重看。关闭自动引导后，仍可从这里手动开始。",
+    "addHint": "点击加号，打开添加账号窗口。",
+    "linkHint": "找到要使用的来源平台，点击该行的加号。",
+    "saved": "返回账号总览，查看刚添加的账号和可用操作。",
+    "currentHint": "当前账号已生效，无需再次切换。",
+    "hidden": "当前视图中找不到该账号。请检查搜索、筛选和分组，或刷新列表。",
+    "disabled": "请先查看按钮提示和账号状态，确认此账号支持该操作。"
+  },
+  "remoteEnv": {
+    "localLabel": "本机环境",
+    "localShort": "本机",
+    "localSub": "管理本机客户端与 CLI 账号",
+    "currentRemotePrefix": "远端 SSH",
+    "switchTooltip": "切换运行环境（本机 / SSH 远端服务器）",
+    "environmentMenuTitle": "切换管理环境",
+    "manageServers": "管理 SSH 服务器...",
+    "manageShort": "管理主机",
+    "returnToLocal": "返回本机",
+    "bannerTitle": "远端 SSH 环境",
+    "unmanagedDetected": "检测到远端未纳管账号：{{label}}",
+    "remoteActiveLabel": "远端当前账号：{{label}}",
+    "filterAll": "全部账号",
+    "filterBound": "仅当前主机绑定",
+    "importing": "导入中...",
+    "importRemoteAccount": "一键导入到共享池",
+    "importedSuccess": "已导入远端账号：{{label}}",
+    "probing": "探测中...",
+    "probeNow": "探测远端",
+    "usedByLocal": "当前正被本机使用",
+    "usedByRemote": "当前正被远端 SSH 主机 {{name}} 使用",
+    "unbindHostTooltip": "取消绑定到此 SSH 主机",
+    "bindHostTooltip": "绑定到此 SSH 主机（便于按主机筛选）",
+    "boundBadge": "已绑此主机",
+    "bindAction": "绑定主机",
+    "switchSuccess": "已将远端 {{env}} 切换为 {{label}}",
+    "switchRemoteAction": "切换远端 SSH 账号",
+    "modalTitle": "SSH 远端服务器管理",
+    "modalSubtitle": "管理独立的远端 SSH 开发环境，支持 Codex、Claude Code 与 Antigravity 远端独立切号与账号探测（不联动本机）。",
+    "savedServers": "已配置的 SSH 服务器",
+    "newServer": "新建",
+    "statusSaveFailed": "操作已完成，本地状态保存失败。{{error}}",
+    "modeConfigShort": "SSH 别名",
+    "deleteServer": "删除「{{name}}」的本机连接配置？",
+    "emptyList": "尚未添加 SSH 服务器。可手动填写表单，或从本机 ~/.ssh/config 导入。",
+    "currentlyActive": "当前环境",
+    "enterEnv": "进入环境",
+    "testing": "测试中...",
+    "testConn": "测连",
+    "windowsShell": "已连接 {{system}}。Antigravity 无法自动同步 Windows 上的 VS Code Remote-SSH 登录。请在远端插件中单独登录。",
+    "connectionOk": "连接成功",
+    "saved": "SSH 服务器配置已保存",
+    "deleted": "已删除 SSH 服务器",
+    "noSshConfigHosts": "未在 ~/.ssh/config 中发现可用 Host 配置",
+    "editServer": "编辑 SSH 服务器",
+    "addServer": "添加 SSH 服务器",
+    "scanSshConfig": "扫描 ~/.ssh/config",
+    "fieldName": "显示名称",
+    "fieldMode": "连接方式",
+    "modeSshConfig": "引用 ~/.ssh/config Host（推荐，支持跳板机）",
+    "modeDirect": "直连（Host / Port / User + Agent 或私钥）",
+    "fieldHostAlias": "SSH Config Host 别名",
+    "fieldConfigFile": "自定义 SSH Config 路径（可选）",
+    "fieldHost": "主机地址",
+    "fieldPort": "端口",
+    "fieldUsername": "用户名",
+    "fieldAuth": "认证方式",
+    "authAgent": "SSH Agent / 默认密钥",
+    "authPrivateKey": "指定私钥文件",
+    "fieldKeyPath": "私钥路径",
+    "fieldCodexHome": "远端 Codex 目录",
+    "fieldClaudeHome": "远端 Claude Code 目录",
+    "fieldAntigravityHome": "远端 Antigravity 凭据目录",
+    "targetChanged": "目标环境已更改，请在当前环境重新选择账号。"
   }
 }

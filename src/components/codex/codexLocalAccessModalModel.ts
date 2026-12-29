@@ -24,6 +24,7 @@ export interface AccountPoolHealthSummary {
   abnormal: number;
   cooldown: number;
   missing: number;
+  unconfirmed: number;
   authError: number;
   quotaLimited: number;
 }
@@ -45,18 +46,6 @@ export interface TestChatMessage {
   latencyMs?: number | null;
   failureTitle?: string;
   failureDetail?: string;
-}
-
-export function getLocalAccessTestModelIds(
-  modelIds: string[],
-  collection: Pick<CodexLocalAccessCollection, "imageGenerationMode" | "imageGenerationModel" | "imageGenerationAccountModels"> | null | undefined,
-): string[] {
-  if (!collection || collection.imageGenerationMode === "disabled") return modelIds;
-  return [...new Set([
-    ...modelIds,
-    collection.imageGenerationModel,
-    ...Object.values(collection.imageGenerationAccountModels ?? {}),
-  ].filter(Boolean))];
 }
 
 export const CUSTOM_ROUTING_PRIORITY_MIN = 0;
@@ -258,13 +247,40 @@ export function buildLocalAccessSummaryStats(
   ];
 }
 
-export function summarizeAccountPoolHealth(
+export interface AccountRecoveryResult {
+  accountIds: string[];
+  errors: Record<string, string>;
+}
+
+export function consumeAccountRecoveryResult(
+  submitted: Map<string, string>,
+  { accountIds, errors }: AccountRecoveryResult,
+) {
+  return accountIds.flatMap((id) => {
+    const name = submitted.get(id);
+    if (name === undefined) return [];
+    submitted.delete(id);
+    const error = errors[id];
+    return error ? [{ name, error }] : [];
+  });
+}
+
+export type PoolMemberState = 'available' | 'cooldown' | 'abnormal' | 'paused' | 'unconfirmed' | 'quotaLimited';
+export type PoolMember = {
+  sourceId: string;
+  state: PoolMemberState;
+  account?: CodexAccount;
+  health?: CodexLocalAccessAccountHealth;
+};
+
+export function accountPoolDetails(
   localAccessAccounts: CodexAccount[],
   accountIds: string[],
   state: (Pick<CodexLocalAccessState, "accountHealth" | "accountPoolHealth" | "recoverySuppressedAccountIds">
     & { collection?: Pick<CodexLocalAccessCollection, 'pausedAccountIds' | 'officialAccountSourceIds' | 'officialAccountBindings'> | null;
       serviceMembers?: CodexLocalAccessState['serviceMembers'] }) | null,
-): AccountPoolHealthSummary {
+  unconfirmedAccountIds?: ReadonlySet<string>,
+): { summary: AccountPoolHealthSummary; members: PoolMember[] } {
   const accountById = new Map(
     localAccessAccounts.map((account) => [account.id, account]),
   );
@@ -288,7 +304,7 @@ export function summarizeAccountPoolHealth(
   });
   const sourceMembers = new Map<string, string[]>();
   const memberSources = new Map(state?.serviceMembers?.map((member) => [member.accountId, member.sourceAccountId]));
-  for (const accountId of new Set(accountIds)) {
+  for (const accountId of new Set([...accountIds, ...healthById.keys()])) {
     const account = accountById.get(accountId);
     const sourceId = memberSources.get(accountId) ?? state?.collection?.officialAccountSourceIds?.[accountId]
       ?? (account ? getCodexServiceSourceId(account) : accountId);
@@ -302,6 +318,7 @@ export function summarizeAccountPoolHealth(
     abnormal: 0,
     cooldown: 0,
     missing: 0,
+    unconfirmed: 0,
     authError: 0,
     quotaLimited: 0,
   };
@@ -314,11 +331,14 @@ export function summarizeAccountPoolHealth(
     const account = accountById.get(accountId);
     const health = healthById.get(accountId);
     if (!account) {
-      return 'missing';
+      return unconfirmedAccountIds?.has(accountId) ? 'unconfirmed' : 'missing';
     }
     if (health?.cooldowns?.length) {
       return 'cooldown';
     }
+    if (account.service_source_issue === 'auth') return 'authError';
+    if (account.service_source_issue === 'unavailable') return 'sourceUnavailable';
+    if (account.service_source_issue === 'quota') return 'quotaLimited';
     if (!state?.collection?.officialAccountBindings?.[accountId] && isBlockingCodexAccountQuotaError(getCodexServiceEndpoint(account))) {
       return 'quotaLimited';
     }
@@ -331,25 +351,47 @@ export function summarizeAccountPoolHealth(
     if (poolUnavailableAccountIds.has(accountId)) {
       return 'unavailable';
     }
-    return 'available';
+    return account.service_source_issue === 'unconfirmed' ? 'unconfirmed' : 'available';
   };
-  for (const memberIds of sourceMembers.values()) {
+  const members: PoolMember[] = [];
+  for (const [sourceId, memberIds] of sourceMembers) {
     const statuses = memberIds.map(memberStatus);
-    // Display identity is shared; actual route health is not. A healthy
-    // selected transport keeps the original account available.
-    if (statuses.includes('available')) summary.available += 1;
-    else if (statuses.every((status) => status === 'missing')) {
-      summary.missing += 1;
-      summary.abnormal += 1;
-    } else if (statuses.includes('cooldown')) summary.cooldown += 1;
-    else if (statuses.includes('quotaLimited')) summary.quotaLimited += 1;
+    // The routes of an official/linked account share an identity. Keep the
+    // same priority for the totals, the per-account rows and diagnostics.
+    let state: PoolMemberState;
+    if (statuses.includes('available')) state = 'available';
+    else if (statuses.every(value => value === 'missing')) {
+      summary.missing++;
+      state = 'abnormal';
+    } else if (statuses.every(value => value === 'missing' || value === 'unconfirmed')) state = 'unconfirmed';
+    else if (statuses.includes('cooldown')) state = 'cooldown';
+    else if (statuses.includes('quotaLimited')) state = 'quotaLimited';
+    else if (statuses.includes('sourceUnavailable')) state = 'abnormal';
     else if (statuses.includes('authError')) {
-      summary.authError += 1;
-      summary.abnormal += 1;
-    }
+      summary.authError++;
+      state = 'abnormal';
+    } else if (statuses.every(value => value === 'paused' || value === 'missing' || value === 'unconfirmed')) state = 'paused';
+    else state = 'abnormal';
+    if (state !== 'paused') summary[state]++;
+    const id = memberIds.find((_, index) => statuses[index] === state) ?? memberIds[0];
+    members.push({
+      sourceId, state,
+      account: accountById.get(sourceId) ?? accountById.get(id) ?? accountById.get(memberIds.find(key => accountById.has(key)) ?? ''),
+      health: healthById.get(id),
+    });
   }
+  return { summary, members };
+}
 
-  return summary;
+export function summarizeAccountPoolHealth(...args: Parameters<typeof accountPoolDetails>): AccountPoolHealthSummary {
+  return accountPoolDetails(...args).summary;
+}
+
+export function formatAccountPoolHealthDetail(t: TFunction, summary: AccountPoolHealthSummary) {
+  const detail = t("codex.localAccess.accountPoolHealth.detail", { ...summary });
+  if (!summary.unconfirmed) return detail;
+  const pending = t("codex.localAccess.accountPoolHealth.unconfirmed", { count: summary.unconfirmed });
+  return `${detail} · ${pending}`;
 }
 
 export function buildLocalAccessRoutingStrategyOptions(t: TFunction) {
@@ -396,6 +438,10 @@ export function buildLocalAccessRoutingStrategyOptions(t: TFunction) {
     {
       value: "five_hour_reset_soon_first",
       label: t("codex.localAccess.routingStrategy.fiveHourResetSoonFirst"),
+    },
+    {
+      value: "weekly_reset_soon_first",
+      label: t("common.weeklyResetSoonFirst"),
     },
     {
       value: "custom",

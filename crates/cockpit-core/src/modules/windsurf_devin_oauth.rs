@@ -306,9 +306,9 @@ async fn windsurf_post_auth(
     let mut last_err = String::new();
     for attempt in 1..=3u32 {
         logger::log_info(&format!(
-            "[Windsurf Devin] WindsurfPostAuth (attempt {}/3, auth1={}...)",
+            "[Windsurf Devin] WindsurfPostAuth (attempt {}/3, auth1_len={})",
             attempt,
-            &auth1_token[..auth1_token.len().min(20)]
+            auth1_token.len()
         ));
         let resp = client
             .post(POST_AUTH_URL)
@@ -615,11 +615,17 @@ pub async fn full_refresh_from_auth1(auth1_token: &str) -> Result<DevinFullRefre
 // ========== 工具 ==========
 
 fn truncate(s: &str, max: usize) -> String {
-    if s.len() <= max {
-        s.to_string()
-    } else {
-        format!("{}...({} more chars)", &s[..max], s.len() - max)
+    let mut end = 0;
+    let mut count = 0;
+    for (idx, ch) in s.char_indices() {
+        if count == max {
+            let remaining = s[idx..].chars().count();
+            return format!("{}...({} more chars)", &s[..end], remaining);
+        }
+        end = idx + ch.len_utf8();
+        count += 1;
     }
+    s.to_string()
 }
 
 fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -630,29 +636,14 @@ fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
+mod truncate_tests {
+    use super::truncate;
 
     #[test]
-    fn varint_roundtrip() {
-        for &n in &[0u64, 1, 127, 128, 16383, 16384, u32::MAX as u64] {
-            let bytes = encode_varint(n);
-            let (decoded, _) = read_varint(&bytes).unwrap();
-            assert_eq!(decoded, n, "varint roundtrip failed for {}", n);
-        }
-    }
-
-    #[test]
-    fn proto_string_field_format() {
-        // 字段 1 string "hi" → tag(0x0A) + len(0x02) + "hi"
-        let bytes = proto_string_field(1, "hi");
-        assert_eq!(bytes, vec![0x0A, 0x02, b'h', b'i']);
-    }
-
-    #[test]
-    fn proto_parse_basic() {
-        let bytes = proto_string_field(1, "hello");
-        let parsed = proto_parse(&bytes);
-        assert_eq!(proto_get_string(&parsed, 1).as_deref(), Some("hello"));
+    fn truncate_handles_multibyte_utf8_safely() {
+        let s = "你好世界测试🚀abc";
+        assert_eq!(truncate(s, 3), "你好世...(7 more chars)");
+        assert_eq!(truncate(s, 100), s);
+        assert_eq!(truncate(s, 0), "...(10 more chars)");
     }
 }

@@ -82,6 +82,8 @@ fn import_from_local_at_inner(codex_home: &Path) -> Result<CodexAccount, String>
             None,
             None,
             None,
+            None,
+            None,
         );
     }
 
@@ -125,6 +127,8 @@ fn import_from_local_at_inner(codex_home: &Path) -> Result<CodexAccount, String>
             false,
             false,
             std::collections::HashMap::new(),
+            None,
+            None,
             None,
             None,
             None,
@@ -187,6 +191,8 @@ fn import_account_struct(account: CodexAccount) -> Result<CodexAccount, String> 
             account.account_name.clone(),
             Some(account.api_model_context_windows.clone()),
             account.api_auth_scheme.clone(),
+            account.api_responses_tools.clone(),
+            Some(account.api_model_audio_support.clone()),
         )?;
         let mut changed = false;
         if !account.api_image_generation_account_ids.is_empty()
@@ -333,6 +339,8 @@ struct CodexPortableAccountMetadata {
     #[serde(default)]
     tags: Option<Vec<String>>,
     #[serde(default)]
+    pinned: Option<bool>,
+    #[serde(default)]
     account_name: Option<String>,
     #[serde(default)]
     account_structure: Option<String>,
@@ -344,6 +352,7 @@ impl CodexPortableAccountMetadata {
     fn from_value(value: &serde_json::Value) -> Self {
         Self {
             tags: read_json_string_array(value, &["tags"]),
+            pinned: value.get("pinned").and_then(serde_json::Value::as_bool),
             account_name: read_json_string(value, &["account_name", "accountName"]),
             account_structure: read_json_string(value, &["account_structure", "accountStructure"]),
             group_name: read_json_string(
@@ -369,6 +378,10 @@ fn apply_portable_account_metadata(
     let mut changed = false;
     if let Some(tags) = metadata.tags.as_ref() {
         account.tags = Some(tags.clone());
+        changed = true;
+    }
+    if let Some(pinned) = metadata.pinned {
+        account.pinned = pinned;
         changed = true;
     }
     if let Some(account_name) = metadata.account_name.as_ref() {
@@ -1594,6 +1607,8 @@ async fn import_account_core_from_json_value(
                 None,
                 None,
                 None,
+                None,
+                None,
             )?;
             apply_api_key_import_metadata(&mut account, &value);
             save_account(&account)?;
@@ -1711,6 +1726,8 @@ pub async fn import_from_json(json_content: &str) -> Result<Vec<CodexAccount>, S
                 None,
                 None,
                 None,
+                None,
+                None,
             )?;
             if let Some(value) = raw_value.as_ref() {
                 apply_api_key_import_metadata(&mut account, value);
@@ -1748,6 +1765,8 @@ pub async fn import_from_json(json_content: &str) -> Result<Vec<CodexAccount>, S
                 false,
                 false,
                 std::collections::HashMap::new(),
+                None,
+                None,
                 None,
                 None,
                 None,
@@ -1819,13 +1838,12 @@ pub async fn import_from_json(json_content: &str) -> Result<Vec<CodexAccount>, S
 }
 
 /// 导出账号为 JSON
-pub fn export_accounts(account_ids: &[String]) -> Result<String, String> {
-    let accounts: Vec<CodexAccount> = account_ids
-        .iter()
-        .filter_map(|id| load_account(id))
-        .collect();
-
-    serialize_accounts_for_export(&accounts)
+pub fn export_accounts(
+    account_ids: &[String],
+) -> Result<crate::modules::account_export::Report, String> {
+    crate::modules::account_export::collect(account_ids, load_account, |account| {
+        (&account.id, !is_chatgpt_plan_account(account))
+    })
 }
 
 fn serialize_accounts_for_export(accounts: &[CodexAccount]) -> Result<String, String> {
@@ -1919,6 +1937,7 @@ pub struct CodexBatchImportPreview {
 pub struct CodexBatchImportConfirmResult {
     pub imported: Vec<CodexAccount>,
     pub failed: Vec<CodexFileImportFailure>,
+    pub tag_failures: Vec<CodexFileImportFailure>,
     pub cancelled: bool,
     pub processed: usize,
     pub total: usize,
@@ -2790,6 +2809,7 @@ async fn build_codex_batch_import_item(
 
     let existing = load_account(&account.id).is_some();
     let (quota_status, quota_error, quota, status) = if check_quota
+        && !is_pending_oauth_account(&account)
         && !account.is_agent_identity_auth()
         && !crate::modules::codex_quota::account_relay_balance_disabled(&account)
     {
@@ -3195,10 +3215,82 @@ pub fn get_codex_batch_import_preview(session_id: &str) -> Result<CodexBatchImpo
     Ok(codex_batch_import_preview_from_session(session_id, session))
 }
 
+fn merge_batch_import_tags(
+    account: &mut CodexAccount,
+    batch_tags: &[String],
+    save: impl FnOnce(&CodexAccount) -> Result<(), String>,
+) -> Result<(), String> {
+    let mut seen = HashSet::new();
+    let tags: Vec<_> = account.tags.iter().flatten().chain(batch_tags)
+        .map(|tag| tag.trim().to_lowercase())
+        .filter(|tag| !tag.is_empty() && seen.insert(tag.clone()))
+        .collect();
+    if account.tags.as_ref() == Some(&tags) {
+        return Ok(());
+    }
+    let previous = account.tags.replace(tags);
+    if let Err(error) = save(account) {
+        account.tags = previous;
+        return Err(error);
+    }
+    Ok(())
+}
+
+fn tag_imported_account(account: &mut CodexAccount, tags: &[String]) -> Result<(), String> {
+    // 导入成功后可能已经有凭据或配额更新，只在锁内按最新详情追加标签。
+    let _guard = CODEX_ACCOUNT_MUTATION_LOCK.lock().map_err(|error| error.to_string())?;
+    let mut latest = load_account_checked(&account.id)?
+        .filter(|current| current.id == account.id)
+        .ok_or_else(|| "CODEX_STALE_ACCOUNT".to_owned())?;
+    merge_batch_import_tags(&mut latest, tags, save_account_with_tombstone_guard)?;
+    *account = latest;
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn batch_import_tags_preserve_existing_and_report_failed_writes() {
+    let mut account = CodexAccount::new("id".into(), "a@example.invalid".into(), CodexTokens {
+        id_token: String::new(), access_token: String::new(), refresh_token: None,
+    });
+    account.tags = Some(vec![" Old ".into(), "old".into()]);
+    let tags = vec!["old".into(), "New".into()];
+    let error = merge_batch_import_tags(&mut account, &tags, |_| Err("busy".into())).unwrap_err();
+    assert_eq!(error, "busy");
+    assert_eq!(account.tags.as_ref().unwrap(), &[" Old ", "old"]);
+    merge_batch_import_tags(&mut account, &tags, |latest| {
+        assert_eq!(latest.tags.as_ref().unwrap(), &["old", "new"]);
+        Ok(())
+    }).unwrap();
+    merge_batch_import_tags(&mut account, &tags, |_| panic!("unchanged tags")).unwrap();
+}
+
+#[cfg(test)]
+#[test]
+fn portable_import_metadata_restores_pinned_state() {
+    let mut account = CodexAccount::new(
+        "id".into(),
+        "a@example.invalid".into(),
+        CodexTokens {
+            id_token: String::new(),
+            access_token: String::new(),
+            refresh_token: None,
+        },
+    );
+    let metadata = CodexPortableAccountMetadata::from_value(&serde_json::json!({
+        "tags": ["正常"],
+        "pinned": true,
+    }));
+    assert!(apply_portable_account_metadata(&mut account, &metadata));
+    assert!(account.pinned);
+    assert_eq!(account.tags, Some(vec!["正常".to_string()]));
+}
+
 pub fn confirm_codex_batch_import(
     app: &tauri::AppHandle,
     session_id: &str,
     item_ids: &[String],
+    tags: &[String],
 ) -> Result<CodexBatchImportConfirmResult, String> {
     ensure_storage_writable_for_import()?;
     ensure_codex_batch_import_session_loaded(session_id)?;
@@ -3225,6 +3317,7 @@ pub fn confirm_codex_batch_import(
 
     let mut imported = Vec::new();
     let mut failed = Vec::new();
+    let mut tag_failures = Vec::new();
     let total = cached_items.len();
     let mut processed = 0usize;
     emit_codex_batch_import_progress(
@@ -3310,7 +3403,12 @@ pub fn confirm_codex_batch_import(
             Ok(account)
         })();
         match result {
-            Ok(account) => {
+            Ok(mut account) => {
+                if !tags.is_empty() {
+                    if let Err(error) = tag_imported_account(&mut account, tags) {
+                        tag_failures.push(CodexFileImportFailure { email: account.email.clone(), error });
+                    }
+                }
                 apply_imported_group_assignment(&account, &cached.metadata);
                 imported.push(account);
             }
@@ -3347,6 +3445,7 @@ pub fn confirm_codex_batch_import(
     Ok(CodexBatchImportConfirmResult {
         imported,
         failed,
+        tag_failures,
         cancelled,
         processed,
         total,

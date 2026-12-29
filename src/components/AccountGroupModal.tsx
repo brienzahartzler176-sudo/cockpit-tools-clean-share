@@ -22,18 +22,12 @@ import {
 } from '../services/platformGroupService';
 import { invalidateCache as invalidateLegacyCache } from '../services/accountGroupService';
 import { listAccounts } from '../services/accountService';
-import { getAntigravityTierBadge } from '../utils/account';
+import { getPlatformPlanBadge, isPlanPlatform, preservePlanBadgeText } from '../presentation/platformPlanBadge';
 import { CodexAccountPlanBadge } from './codex/CodexAccountPlanBadge';
 import type { CodexAccount } from '../types/codex';
-import {
-  buildClaudeAccountPresentation, buildCodebuddyAccountPresentation, buildCursorAccountPresentation,
-  buildGitHubCopilotAccountPresentation, buildKiroAccountPresentation, buildTraeAccountPresentation,
-  buildWindsurfAccountPresentation, buildWorkbuddyAccountPresentation, buildZcodeAccountPresentation,
-} from '../presentation/platformAccountPresentation';
-import { getQoderPlanBadge, resolveQoderPlanBadgeClass, type QoderAccount } from '../types/qoder';
-import { getGrokPlanBadge, getGrokPlanBadgeClass, type GrokAccount } from '../types/grok';
-import { getZedPlanBadge, getZedPlanTone, type ZedAccount } from '../types/zed';
-import { getMinimaxCodePlanBadge, type MinimaxCodeAccount } from '../types/minimaxCode';
+import type { GeminiDesktopAccount } from '../types/geminiDesktop';
+import { getGeminiAccountIdentity } from '../presentation/geminiAccountPresentation';
+import '../pages/GeminiDesktopPage.css';
 import { SingleSelectDropdown } from './SingleSelectDropdown';
 import {
   moveAccountsBetweenCodexGroups,
@@ -42,7 +36,13 @@ import {
   normalizeCodexGroupQuotaAutoRefreshMinutes,
   type CodexGroupQuotaAutoRefreshMinutes,
 } from '../services/codexAccountGroupService';
-import { useEscClose } from '../hooks/useEscClose';
+import { useEscCloseTopmost } from '../hooks/useEscClose';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
+import {
+  isPrivacyModeEnabledByDefault,
+  maskSensitiveValue,
+  PRIVACY_MODE_CHANGED_EVENT,
+} from '../utils/privacy';
 import './AccountGroupModal.css';
 import './GroupAccountPickerModal.css';
 
@@ -99,7 +99,6 @@ export const AccountGroupModal = ({
   onAddAccounts, accounts,
 }: AccountGroupModalProps) => {
   const { t } = useTranslation();
-  useEscClose(isOpen, onClose);
   const platformKey = normalizePlatform(platform || 'antigravity');
   const [groups, setGroups] = useState<AccountGroup[]>([]);
   const [newName, setNewName] = useState('');
@@ -131,6 +130,15 @@ export const AccountGroupModal = ({
     setFieldError(null);
   };
 
+  useModalFocusTrap(modalRef, isOpen, true, !pickerTargetGroup);
+  useEscCloseTopmost(isOpen && !pickerTargetGroup, () => {
+    clearErrors();
+    if (renamingId) setRenamingId(null);
+    else if (quotaCustomModeId) setQuotaCustomModeId(null);
+    else if (deleteConfirmId) setDeleteConfirmId(null);
+    else onClose();
+  }, modalRef);
+
   const reload = useCallback(async () => {
     const generation = loadGeneration.current;
     const nextGroups = await getPlatformGroups(platformKey);
@@ -156,13 +164,18 @@ export const AccountGroupModal = ({
   }, [reload, t]);
 
   useEffect(() => {
-    if (accounts && accounts.length > 0) {
-      setLoadedAccounts(accounts);
-    } else if (platformKey === 'antigravity' && isOpen) {
-      listAccounts().then((accs) => setLoadedAccounts(accs)).catch(console.error);
-    } else {
-      setLoadedAccounts(accounts || []);
+    if (!isOpen) return;
+    if (accounts?.length || platformKey !== 'antigravity') {
+      setLoadedAccounts(accounts ?? []);
+      return;
     }
+    let active = true;
+    void listAccounts().then(rows => {
+      if (active) setLoadedAccounts(rows);
+    }).catch(error => {
+      if (active) setError(String(error));
+    });
+    return () => { active = false; };
   }, [accounts, platformKey, isOpen]);
 
   useEffect(() => {
@@ -338,13 +351,14 @@ export const AccountGroupModal = ({
 
   return (
     <div className="modal-overlay">
-      <div ref={modalRef} className="modal account-group-modal" onClick={(e) => e.stopPropagation()}>
+      <div ref={modalRef} className="modal account-group-modal" tabIndex={-1}
+        role="dialog" aria-modal="true" aria-label={t('accounts.groups.manageTitle')}>
         <div className="modal-header">
           <h2>
             <FolderOpen size={18} />
             {t('accounts.groups.manageTitle')}
           </h2>
-          <button className="modal-close" onClick={onClose}>
+          <button aria-label={t('common.close')} className="modal-close" onClick={onClose}>
             <X size={18} />
           </button>
         </div>
@@ -359,7 +373,10 @@ export const AccountGroupModal = ({
               disabled={busy || loading || loadFailed}
               value={newName}
               onChange={(e) => { setNewName(e.target.value); clearErrors(); }}
-              onKeyDown={(e) => { if (e.key === 'Enter') handleCreate(); }}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+                if (e.key === 'Enter') handleCreate();
+              }}
               placeholder={t('accounts.groups.newPlaceholder')}
               maxLength={30}
             />
@@ -428,6 +445,7 @@ export const AccountGroupModal = ({
                           value={renameValue}
                           onChange={(e) => { setRenameValue(e.target.value); clearErrors(); }}
                           onKeyDown={(e) => {
+                            if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
                             if (e.key === 'Enter') handleRename(group.id);
                             if (e.key === 'Escape') { e.stopPropagation(); clearErrors(); setRenamingId(null); }
                           }}
@@ -436,7 +454,7 @@ export const AccountGroupModal = ({
                         />
                       ) : (
                         <>
-                          <span className="group-name">{group.name}</span>
+                          <span className="group-name" title={group.name}>{group.name}</span>
                           <span className="group-count">
                             {t('accounts.groups.accountCount', {
                               count: group.accountIds.length,
@@ -474,7 +492,8 @@ export const AccountGroupModal = ({
                             type="button"
                             className="group-action-btn add-btn"
                             disabled={busy || loading || loadFailed}
-                            onClick={() => {
+                            onClick={(event) => {
+                              event.currentTarget.focus();
                               if (onAddAccounts) {
                                 onAddAccounts(group);
                               } else {
@@ -528,6 +547,11 @@ export const AccountGroupModal = ({
                       )}
                     </div>
                   </div>
+                  {deleteConfirmId === group.id && (
+                    <div className="group-delete-preview" role="alert">
+                      {t('accounts.groups.deleteConfirm', { name: group.name })}
+                    </div>
+                  )}
                   {platformKey === 'codex' && (
                     <div className="group-modal-item-meta">
                       <span className="group-quota-meta-label" title={t('accounts.groups.quotaRefreshPolicyHint')}>{t('accounts.groups.quotaRefresh')}</span>
@@ -545,7 +569,7 @@ export const AccountGroupModal = ({
                           <button className="group-action-btn" disabled={busy} title={t('common.confirm')} onClick={() => handleQuotaCustomApply(group)}>✓</button>
                           <button className="group-action-btn" disabled={busy} title={t('common.cancel')} onClick={() => { clearErrors(); setQuotaCustomModeId(null); }}>✗</button>
                         </div>
-                      ) : <SingleSelectDropdown className="group-quota-dropdown" menuClassName="group-quota-dropdown-menu"
+                      ) : <SingleSelectDropdown variant="compact" className="group-quota-dropdown" menuClassName="group-quota-dropdown-menu"
                         value={quotaValue} options={quotaOptions} disabled={busy || loading || loadFailed || deleteConfirmId === group.id}
                         ariaLabel={t('accounts.groups.quotaRefresh')} menuWidth={168} menuMaxHeight={260}
                         onChange={(value) => handleQuotaSelectChange(group, value)} />}
@@ -602,24 +626,6 @@ export interface UniversalGroupAccountPickerModalProps {
   onConfirm: (payload: { accountIds: string[] }) => Promise<void> | void;
 }
 
-const groupAccountPresentations = {
-  claude_manager: buildClaudeAccountPresentation,
-  github_copilot: buildGitHubCopilotAccountPresentation,
-  windsurf: buildWindsurfAccountPresentation,
-  cursor: buildCursorAccountPresentation,
-  kiro: buildKiroAccountPresentation,
-  trae: buildTraeAccountPresentation,
-  trae_cn: buildTraeAccountPresentation,
-  trae_solo: buildTraeAccountPresentation,
-  trae_solo_cn: buildTraeAccountPresentation,
-  codebuddy: buildCodebuddyAccountPresentation,
-  codebuddy_cn: buildCodebuddyAccountPresentation,
-  workbuddy: buildWorkbuddyAccountPresentation,
-  workbuddy_ai: (...[account, t]: Parameters<typeof buildWorkbuddyAccountPresentation>) =>
-    buildWorkbuddyAccountPresentation(account, t, false, true),
-  zcode: buildZcodeAccountPresentation,
-};
-
 export function UniversalGroupAccountPickerModal({
   isOpen,
   targetGroup,
@@ -630,13 +636,23 @@ export function UniversalGroupAccountPickerModal({
   onConfirm,
 }: UniversalGroupAccountPickerModalProps) {
   const { t } = useTranslation();
-  useEscClose(isOpen, onClose);
-  const preservePlanText = ['cursor', 'windsurf', 'qoder', 'grok'].includes(platform) || platform.startsWith('trae');
+  const modalRef = useRef<HTMLDivElement>(null);
+  useModalFocusTrap(modalRef, isOpen && !!targetGroup);
+  useEscCloseTopmost(isOpen && !!targetGroup, onClose, modalRef);
+  const planPlatform = platform === 'github_copilot' ? 'github-copilot' : normalizePlatform(platform);
+  const preservePlanText = preservePlanBadgeText(platform);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [privacyMode, setPrivacyMode] = useState(isPrivacyModeEnabledByDefault);
   const selectAllCheckboxRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const syncPrivacy = () => setPrivacyMode(isPrivacyModeEnabledByDefault());
+    window.addEventListener(PRIVACY_MODE_CHANGED_EVENT, syncPrivacy);
+    return () => window.removeEventListener(PRIVACY_MODE_CHANGED_EVENT, syncPrivacy);
+  }, []);
 
   useDialogSession(isOpen && targetGroup ? targetGroup.id : null, () => {
     setQuery('');
@@ -659,16 +675,15 @@ export function UniversalGroupAccountPickerModal({
   const visibleAccounts = useMemo(() => {
     if (!targetGroup) return [];
     const queryText = query.trim().toLowerCase();
-    let next = [...accounts].sort((a, b) => {
-      const aName = (a.email || a.name || a.id || '').toLowerCase();
-      const bName = (b.email || b.name || b.id || '').toLowerCase();
-      return aName.localeCompare(bName);
-    });
+    const getIdentity = (account: typeof accounts[number]) => platform === 'gemini_desktop'
+      ? getGeminiAccountIdentity(account as GeminiDesktopAccount) || account.id
+      : account.email || account.name || account.id;
+    const next = [...accounts].sort((a, b) => getIdentity(a).toLowerCase().localeCompare(getIdentity(b).toLowerCase()));
 
     if (!queryText) return next;
 
     return next.filter((account) => {
-      const email = (account.email || '').toLowerCase();
+      const email = getIdentity(account).toLowerCase();
       const name = (account.name || account.displayName || account.username || '').toLowerCase();
       const groupNames = (groupsByAccountId.get(account.id) || [])
         .map((g) => g.name.toLowerCase())
@@ -680,7 +695,7 @@ export function UniversalGroupAccountPickerModal({
         groupNames.includes(queryText)
       );
     });
-  }, [accounts, groupsByAccountId, query, targetGroup]);
+  }, [accounts, groupsByAccountId, platform, query, targetGroup]);
 
   const selectedVisibleCount = useMemo(
     () =>
@@ -750,12 +765,13 @@ export function UniversalGroupAccountPickerModal({
 
   return (
     <div className="modal-overlay" style={{ zIndex: 10050 }}>
-      <div className="modal group-account-picker-modal" onClick={(event) => event.stopPropagation()}>
+      <div ref={modalRef} className="modal group-account-picker-modal" tabIndex={-1}
+        role="dialog" aria-modal="true" aria-label={`${t('accounts.groups.addAccounts')} · ${targetGroup.name}`}>
         <div className="modal-header">
           <h2 className="group-account-picker-title">
             <FolderPlus size={18} />
             <span>{t('accounts.groups.addAccounts', '添加账号')}</span>
-            <span className="group-account-picker-target">{targetGroup.name}</span>
+            <span className="group-account-picker-target" title={targetGroup.name}>{targetGroup.name}</span>
           </h2>
           <button
             className="modal-close"
@@ -782,6 +798,7 @@ export function UniversalGroupAccountPickerModal({
           <div className="group-account-item group-account-item-header">
             <input
               ref={selectAllCheckboxRef}
+              aria-label={t('common.selectAll')}
               type="checkbox"
               checked={allVisibleSelected}
               onChange={toggleSelectAllVisible}
@@ -812,26 +829,13 @@ export function UniversalGroupAccountPickerModal({
                   displayName = name || account.id || '';
                 }
 
-                const rawPlan = [account.plan_type, account.subscription_tier, account.plan]
-                  .find((value): value is string => typeof value === 'string' && value.trim() !== '')?.trim();
-                const present = groupAccountPresentations[platform as keyof typeof groupAccountPresentations];
-                const presentation = present?.(account as never, t);
-                const badge = platform === 'antigravity' ? getAntigravityTierBadge(account.quota)
-                  : presentation ? { label: presentation.planLabel, className: presentation.planClass }
-                  : { label: rawPlan ?? t('common.unknown'), className: rawPlan ? 'plan-badge-default' : 'unknown' };
-                if (platform === 'qoder') {
-                  badge.label = getQoderPlanBadge(account as QoderAccount);
-                  badge.className = resolveQoderPlanBadgeClass(badge.label);
-                } else if (platform === 'grok') {
-                  badge.label = getGrokPlanBadge(account as GrokAccount) || t('common.none');
-                  badge.className = getGrokPlanBadgeClass(badge.label, account as GrokAccount);
-                } else if (platform === 'minimaxcode') {
-                  badge.label = getMinimaxCodePlanBadge(account as MinimaxCodeAccount) || t('common.unknown');
-                  badge.className = 'free';
-                } else if (platform === 'zed') {
-                  badge.label = getZedPlanBadge(account as ZedAccount);
-                  badge.className = getZedPlanTone((account as ZedAccount).plan_raw);
+                if (planPlatform === 'gemini_desktop') {
+                  displayName = getGeminiAccountIdentity(account as GeminiDesktopAccount) || t('common.unknown');
                 }
+                const maskedDisplayName = maskSensitiveValue(displayName, privacyMode);
+                const badge = planPlatform !== 'codex' && isPlanPlatform(planPlatform)
+                  ? getPlatformPlanBadge(planPlatform, account as Parameters<typeof getPlatformPlanBadge>[1], t)
+                  : undefined;
 
                 return (
                   <label
@@ -845,13 +849,16 @@ export function UniversalGroupAccountPickerModal({
                       onChange={() => toggleSelect(account.id)}
                     />
                     <div className="group-account-main">
-                      <span className="group-account-email" title={displayName}>
-                        {displayName}
+                      <span className="group-account-email" title={maskedDisplayName}>
+                        {maskedDisplayName}
                       </span>
                       <div className="group-account-meta">
-                        {platform === 'codex' ? <CodexAccountPlanBadge account={account as CodexAccount} /> : (
-                          <span className={`tier-badge ${badge.className} ${platform === 'antigravity' ? 'group-account-tier-badge' : 'account-picker-plan'}${preservePlanText ? ' raw-value' : ''}`}>
-                            {badge.label}
+                        {planPlatform === 'codex' ? <CodexAccountPlanBadge account={account as CodexAccount} /> : (
+                          <span
+                            className={`tier-badge ${badge?.className ?? 'unknown'} ${planPlatform === 'antigravity' ? 'group-account-tier-badge' : 'account-picker-plan'}${preservePlanText ? ' raw-value' : ''}`}
+                            title={badge?.title || badge?.label || t('common.unknown')}
+                          >
+                            {badge?.label || t('common.unknown')}
                           </span>
                         )}
                         {isUngrouped ? (
@@ -911,7 +918,9 @@ interface AddToGroupModalProps {
 
 export const AddToGroupModal = ({ isOpen, onClose, accountIds, sourceGroupId, onAdded, platform }: AddToGroupModalProps) => {
   const { t } = useTranslation();
-  useEscClose(isOpen, onClose);
+  const modalRef = useRef<HTMLDivElement>(null);
+  useModalFocusTrap(modalRef, isOpen);
+  useEscCloseTopmost(isOpen, onClose, modalRef);
   const platformKey = normalizePlatform(platform || 'antigravity');
   const [groups, setGroups] = useState<AccountGroup[]>([]);
   const [newName, setNewName] = useState('');
@@ -1014,13 +1023,14 @@ export const AddToGroupModal = ({ isOpen, onClose, accountIds, sourceGroupId, on
 
   return (
     <div className="modal-overlay">
-      <div className="modal add-to-group-modal" onClick={(e) => e.stopPropagation()}>
+      <div ref={modalRef} className="modal add-to-group-modal" tabIndex={-1}
+        role="dialog" aria-modal="true" aria-label={t(sourceGroupId ? 'accounts.groups.moveToGroup' : 'accounts.groups.addToGroup')}>
         <div className="modal-header">
           <h2>
             <FolderPlus size={18} />
             {sourceGroupId ? t('accounts.groups.moveToGroup') : t('accounts.groups.addToGroup')}
           </h2>
-          <button className="modal-close" onClick={onClose}>
+          <button aria-label={t('common.close')} className="modal-close" onClick={onClose}>
             <X size={18} />
           </button>
         </div>
@@ -1034,11 +1044,16 @@ export const AddToGroupModal = ({ isOpen, onClose, accountIds, sourceGroupId, on
               disabled={busy || loading || loadFailed}
               value={newName}
               onChange={(e) => { setNewName(e.target.value); clearErrors(); }}
-              onKeyDown={(e) => { if (e.key === 'Enter') handleCreateAndAdd(); }}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+                if (e.key === 'Enter') handleCreateAndAdd();
+              }}
               placeholder={t('accounts.groups.createAndAdd')}
               maxLength={30}
             />
             <button
+              aria-label={t('accounts.groups.createAndAdd')}
+              title={t('accounts.groups.createAndAdd')}
               className="btn btn-primary"
               onClick={handleCreateAndAdd}
               disabled={busy || loading || loadFailed || !newName.trim()}

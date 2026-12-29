@@ -1,3 +1,16 @@
+import { AccountRemovalDialog } from '../components/platform/AccountRemovalDialog';
+import { DialogFrame } from '../components/DialogFrame';
+import { CardCommands } from '../components/workspace/features/CardCommands';
+import { AccountListError } from '../components/AccountListError';
+import { OAuthCopyButton } from '../components/authorization/OAuthCopyButton';
+import { AccountGuide, EmptyGuide } from '../components/account-guide/AccountGuide';
+import { AccountCard, AccountCardMeta, AccountTags } from '../components/platform/AccountAppearance';
+import { ExternalAuthorizationAction } from '../components/authorization/ExternalAuthorizationAction';
+import { useTranslation } from 'react-i18next';
+import { AccountOverviewToolbar } from '../components/AccountOverviewToolbar';
+import { ProviderAccountProxyButton } from '../components/codex/ProviderAccountProxyButton';
+import { QuickActions } from '../components/quick-actions/QuickActions';
+import { ResponsiveDisclosure } from '../components/ResponsiveDisclosure';
 import { useAccountsOverviewFilterState } from '../hooks/useAccountsOverviewFilterState';
 import { useEffect, useMemo, useCallback, useRef, useState, Fragment } from 'react';
 import {
@@ -10,7 +23,6 @@ import {
   Globe,
   KeyRound,
   Database,
-  Copy,
   Check,
   RotateCw,
   CircleAlert,
@@ -36,6 +48,7 @@ import { ExportJsonModal } from '../components/ExportJsonModal';
 import { ModalErrorMessage, useModalErrorState } from '../components/ModalErrorMessage';
 import { MfaQuickCodeSelect } from '../components/MfaQuickCodeSelect';
 import { PaginationControls } from '../components/PaginationControls';
+import { SelectionCompare } from '../components/workspace/features/SelectionCompare';
 import { AccountSelectionToolbar } from '../components/AccountSelectionToolbar';
 import { usePlatformAccountGroups } from '../hooks/usePlatformAccountGroups';
 import { QuickSettingsPopover } from '../components/QuickSettingsPopover';
@@ -44,8 +57,6 @@ import { MultiSelectFilterDropdown, type MultiSelectFilterOption } from '../comp
 import { SingleSelectFilterDropdown } from '../components/SingleSelectFilterDropdown';
 import {
   getCursorPlanBadge,
-  getCursorPlanDisplayName,
-  getCursorPlanBadgeClass,
   getCursorAccountDisplayEmail,
   getCursorUsage,
   hasCursorQuotaQueryError,
@@ -55,6 +66,7 @@ import {
   buildCursorAccountPresentation,
   type UnifiedQuotaMetric,
 } from '../presentation/platformAccountPresentation';
+import { getCursorPlanPresentation } from '../presentation/editorPlanBadge';
 import type { CursorAccount } from '../types/cursor';
 import { compareCurrentAccountFirst } from '../utils/currentAccountSort';
 import { ACCOUNTS_CHANGED_EVENT, type AccountSyncEventPayload } from '../utils/accountSyncEvents';
@@ -99,6 +111,7 @@ const CURSOR_TOKEN_BATCH_EXAMPLE = `[
 const CURSOR_QUOTA_FAILED_FILTER_VALUE = 'QUOTA_FAILED';
 
 export function CursorAccountsPage() {
+  const { t: translateCursor } = useTranslation();
   const [activeTab, setActiveTab] = useState<CursorTab>('overview');
   const [quotaFailureConfirm, setQuotaFailureConfirm] = useState(false);
   const [retryingQuotaFailures, setRetryingQuotaFailures] = useState(false);
@@ -151,7 +164,16 @@ export function CursorAccountsPage() {
           intervalSeconds: resp.intervalSeconds,
         };
       },
-      completeLogin: (loginId: string) => cursorService.completeCursorOAuthLogin(loginId),
+      completeLogin: async (loginId: string) => {
+        try {
+          return await cursorService.completeCursorOAuthLogin(loginId);
+        } catch (error) {
+          if (String(error).includes('CURSOR_OAUTH_DEVICE_BOUND')) {
+            throw new Error(translateCursor('cursor.deviceBoundLogin'));
+          }
+          throw error;
+        }
+      },
       cancelLogin: (loginId?: string) => cursorService.cancelCursorOAuthLogin(loginId),
     },
     dataService: {
@@ -168,7 +190,7 @@ export function CursorAccountsPage() {
     t, privacyModeEnabled, togglePrivacyMode, maskAccountText,
     viewMode, setViewMode, searchQuery, setSearchQuery,
     sortBy, setSortBy, sortDirection, setSortDirection,
-    selected, toggleSelect, toggleSelectAll,
+    selected, setSelected, toggleSelect, toggleSelectAll,
     tagFilter, groupByTag, setGroupByTag, showTagFilter, setShowTagFilter,
     showTagModal, setShowTagModal, tagFilterRef, availableTags,
     toggleTagFilterValue, clearTagFilter, tagDeleteConfirm, tagDeleteConfirmError, tagDeleteConfirmErrorScrollKey, setTagDeleteConfirm,
@@ -178,7 +200,7 @@ export function CursorAccountsPage() {
     deleteConfirm, deleteConfirmError, deleteConfirmErrorScrollKey, setDeleteConfirm, deleting, confirmDelete,
     message, setMessage,
     exporting, handleExport, handleExportByIds, getScopedSelectedCount,
-    showExportModal, closeExportModal, exportJsonContent, exportJsonHidden,
+    showExportModal, exportBatch, closeExportModal, exportJsonContent, exportJsonHidden,
     toggleExportJsonHidden, exportJsonCopied, copyExportJson,
     savingExportJson, saveExportJson, exportSavedPath,
     canOpenExportSavedDirectory, openExportSavedDirectory, copyExportSavedPath, exportPathCopied,
@@ -188,7 +210,7 @@ export function CursorAccountsPage() {
     handleInjectToVSCode,
     oauthUrl, oauthUrlCopied, oauthUserCode, oauthUserCodeCopied, oauthPolling, oauthTimedOut, oauthPrepareError, oauthCompleteError,
     oauthMeta,
-    handleCopyOauthUrl, handleCopyOauthUserCode, handleRetryOauth, handleOpenOauthUrl,
+    handleCopyOauthUrl, handleCopyOauthUserCode, handleRetryOauth,
     isFlowNoticeCollapsed, setIsFlowNoticeCollapsed,
     currentAccountId,
     formatDate, normalizeTag,
@@ -210,7 +232,7 @@ export function CursorAccountsPage() {
   const accounts = store.accounts;
   const loading = store.loading;
 
-  const grouping = usePlatformAccountGroups('cursor', () => toggleSelectAll(Array.from(selected)));
+  const grouping = usePlatformAccountGroups('cursor', () => setSelected(new Set()));
 
   // ─── Platform-specific: Plan resolution ────────────────────────────
 
@@ -219,20 +241,9 @@ export function CursorAccountsPage() {
     [],
   );
 
-  const resolvePlanLabel = useCallback(
-    (account: CursorAccount) => getCursorPlanDisplayName(account),
-    [],
-  );
-
   const isAbnormalAccount = useCallback(
     (account: CursorAccount) =>
       isCursorAccountBanned(account) || (account.status || '').toLowerCase() === 'error',
-    [],
-  );
-
-  const resolvePlanBadgeClass = useCallback(
-    (account: CursorAccount) =>
-      getCursorPlanBadgeClass(account.membership_type?.trim() || account.plan_type, account),
     [],
   );
 
@@ -298,7 +309,7 @@ export function CursorAccountsPage() {
         knownCounts[tier as keyof typeof knownCounts] += 1;
       }
       if (!displayLabels.has(tier)) {
-        displayLabels.set(tier, resolvePlanLabel(account));
+        displayLabels.set(tier, getCursorPlanPresentation(account).label);
       }
     });
     const validCount = accounts.reduce(
@@ -315,7 +326,7 @@ export function CursorAccountsPage() {
       .sort((a, b) => a.localeCompare(b));
 
     return { all: accounts.length, validCount, quotaFailedCount, knownCounts, dynamicCounts, extraKeys, displayLabels };
-  }, [accounts, isAbnormalAccount, resolvePlanKey, resolvePlanLabel]);
+  }, [accounts, isAbnormalAccount, resolvePlanKey]);
 
   useEffect(() => {
     setFilterTypes((prev) => {
@@ -553,12 +564,9 @@ export function CursorAccountsPage() {
       const displayEmail = resolveDisplayEmail(account);
       const emailText = displayEmail || account.id;
       const authIdText = (account.auth_id || '').trim();
-      const maskedAuthIdText = authIdText ? maskAccountText(authIdText) : '--';
-      const planLabel = resolvePlanLabel(account);
-      const { quotaItems } = buildCursorAccountPresentation(account, t);
+      const authLabel = authIdText ? t('cursor.authId', { id: maskAccountText(authIdText) }) : '';
+      const { quotaItems, planClass, planLabel } = buildCursorAccountPresentation(account, t);
       const accountTags = (account.tags || []).map((tag) => tag.trim()).filter(Boolean);
-      const visibleTags = accountTags.slice(0, 2);
-      const moreTagCount = Math.max(0, accountTags.length - visibleTags.length);
       const isSelected = selected.has(account.id);
       const isCurrent = currentAccountId === account.id;
       const quotaError = account.quota_query_last_error?.trim();
@@ -569,13 +577,13 @@ export function CursorAccountsPage() {
       const errorTitle = statusReason || t('accounts.status.refreshFailed');
 
       return (
-        <div
+        <AccountCard
           key={groupKey ? `${groupKey}-${account.id}` : account.id}
           className={`ghcp-account-card ${isCurrent ? 'current' : ''} ${isSelected ? 'selected' : ''} ${isBanned ? 'disabled' : ''}`}
         >
           <div className="card-top">
             <div className="card-select">
-              <input type="checkbox" checked={isSelected} onChange={() => toggleSelect(account.id)} />
+              <input type="checkbox" aria-label={maskAccountText(emailText)} checked={isSelected} onChange={() => toggleSelect(account.id)} />
             </div>
             <span className="account-email" title={maskAccountText(emailText)}>
               {maskAccountText(emailText)}
@@ -599,23 +607,20 @@ export function CursorAccountsPage() {
                 {t('accounts.status.forbidden')}
               </span>
             )}
-            <span className={`tier-badge ${resolvePlanBadgeClass(account)}`}>{planLabel}</span>
+            <span className={`tier-badge ${planClass}`} title={planLabel}>{planLabel}</span>
           </div>
+          <AccountCardMeta tags={accountTags} mask={maskAccountText}>
+            <ProviderAccountProxyButton platform={'cursor'} accountId={account.id} />
+          </AccountCardMeta>
 
-          <div className="account-sub-line">
-            <span className="kiro-table-subline" title={`Auth ID: ${maskedAuthIdText}`}>
-              Auth ID: {maskedAuthIdText}
-            </span>
-          </div>
-
-          {accountTags.length > 0 && (
-            <div className="card-tags">
-              {visibleTags.map((tag, idx) => (
-                <span key={`${account.id}-${tag}-${idx}`} className="tag-pill">{tag}</span>
-              ))}
-              {moreTagCount > 0 && <span className="tag-pill more">+{moreTagCount}</span>}
+          {authIdText && (
+            <div className="account-sub-line">
+              <span className="kiro-table-subline" title={authLabel}>
+                {authLabel}
+              </span>
             </div>
           )}
+
 
           <div className="ghcp-quota-section">
             {quotaItems.map((item) => renderQuotaMetric(item))}
@@ -623,30 +628,30 @@ export function CursorAccountsPage() {
 
           <div className="card-footer">
             <AccountLastUsed accountId={account.id} lastSwitchedAt={account.last_switched_at} createdAt={account.created_at} formatDate={formatDate} />
-            <div className="card-actions">
-              <button className="card-action-btn success" onClick={() => handleInjectToVSCode?.(account.id)} disabled={!!injecting || isBanned}
-                title={isBanned ? t('accounts.status.forbidden_msg') : t('cursor.injectToCursor', '切换到 Cursor')}>
+            <CardCommands platform="cursor" className="card-actions">
+              <button className="card-action-btn success" data-guide-use={account.id} onClick={() => handleInjectToVSCode?.(account.id)} disabled={!!injecting || isBanned}
+                title={isBanned ? t('accounts.status.forbidden_msg') : t('cursor.injectToCursor', '切换到 Grok Build')}>
                 {injecting === account.id ? <RefreshCw size={14} className="loading-spinner" /> : <Play size={14} />}
               </button>
-              <button className="card-action-btn" onClick={() => openTagModal(account.id)} title={t('accounts.editTags', '编辑标签')}>
+              <button data-quick="tags" className="card-action-btn" onClick={() => openTagModal(account.id)} title={t('accounts.editTags', '编辑标签')}>
                 <Tag size={14} />
               </button>
-              <button className="card-action-btn" onClick={() => handleRefresh(account.id)} disabled={refreshing === account.id} title={t('common.shared.refreshQuota', '刷新配额')}>
+              <button data-quick="refresh" className="card-action-btn" onClick={() => handleRefresh(account.id)} disabled={refreshing === account.id} title={t('common.shared.refreshQuota', '刷新配额')}>
                 <RotateCw size={14} className={refreshing === account.id ? 'loading-spinner' : ''} />
               </button>
-              <button
+              <button data-quick="export"
                 className="card-action-btn export-btn"
                 onClick={() => handleExportByIds([account.id], resolveSingleExportBaseName(account))}
                 title={t('common.shared.export.title', '导出')}
               >
                 <Upload size={14} />
               </button>
-              <button className="card-action-btn danger" onClick={() => handleDelete(account.id)} title={t('common.delete', '删除')}>
+              <button data-quick="delete" data-quick-menu className="card-action-btn danger" onClick={() => handleDelete(account.id)} title={t('common.delete', '删除')}>
                 <Trash2 size={14} />
               </button>
-            </div>
+            </CardCommands>
           </div>
-        </div>
+        </AccountCard>
       );
     });
 
@@ -655,12 +660,9 @@ export function CursorAccountsPage() {
       const displayEmail = resolveDisplayEmail(account);
       const emailText = displayEmail || account.id;
       const authIdText = (account.auth_id || '').trim();
-      const maskedAuthIdText = authIdText ? maskAccountText(authIdText) : '--';
-      const planLabel = resolvePlanLabel(account);
-      const { quotaItems: [primaryQuota, ...otherQuotas] } = buildCursorAccountPresentation(account, t);
+      const authLabel = authIdText ? t('cursor.authId', { id: maskAccountText(authIdText) }) : '';
+      const { quotaItems: [primaryQuota, ...otherQuotas], planClass, planLabel } = buildCursorAccountPresentation(account, t);
       const accountTags = (account.tags || []).map((tag) => tag.trim()).filter(Boolean);
-      const visibleTags = accountTags.slice(0, 3);
-      const moreTagCount = Math.max(0, accountTags.length - visibleTags.length);
       const isCurrent = currentAccountId === account.id;
       const isBanned = isCursorAccountBanned(account);
       const quotaError = account.quota_query_last_error?.trim();
@@ -671,7 +673,7 @@ export function CursorAccountsPage() {
 
       return (
         <tr key={groupKey ? `${groupKey}-${account.id}` : account.id} className={`${isCurrent ? 'current' : ''} ${isBanned ? 'disabled' : ''}`}>
-          <td><input type="checkbox" checked={selected.has(account.id)} onChange={() => toggleSelect(account.id)} /></td>
+          <td><input type="checkbox" aria-label={maskAccountText(emailText)} checked={selected.has(account.id)} onChange={() => toggleSelect(account.id)} /></td>
           <td>
             <div className="account-cell">
               <div className="account-main-line">
@@ -692,42 +694,41 @@ export function CursorAccountsPage() {
                   </span>
                 </div>
               )}
-              <div className="account-sub-line">
-                <span className="kiro-table-subline">Auth ID: {maskedAuthIdText}</span>
-              </div>
-              {accountTags.length > 0 && (
-                <div className="account-tags-inline">
-                  {visibleTags.map((tag, idx) => (<span key={`${account.id}-inline-${tag}-${idx}`} className="tag-pill">{tag}</span>))}
-                  {moreTagCount > 0 && <span className="tag-pill more">+{moreTagCount}</span>}
+              {authLabel && (
+                <div className="account-sub-line">
+                  <span className="kiro-table-subline" title={authLabel}>{authLabel}</span>
                 </div>
               )}
+              <AccountTags tags={accountTags} mask={maskAccountText} />
             </div>
           </td>
-          <td><span className={`tier-badge ${resolvePlanBadgeClass(account)}`}>{planLabel}</span></td>
+          <td><span className={`tier-badge ${planClass}`} title={planLabel}>{planLabel}</span></td>
           <td>{primaryQuota && renderQuotaMetric(primaryQuota, true)}</td>
           <td>{otherQuotas.map((item) => renderQuotaMetric(item, true))}</td>
           <td className="sticky-action-cell table-action-cell">
             <div className="action-buttons">
-              <button className="action-btn success" onClick={() => handleInjectToVSCode?.(account.id)} disabled={!!injecting || isBanned}
-                title={isBanned ? t('accounts.status.forbidden_msg') : t('cursor.injectToCursor', '切换到 Cursor')}>
+              <button className="action-btn success" data-guide-use={account.id} onClick={() => handleInjectToVSCode?.(account.id)} disabled={!!injecting || isBanned}
+                title={isBanned ? t('accounts.status.forbidden_msg') : t('cursor.injectToCursor', '切换到 Grok Build')}>
                 {injecting === account.id ? <RefreshCw size={14} className="loading-spinner" /> : <Play size={14} />}
               </button>
-              <button className="action-btn" onClick={() => openTagModal(account.id)} title={t('accounts.editTags', '编辑标签')}>
-                <Tag size={14} />
-              </button>
-              <button className="action-btn" onClick={() => handleRefresh(account.id)} disabled={refreshing === account.id} title={t('common.shared.refreshQuota', '刷新配额')}>
-                <RotateCw size={14} className={refreshing === account.id ? 'loading-spinner' : ''} />
-              </button>
-              <button
-                className="action-btn"
-                onClick={() => handleExportByIds([account.id], resolveSingleExportBaseName(account))}
-                title={t('common.shared.export.title', '导出')}
-              >
-                <Upload size={14} />
-              </button>
-              <button className="action-btn danger" onClick={() => handleDelete(account.id)} title={t('common.delete', '删除')}>
-                <Trash2 size={14} />
-              </button>
+              <QuickActions variant="row" scope="cursor.row">
+                <button data-quick="refresh" className="action-btn" onClick={() => handleRefresh(account.id)} disabled={refreshing === account.id} title={t('common.shared.refreshQuota', '刷新配额')}>
+                  <RotateCw size={14} className={refreshing === account.id ? 'loading-spinner' : ''} />
+                </button>
+                <button data-quick="tags" className="action-btn" onClick={() => openTagModal(account.id)} title={t('accounts.editTags', '编辑标签')}>
+                  <Tag size={14} />
+                </button>
+                <button data-quick="export"
+                  className="action-btn"
+                  onClick={() => handleExportByIds([account.id], resolveSingleExportBaseName(account))}
+                  title={t('common.shared.export.title', '导出')}
+                >
+                  <Upload size={14} />
+                </button>
+                <button data-quick="delete" data-quick-menu className="action-btn danger" onClick={() => handleDelete(account.id)} title={t('common.delete', '删除')}>
+                  <Trash2 size={14} />
+                </button>
+              </QuickActions>
             </div>
           </td>
         </tr>
@@ -738,21 +739,21 @@ export function CursorAccountsPage() {
     <div className="ghcp-accounts-page cursor-accounts-page">
       <CursorOverviewTabsHeader active={activeTab} onTabChange={setActiveTab} />
       <div className={`ghcp-flow-notice ${isFlowNoticeCollapsed ? 'collapsed' : ''}`} role="note" aria-live="polite">
-        <button type="button" className="ghcp-flow-notice-toggle" onClick={() => setIsFlowNoticeCollapsed((prev) => !prev)} aria-expanded={!isFlowNoticeCollapsed}>
+        <button type="button" className="ghcp-flow-notice-toggle" aria-expanded={!isFlowNoticeCollapsed} onClick={() => setIsFlowNoticeCollapsed((prev) => !prev)}>
           <div className="ghcp-flow-notice-title">
             <CircleAlert size={16} />
-            <span>{t('cursor.flowNotice.title', 'Cursor 账号管理说明（点击展开/收起）')}</span>
+            <span>{t('cursor.flowNotice.title', 'Grok Build 账号管理说明（点击展开/收起）')}</span>
           </div>
           <ChevronDown size={16} className={`ghcp-flow-notice-arrow ${isFlowNoticeCollapsed ? 'collapsed' : ''}`} />
         </button>
         {!isFlowNoticeCollapsed && (
           <div className="ghcp-flow-notice-body">
             <div className="ghcp-flow-notice-desc">
-              {t('cursor.flowNotice.desc', 'Manage Cursor accounts by importing from local Cursor installation or pasting JWT tokens. Data is processed locally only.')}
+              {t('cursor.flowNotice.desc', 'Manage Grok Build accounts by importing from local Grok Build installation or pasting JWT tokens. Data is processed locally only.')}
             </div>
             <ul className="ghcp-flow-notice-list">
-              <li>{t('cursor.flowNotice.reason', 'Permission scope: read Cursor local auth storage for account import and token injection.')}</li>
-              <li>{t('cursor.flowNotice.storage', 'Data scope: only Cursor auth-session related entries are read/updated; no key/token is uploaded.')}</li>
+              <li>{t('cursor.flowNotice.reason', 'Permission scope: read Grok Build local auth storage for account import and token injection.')}</li>
+              <li>{t('cursor.flowNotice.storage', 'Data scope: only Grok Build auth-session related entries are read/updated; no key/token is uploaded.')}</li>
             </ul>
           </div>
         )}
@@ -761,13 +762,13 @@ export function CursorAccountsPage() {
       {activeTab === 'overview' && (
         <>
       {message && (
-        <div className={`message-bar ${message.tone === 'error' ? 'error' : 'success'}`}>
+        <div className={`message-bar ${message.tone === 'error' ? 'error' : 'success'}`} role={message.tone === 'error' ? 'alert' : 'status'}>
           {message.text}
-          <button onClick={() => setMessage(null)}><X size={14} /></button>
+          <button aria-label={t('common.close')} onClick={() => setMessage(null)}><X size={14} /></button>
         </div>
       )}
 
-      <div className="toolbar">
+      <AccountOverviewToolbar>
         <div className="toolbar-left">
           <div className="search-box">
             <Search size={16} className="search-icon" />
@@ -779,116 +780,146 @@ export function CursorAccountsPage() {
             <button className={`view-btn ${viewMode === 'grid' ? 'active' : ''}`} onClick={() => setViewMode('grid')} title={t('common.shared.view.grid', '卡片视图')}><LayoutGrid size={16} /></button>
           </div>
 
-          <MultiSelectFilterDropdown
-            options={tierFilterOptions}
-            selectedValues={filterTypes}
-            allLabel={t('common.shared.filter.all', '全部 ({{count}})', { count: tierSummary.all })}
-            filterLabel={t('common.shared.filterLabel', '筛选')}
-            clearLabel={t('accounts.clearFilter', '清空筛选')}
-            emptyLabel={t('common.none', '暂无')}
-            ariaLabel={t('common.shared.filterLabel', '筛选')}
-            onToggleValue={toggleFilterTypeValue}
-            onClear={clearFilterTypes}
-          />
+          <ResponsiveDisclosure variant="filters" label={(filterTypes.length + tagFilter.length) ? t('common.activeFilters', { count: filterTypes.length + tagFilter.length }) : t('accounts.filterLabel')} showLabel>
+            <MultiSelectFilterDropdown
+              options={tierFilterOptions}
+              selectedValues={filterTypes}
+              allLabel={t('common.shared.filter.all', '全部 ({{count}})', { count: tierSummary.all })}
+              filterLabel={t('common.shared.filterLabel', '筛选')}
+              clearLabel={t('accounts.clearFilter', '清空筛选')}
+              emptyLabel={t('common.none', '暂无')}
+              ariaLabel={t('common.shared.filterLabel', '筛选')}
+              onToggleValue={toggleFilterTypeValue}
+              onClear={clearFilterTypes}
+            />
 
-          <div className="tag-filter" ref={tagFilterRef}>
-            <button type="button" className={`tag-filter-btn ${tagFilter.length > 0 ? 'active' : ''}`} onClick={() => setShowTagFilter((prev) => !prev)} aria-label={t('accounts.filterTags', '标签筛选')}>
-              <Tag size={14} />
-              {tagFilter.length > 0 ? `${t('accounts.filterTagsCount', '标签')}(${tagFilter.length})` : t('accounts.filterTags', '标签筛选')}
-            </button>
-            {showTagFilter && (
-              <div
-                ref={page.tagFilterPanelRef}
-                className={`tag-filter-panel ${page.tagFilterPanelPlacement === 'top' ? 'open-top' : ''}`}
-              >
-                {availableTags.length === 0 ? (
-                  <div className="tag-filter-empty">{t('accounts.noAvailableTags', '暂无可用标签')}</div>
-                ) : (
-                  <div className="tag-filter-options" style={page.tagFilterScrollContainerStyle}>
-                    {availableTags.map((tag) => (
-                      <label key={tag} className={`tag-filter-option ${tagFilter.includes(tag) ? 'selected' : ''}`}>
-                        <input type="checkbox" checked={tagFilter.includes(tag)} onChange={() => toggleTagFilterValue(tag)} />
-                        <span className="tag-filter-name">{tag}</span>
-                        <button type="button" className="tag-filter-delete" onClick={(e) => { e.preventDefault(); e.stopPropagation(); requestDeleteTag(tag); }}
-                          aria-label={t('accounts.deleteTagAria', { tag, defaultValue: '删除标签 {{tag}}' })}>
-                          <X size={12} />
+            <div className="tag-filter" ref={tagFilterRef}>
+              <button type="button" className={`tag-filter-btn ${tagFilter.length > 0 ? 'active' : ''}`} onClick={() => setShowTagFilter((prev) => !prev)} aria-label={t('accounts.filterTags', '标签筛选')}>
+                <Tag size={14} />
+                {tagFilter.length > 0 ? `${t('accounts.filterTagsCount', '标签')}(${tagFilter.length})` : t('accounts.filterTags', '标签筛选')}
+              </button>
+              {showTagFilter && (
+                <div
+                  ref={page.tagFilterPanelRef}
+                  className={`tag-filter-panel ${page.tagFilterPanelPlacement === 'top' ? 'open-top' : ''}`}
+                >
+                  {availableTags.length === 0 ? (
+                    <div className="tag-filter-empty">{t('accounts.noAvailableTags', '暂无可用标签')}</div>
+                  ) : (
+                    <div className="tag-filter-options" style={page.tagFilterScrollContainerStyle}>
+                      {availableTags.map((tag) => (
+                        <label key={tag} className={`tag-filter-option ${tagFilter.includes(tag) ? 'selected' : ''}`}>
+                          <input type="checkbox" checked={tagFilter.includes(tag)} onChange={() => toggleTagFilterValue(tag)} />
+                          <span className="tag-filter-name">{tag}</span>
+                          <button type="button" className="tag-filter-delete" onClick={(e) => { e.preventDefault(); e.stopPropagation(); requestDeleteTag(tag); }}
+                            aria-label={t('accounts.deleteTagAria', { tag, defaultValue: '删除标签 {{tag}}' })}>
+                            <X size={12} />
+                          </button>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                  <div className="tag-filter-divider" />
+                  <label className="tag-filter-group-toggle">
+                    <input type="checkbox" checked={groupByTag} onChange={(e) => setGroupByTag(e.target.checked)} />
+                    <span>{t('accounts.groupByTag', '按标签分组展示')}</span>
+                  </label>
+                  {(availableTags.length > 0 || tagFilter.length > 0) && (
+                    <div className="tag-filter-actions">
+                      {availableTags.length > 0 && (
+                        <button
+                          type="button"
+                          className="tag-filter-action-btn"
+                          disabled={availableTags.every((tag) => tagFilter.includes(tag))}
+                          onClick={() => availableTags.forEach((tag) => { if (!tagFilter.includes(tag)) toggleTagFilterValue(tag); })}
+                        >
+                          {t('common.selectAll', '全选')}
                         </button>
-                      </label>
-                    ))}
-                  </div>
-                )}
-                <div className="tag-filter-divider" />
-                <label className="tag-filter-group-toggle">
-                  <input type="checkbox" checked={groupByTag} onChange={(e) => setGroupByTag(e.target.checked)} />
-                  <span>{t('accounts.groupByTag', '按标签分组展示')}</span>
-                </label>
-                {tagFilter.length > 0 && (
-                  <button type="button" className="tag-filter-clear" onClick={clearTagFilter}>{t('accounts.clearFilter', '清空筛选')}</button>
-                )}
-              </div>
-            )}
-          </div>
+                      )}
+                      {tagFilter.length > 0 && (
+                        <button type="button" className="tag-filter-clear" onClick={clearTagFilter}>{t('accounts.clearFilter', '清空筛选')}</button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
 
-          <SingleSelectFilterDropdown
-            value={sortBy}
-            options={[
-              { value: 'created_at', label: t('common.shared.sort.createdAt', '按创建时间') },
-              { value: 'credits', label: t('common.shared.sort.credits', '按剩余 Credits') },
-              { value: 'plan_end', label: t('common.shared.sort.planEnd', '按配额周期结束时间') },
-            ]}
-            ariaLabel={t('common.shared.sortLabel', '排序')}
-            icon={<ArrowDownWideNarrow size={14} />}
-            onChange={setSortBy}
-          />
+            <SingleSelectFilterDropdown
+              value={sortBy}
+              options={[
+                { value: 'created_at', label: t('common.shared.sort.createdAt', '按创建时间') },
+                { value: 'credits', label: t('common.shared.sort.credits', '按剩余 Credits') },
+                { value: 'plan_end', label: t('common.shared.sort.planEnd', '按配额周期结束时间') },
+              ]}
+              ariaLabel={t('common.shared.sortLabel', '排序')}
+              icon={<ArrowDownWideNarrow size={14} />}
+              onChange={setSortBy}
+            />
 
-          <button className="sort-direction-btn" onClick={() => setSortDirection((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
-            title={sortDirection === 'desc' ? t('common.shared.sort.descTooltip', '当前：降序，点击切换为升序') : t('common.shared.sort.ascTooltip', '当前：升序，点击切换为降序')}
-            aria-label={t('common.shared.sort.toggleDirection', '切换排序方向')}>
-            {sortDirection === 'desc' ? <ArrowDown size={15} /> : <ArrowUp size={15} />}
-          </button>
+            <button className="sort-direction-btn" onClick={() => setSortDirection((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
+              title={sortDirection === 'desc' ? t('common.shared.sort.descTooltip', '当前：降序，点击切换为升序') : t('common.shared.sort.ascTooltip', '当前：升序，点击切换为降序')}
+              aria-label={t('common.shared.sort.toggleDirection', '切换排序方向')}>
+              {sortDirection === 'desc' ? <ArrowDown size={15} /> : <ArrowUp size={15} />}
+            </button>
+          </ResponsiveDisclosure>
         </div>
         <div className="toolbar-right">
-          <button className="btn btn-primary icon-only" onClick={() => openAddModal('oauth')} title={t('common.shared.addAccount', '添加账号')} aria-label={t('common.shared.addAccount', '添加账号')}><Plus size={14} /></button>
-          <button className="btn btn-secondary icon-only" onClick={handleRefreshAll} disabled={refreshingAll || accounts.length === 0} title={t('common.shared.refreshAll', '刷新全部')} aria-label={t('common.shared.refreshAll', '刷新全部')}>
-            <RefreshCw size={14} className={refreshingAll ? 'loading-spinner' : ''} />
-          </button>
-          <button className="btn btn-secondary icon-only" onClick={togglePrivacyMode}
-            title={privacyModeEnabled ? t('privacy.showSensitive', '显示邮箱') : t('privacy.hideSensitive', '隐藏邮箱')}
-            aria-label={privacyModeEnabled ? t('privacy.showSensitive', '显示邮箱') : t('privacy.hideSensitive', '隐藏邮箱')}>
-            {privacyModeEnabled ? <EyeOff size={14} /> : <Eye size={14} />}
-          </button>
-          <button className="btn btn-secondary icon-only" onClick={() => openAddModal('import')} disabled={importing} title={t('common.shared.import.label', '导入')} aria-label={t('common.shared.import.label', '导入')}><Download size={14} /></button>
-          <button className="btn btn-secondary export-btn icon-only" onClick={() => void handleExport(filteredIds)} disabled={exporting || filteredIds.length === 0}
-            title={exportSelectionCount > 0 ? `${t('common.shared.export.title', '导出')} (${exportSelectionCount})` : t('common.shared.export.title', '导出')}
-            aria-label={exportSelectionCount > 0 ? `${t('common.shared.export.title', '导出')} (${exportSelectionCount})` : t('common.shared.export.title', '导出')}>
-            <Upload size={14} />
-          </button>
-          {quotaFailedAccountIds.length > 0 && (
-            <button
-              type="button"
-              className="btn btn-secondary icon-only"
-              onClick={handleOpenQuotaFailures}
-              disabled={retryingQuotaFailures}
-              title={t('cursor.filters.quotaFailed', { count: quotaFailedAccountIds.length })}
-              aria-label={t('cursor.filters.quotaFailed', { count: quotaFailedAccountIds.length })}
-            >
-              <CircleAlert size={14} />
+          <button data-guide-add className="btn btn-primary icon-only" onClick={() => openAddModal('oauth')} title={t('common.shared.addAccount', '添加账号')} aria-label={t('common.shared.addAccount', '添加账号')}><Plus size={14} /></button>
+          <AccountGuide platform="cursor" ready={page.guideReady}
+            accounts={accounts} currentId={currentAccountId} items={filteredAccounts} pagination={pagination}
+            open={showAddModal} close={closeAddModal} busy={addStatus === 'loading'} />
+          <QuickActions variant="toolbar" scope="cursor.toolbar">
+            <button data-quick="refresh" className="btn btn-secondary icon-only" onClick={handleRefreshAll} disabled={refreshingAll || accounts.length === 0} title={t('common.shared.refreshAll', '刷新全部')} aria-label={t('common.shared.refreshAll', '刷新全部')}>
+              <RefreshCw size={14} className={refreshingAll ? 'loading-spinner' : ''} />
             </button>
-          )}
-          <PlatformQuotaHistoryButton platform="cursor" accounts={accounts.map((account) => ({
-            value: account.id, label: maskAccountText(getCursorAccountDisplayEmail(account)), createdAt: account.created_at,
-          }))} />
-          <QuickSettingsPopover type="cursor" />
+            <button data-quick="privacy" className="btn btn-secondary icon-only" onClick={togglePrivacyMode}
+              title={privacyModeEnabled ? t('privacy.showSensitive', '显示邮箱') : t('privacy.hideSensitive', '隐藏邮箱')}
+              aria-label={privacyModeEnabled ? t('privacy.showSensitive', '显示邮箱') : t('privacy.hideSensitive', '隐藏邮箱')}>
+              {privacyModeEnabled ? <EyeOff size={14} /> : <Eye size={14} />}
+            </button>
+            <button data-quick="import" className="btn btn-secondary icon-only" onClick={() => openAddModal('import')} disabled={importing} title={t('common.shared.import.label', '导入')} aria-label={t('common.shared.import.label', '导入')}><Download size={14} /></button>
+            <button data-quick="export" className="btn btn-secondary export-btn icon-only" onClick={() => void handleExport(filteredIds)} disabled={exporting || filteredIds.length === 0}
+              title={exportSelectionCount > 0 ? `${t('common.shared.export.title', '导出')} (${exportSelectionCount})` : t('common.shared.export.title', '导出')}
+              aria-label={exportSelectionCount > 0 ? `${t('common.shared.export.title', '导出')} (${exportSelectionCount})` : t('common.shared.export.title', '导出')}>
+              <Upload size={14} />
+            </button>
+            {quotaFailedAccountIds.length > 0 && (
+              <button data-quick="failed"
+                type="button"
+                className="btn btn-secondary icon-only"
+                onClick={handleOpenQuotaFailures}
+                disabled={retryingQuotaFailures}
+                title={t('cursor.filters.quotaFailed', { count: quotaFailedAccountIds.length })}
+                aria-label={t('cursor.filters.quotaFailed', { count: quotaFailedAccountIds.length })}
+              >
+                <CircleAlert size={14} />
+              </button>
+            )}
+            <PlatformQuotaHistoryButton data-quick="history" data-quick-label={t("codex.quotaHistory.title")} platform="cursor" accounts={accounts.map((account) => {
+              const { label, className } = getCursorPlanPresentation(account);
+              return {
+                value: account.id,
+                label: maskAccountText(getCursorAccountDisplayEmail(account)),
+                createdAt: account.created_at,
+                badge: <span className={`tier-badge ${className}`} title={label}>{label}</span>,
+              };
+            })} />
+            <QuickSettingsPopover data-quick="settings" data-quick-label={t("nav.settings")} type="cursor" />
+          </QuickActions>
         </div>
-      </div>
+      </AccountOverviewToolbar>
 
       {(accounts.length > 0 || grouping.groups.length > 0) && (
         <AccountSelectionToolbar
+          comparison={<SelectionCompare rows={accounts} checked={selected} currentId={currentAccountId}
+            platform="cursor" mask={maskAccountText} present={account => buildCursorAccountPresentation(account, t)} />}
           selectedCount={selected.size}
           allSelected={isAllPaginatedSelected}
+          hasSelectedInScope={paginatedIds.some((id) => selected.has(id))}
           disabled={paginatedIds.length === 0}
           onToggleSelectAll={() => toggleSelectAll(paginatedIds)}
-          onClearSelection={() => toggleSelectAll(Array.from(selected))}
+          onClearSelection={() => setSelected(new Set())}
           grouping={grouping}
           accounts={accounts}
           selectedIds={Array.from(selected)}
@@ -905,18 +936,20 @@ export function CursorAccountsPage() {
         />
       )}
 
+      <AccountListError error={page.accountListError} retry={page.retryAccountList} />
       {loading && accounts.length === 0 ? (
         <div className="loading-container"><RefreshCw size={24} className="loading-spinner" /><p>{t('common.loading', '加载中...')}</p></div>
-      ) : accounts.length === 0 ? (
+      ) : page.accountListError && accounts.length === 0 ? null : accounts.length === 0 ? (
         <div className="empty-state">
           <Globe size={48} />
           <h3>{t('common.shared.empty.title', '暂无账号')}</h3>
-          <p>{t('cursor.empty.description', '点击"添加账号"开始管理您的 Cursor 账号')}</p>
+          <p>{t('cursor.empty.description', '点击"添加账号"开始管理您的 Grok Build 账号')}</p>
           <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', marginTop: '16px' }}>
             <button className="btn btn-primary" onClick={() => openAddModal('oauth')}>
               <Plus size={16} />
               {t('common.shared.addAccount', '添加账号')}
             </button>
+            <EmptyGuide platform="cursor" />
             <button className="btn btn-secondary" onClick={() => window.dispatchEvent(new CustomEvent('app-request-navigate', { detail: 'manual' }))}>
               <BookOpen size={16} />
               {t('manual.navTitle', '功能使用手册')}
@@ -952,7 +985,7 @@ export function CursorAccountsPage() {
             <thead>
               <tr>
                 <th style={{ width: 40 }}>
-                  <input type="checkbox" checked={isAllPaginatedSelected} onChange={() => toggleSelectAll(paginatedIds)} />
+                  <input type="checkbox" aria-label={t('common.selectPage')} checked={isAllPaginatedSelected} onChange={() => toggleSelectAll(paginatedIds)} />
                 </th>
                 <th style={{ width: 240 }}>{t('common.shared.columns.email', '邮箱')}</th>
                 <th style={{ width: 120 }}>{t('common.shared.columns.plan', '计划')}</th>
@@ -984,7 +1017,7 @@ export function CursorAccountsPage() {
             <thead>
               <tr>
                 <th style={{ width: 40 }}>
-                  <input type="checkbox" checked={isAllPaginatedSelected} onChange={() => toggleSelectAll(paginatedIds)} />
+                  <input type="checkbox" aria-label={t('common.selectPage')} checked={isAllPaginatedSelected} onChange={() => toggleSelectAll(paginatedIds)} />
                 </th>
                 <th style={{ width: 240 }}>{t('common.shared.columns.email', '邮箱')}</th>
                 <th style={{ width: 120 }}>{t('common.shared.columns.plan', '计划')}</th>
@@ -1015,13 +1048,13 @@ export function CursorAccountsPage() {
 
       {showAddModal && (
         <div className="modal-overlay">
-          <div className="modal-content ghcp-add-modal platform-account-add-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2>{t('cursor.addModal.title', '添加 Cursor 账号')}</h2>
-              <button className="modal-close" onClick={closeAddModal} aria-label={t('common.close', '关闭')}><X /></button>
-            </div>
+          <DialogFrame
+            className="modal-content ghcp-add-modal platform-account-add-modal"
+            title={t('cursor.addModal.title', '添加 Grok Build 账号')}
+            onClose={closeAddModal}
+          >
 
-            <div className="modal-tabs">
+            <div data-guide-methods className="modal-tabs">
               <button className={`modal-tab ${addTab === 'oauth' ? 'active' : ''}`} onClick={() => openAddModal('oauth')}><Globe size={14} />{t('common.shared.addModal.oauth', '授权登录')}</button>
               <button className={`modal-tab ${addTab === 'token' ? 'active' : ''}`} onClick={() => openAddModal('token')}><KeyRound size={14} />{t('common.shared.addModal.token', 'Token / JSON')}</button>
               <button className={`modal-tab ${addTab === 'import' ? 'active' : ''}`} onClick={() => openAddModal('import')}><Database size={14} />{t('common.shared.addModal.import', '本地导入')}</button>
@@ -1031,7 +1064,7 @@ export function CursorAccountsPage() {
               <MfaQuickCodeSelect />
               {addTab === 'oauth' && (
                 <div className="add-section">
-                  <p className="section-desc">{t('cursor.oauth.desc', '点击下方按钮，在浏览器中完成 Cursor 授权登录。')}</p>
+                  <p className="section-desc">{t('cursor.oauth.desc', '点击下方按钮，在浏览器中完成 Grok Build 授权登录。')}</p>
 
                   {oauthPrepareError ? (
                     <div className="add-status error">
@@ -1044,17 +1077,13 @@ export function CursorAccountsPage() {
                   ) : oauthUrl ? (
                     <div className="oauth-url-section">
                       <div className="oauth-url-box">
-                        <input type="text" value={oauthUrl} readOnly />
-                        <button onClick={handleCopyOauthUrl}>
-                          {oauthUrlCopied ? <Check size={16} /> : <Copy size={16} />}
-                        </button>
+                        <input type="text" aria-label={t('accounts.oauth.linkLabel')} value={oauthUrl} readOnly />
+                        <OAuthCopyButton item="link" copied={oauthUrlCopied} onCopy={handleCopyOauthUrl} />
                       </div>
                       {!oauthUrl.includes('user_code=') && oauthUserCode && (
                         <div className="oauth-url-box">
-                          <input type="text" value={oauthUserCode} readOnly />
-                          <button onClick={handleCopyOauthUserCode}>
-                            {oauthUserCodeCopied ? <Check size={16} /> : <Copy size={16} />}
-                          </button>
+                          <input type="text" aria-label={t('common.shared.oauth.deviceCode')} value={oauthUserCode} readOnly />
+                          <OAuthCopyButton item="code" copied={oauthUserCodeCopied} onCopy={handleCopyOauthUserCode} />
                         </div>
                       )}
                       {oauthMeta && (
@@ -1065,10 +1094,7 @@ export function CursorAccountsPage() {
                           })}
                         </p>
                       )}
-                      <button className="btn btn-primary btn-full" onClick={handleOpenOauthUrl}>
-                        <Globe size={16} />
-                        {t('common.shared.oauth.openBrowser', '在浏览器中打开')}
-                      </button>
+                      <ExternalAuthorizationAction platform="cursor" url={oauthUrl} />
                       {oauthPolling && (
                         <div className="add-status loading">
                           <RefreshCw size={16} className="loading-spinner" />
@@ -1126,10 +1152,10 @@ export function CursorAccountsPage() {
 
               {addTab === 'import' && (
                 <div className="add-section">
-                  <p className="section-desc">{t('cursor.import.localDesc', '支持从本机 Cursor 客户端或 JSON 文件导入账号数据。')}</p>
+                  <p className="section-desc">{t('cursor.import.localDesc', '支持从本机 Grok Build 客户端或 JSON 文件导入账号数据。')}</p>
                   <button className="btn btn-secondary btn-full" onClick={() => handleImportFromLocal?.()} disabled={importing}>
                     {importing ? <RefreshCw size={16} className="loading-spinner" /> : <Database size={16} />}
-                    {t('cursor.import.localClient', '从本机 Cursor 导入')}
+                    {t('cursor.import.localClient', '从本机 Grok Build 导入')}
                   </button>
                   <div className="oauth-hint" style={{ margin: '8px 0 4px' }}>{t('common.shared.import.orJson', '或从 JSON 文件导入')}</div>
                   <input ref={importFileInputRef} type="file" accept="application/json" style={{ display: 'none' }}
@@ -1148,12 +1174,13 @@ export function CursorAccountsPage() {
                 </div>
               )}
             </div>
-          </div>
+          </DialogFrame>
         </div>
       )}
 
       <ExportJsonModal
         isOpen={showExportModal}
+        batch={exportBatch}
         title={`${t('common.shared.export.title', '导出')} JSON`}
         jsonContent={exportJsonContent}
         hidden={exportJsonHidden}
@@ -1172,11 +1199,8 @@ export function CursorAccountsPage() {
 
       {deleteConfirm && (
         <div className="modal-overlay">
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2>{quotaFailureConfirm ? t('common.shared.quota.queryFailed') : t('common.confirm')}</h2>
-              <button className="modal-close" onClick={() => setDeleteConfirm(null)} disabled={deleting} aria-label={t('common.close', '关闭')}><X /></button>
-            </div>
+          <DialogFrame className="modal confirm-modal" closeDisabled={deleting} onClose={() => setDeleteConfirm(null)}
+            title={quotaFailureConfirm ? t('common.shared.quota.queryFailed') : t('common.confirmDelete')}>
             <div className="modal-body">
               <ModalErrorMessage message={deleteConfirmError} scrollKey={deleteConfirmErrorScrollKey} />
               {quotaFailureConfirm && <ModalErrorMessage message={quotaRetryError} scrollKey={quotaRetryErrorScrollKey} />}
@@ -1194,30 +1218,18 @@ export function CursorAccountsPage() {
                 setQuotaRetryError(null);
                 void confirmDelete();
               }} disabled={deleting || (quotaFailureConfirm && retryingQuotaFailures)}>
-                {quotaFailureConfirm ? t('common.delete') : t('common.confirm')}
+                {deleting ? t('common.processing') : t('common.delete')}
               </button>
             </div>
-          </div>
+          </DialogFrame>
         </div>
       )}
 
       {tagDeleteConfirm && (
-        <div className="modal-overlay">
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2>{t('common.confirm')}</h2>
-              <button className="modal-close" onClick={() => !deletingTag && setTagDeleteConfirm(null)} aria-label={t('common.close', '关闭')}><X /></button>
-            </div>
-            <div className="modal-body">
-              <ModalErrorMessage message={tagDeleteConfirmError} scrollKey={tagDeleteConfirmErrorScrollKey} />
-              <p>{t('accounts.confirmDeleteTag', 'Delete tag "{{tag}}"? This tag will be removed from {{count}} accounts.', { tag: tagDeleteConfirm.tag, count: tagDeleteConfirm.count })}</p>
-            </div>
-            <div className="modal-footer">
-              <button className="btn btn-secondary" onClick={() => setTagDeleteConfirm(null)} disabled={deletingTag}>{t('common.cancel')}</button>
-              <button className="btn btn-danger" onClick={confirmDeleteTag} disabled={deletingTag}>{deletingTag ? t('common.processing', '处理中...') : t('common.confirm')}</button>
-            </div>
-          </div>
-        </div>
+        <AccountRemovalDialog tag busy={deletingTag}
+          message={t('accounts.confirmDeleteTag', { tag: maskAccountText(tagDeleteConfirm.tag), count: tagDeleteConfirm.count })}
+          error={tagDeleteConfirmError} scrollKey={tagDeleteConfirmErrorScrollKey}
+          onCancel={() => setTagDeleteConfirm(null)} onDelete={confirmDeleteTag} />
       )}
 
       <TagEditModal

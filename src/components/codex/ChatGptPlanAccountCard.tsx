@@ -1,3 +1,5 @@
+import { QuickActions } from '../quick-actions/QuickActions';
+import { AccountCard } from '../platform/AccountAppearance';
 import { useRef, useState } from 'react';
 import { ExternalLink, ImageOff, Link2, RefreshCw, Server, Settings2 } from 'lucide-react';
 import { openUrl } from '@tauri-apps/plugin-opener';
@@ -67,14 +69,17 @@ export function ChatGptPlanAccountCard({ account, layout = 'grid', planType, onM
     <button type="button" className={className} onClick={onManage}
       title={t(canUse ? 'chatgptPlan.card.manageAuthorization' : 'common.reauthorize')}
       aria-label={t(canUse ? 'chatgptPlan.card.manageAuthorization' : 'common.reauthorize')}><Settings2 size={size} /></button>
-    {canUse && !account.in_service && <button type="button" className={className} onClick={onManage}
-      title={t('chatgptPlan.officialFlow.useOfficial')} aria-label={t('chatgptPlan.officialFlow.useOfficial')}><Link2 size={size} /></button>}
-    {canUse && account.in_service && <button type="button" className={className} onClick={manageService}
-      title={t('chatgptPlan.card.manageService')} aria-label={t('chatgptPlan.card.manageService')}><Server size={size} /></button>}
-    {onRefresh && <button type="button" className={className} onClick={onRefresh}
-      title={t('common.refresh')} aria-label={t('common.refresh')}><RefreshCw size={size} /></button>}
-    <button type="button" className={className} disabled={openingUsage} onClick={() => void openUsage()}
-      title={t('chatgptPlan.manageUsage')} aria-label={t('chatgptPlan.manageUsage')}><ExternalLink size={size} /></button>
+    <QuickActions variant={layout === 'grid' ? 'card' : layout === 'table' ? 'row' : 'compact'}
+      scope={`codex.plan.${layout}`}>
+      {canUse && !account.in_service && <button type="button" data-quick="official" className={className} onClick={onManage}
+        title={t('chatgptPlan.officialFlow.useOfficial')} aria-label={t('chatgptPlan.officialFlow.useOfficial')}><Link2 size={size} /></button>}
+      {canUse && account.in_service && <button type="button" data-quick="service" className={className} onClick={manageService}
+        title={t('chatgptPlan.card.manageService')} aria-label={t('chatgptPlan.card.manageService')}><Server size={size} /></button>}
+      {onRefresh && <button type="button" data-quick="refresh" className={className} onClick={onRefresh}
+        title={t('common.refresh')} aria-label={t('common.refresh')}><RefreshCw size={size} /></button>}
+      <button type="button" data-quick="usage" className={className} disabled={openingUsage} onClick={() => void openUsage()}
+        title={t('chatgptPlan.manageUsage')} aria-label={t('chatgptPlan.manageUsage')}><ExternalLink size={size} /></button>
+    </QuickActions>
   </>;
 
   if (layout === 'table') return <tr className="chatgpt-plan-account-row">
@@ -103,7 +108,7 @@ export function ChatGptPlanAccountCard({ account, layout = 'grid', planType, onM
     <div className="codex-compact-actions"><span className="card-date chatgpt-plan-compact-registration" title={date}>{registration}</span>{actions('codex-compact-note-btn', 13)}</div>
   </div>;
 
-  return <div className="codex-account-card chatgpt-plan-account-card">
+  return <AccountCard className="codex-account-card chatgpt-plan-account-card">
     <div className="card-top"><div className="card-select">{checkbox}</div><span className="account-email" title={displayName}>{displayName}</span>{source}</div>
     {meta}
     <div className="codex-quota-section">
@@ -115,5 +120,5 @@ export function ChatGptPlanAccountCard({ account, layout = 'grid', planType, onM
       <span className="card-date" title={registration}>{date} · {account.id.slice(0, 8)}</span>
       <div className="card-footer"><div className="card-actions">{actions('card-action-btn')}</div></div>
     </div>
-  </div>;
+  </AccountCard>;
 }

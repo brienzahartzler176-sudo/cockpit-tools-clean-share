@@ -160,6 +160,7 @@ function isAllowedEnglishReuse(key, value) {
     'codex.autoRefreshScope.plans.pro',
     'nav.gemini',
     'nav.qoder',
+    'nav.qoderCn',
   ]);
 
   if (allowedBrandKeys.has(key)) {
@@ -180,6 +181,8 @@ function isAllowedEnglishReuse(key, value) {
     'CodeBuddy CLI',
     'WorkBuddy',
     'WorkBuddy AI',
+    'WorkBuddy Code CN',
+    'Grok Build',
     'MiniMax Code',
     'GitHub Copilot',
     'Kiro',
@@ -193,6 +196,12 @@ function isAllowedEnglishReuse(key, value) {
     'Trae CN',
     'TraeWork CN',
     'Codex CLI',
+    'Qoder CN',
+    'Qoder Desktop',
+    'Qoder CN Desktop',
+    'Qoder CLI',
+    'Qoder CN CLI',
+    'Qoder IDE',
     '2FA',
     'Crontab',
     '🧩 Crontab',
@@ -245,9 +254,12 @@ function isAllowedEnglishReuse(key, value) {
     return true;
   }
 
+  // The compact sidebar shows the protocol acronym in every language.
+  if (key === 'nav.toolLabels.mcp' && normalized === 'MCP') return true;
+
   // SI duration symbols are shared across languages.
-  if ((key === 'trae.checkin.durationMs' && normalized === '{{ms}} ms') ||
-      (key === 'trae.checkin.durationSeconds' && normalized === '{{seconds}} s')) {
+  if ((key === 'common.shared.checkin.durationMs' && normalized === '{{ms}} ms') ||
+      (key === 'common.shared.checkin.durationSeconds' && normalized === '{{seconds}} s')) {
     return true;
   }
 

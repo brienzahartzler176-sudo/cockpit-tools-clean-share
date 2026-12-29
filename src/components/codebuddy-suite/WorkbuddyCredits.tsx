@@ -11,6 +11,7 @@ import {
   getWorkbuddyRecentCreditUsage,
   type WorkbuddyCreditUsageRow,
 } from '../../services/workbuddyService';
+import { workbuddyNeedsReauthorization } from '../../utils/workbuddyAuth';
 import type { WorkbuddyAccount } from '../../types/workbuddy';
 import {
   getWorkbuddyCredits,
@@ -21,6 +22,7 @@ import {
 } from '../../utils/workbuddyCredits';
 import { parseDateTimeToEpoch, parseNumeric } from '../../utils/codebuddy-suite/parser';
 import { ModalErrorMessage } from '../ModalErrorMessage';
+import { WorkbuddyExpiringCreditsBadge } from './WorkbuddyExpiringCreditsBadge';
 
 type Credits = ReturnType<typeof getWorkbuddyCredits>;
 const groupKey = (kind: WorkbuddyCreditGroup) => `workbuddy.credits.${kind}` as const;
@@ -37,35 +39,75 @@ function useCreditFormat() {
 
 export function WorkbuddyCreditsSummary({
   credits,
+  account,
   onGroup,
   onDetails,
   international = false,
+  table = false,
   showBreakdown = false,
+  showGroupTimes = false,
 }: {
   credits: Credits;
+  account?: WorkbuddyAccount;
   onDetails?: () => void;
   international?: boolean;
+  table?: boolean;
   showBreakdown?: boolean;
+  showGroupTimes?: boolean;
   onGroup?: (group: WorkbuddyCreditGroup) => void;
 }) {
   const { t } = useTranslation();
   const { number, date } = useCreditFormat();
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  let compact;
+  if (table && credits.left != null) {
+    compact = (
+      <div className="workbuddy-credit-table-summary">
+        <span>{t('workbuddy.credits.total')}</span>
+        <strong>{number.format(credits.left)}</strong>
+        {account && <WorkbuddyExpiringCreditsBadge account={account} international={international} onClick={onDetails} />}
+        {(onDetails || credits.groups.length > 0) && (
+          <button type="button" className="btn btn-sm workbuddy-credit-link"
+            aria-expanded={onDetails ? undefined : detailsOpen}
+            onClick={onDetails ?? (() => setDetailsOpen(open => !open))}>
+            {t('workbuddy.credits.details')} <ChevronRight size={13} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+    );
+    if (onDetails) return compact;
+  }
+  const showGroups = !compact || detailsOpen;
   return (
     <div className={`workbuddy-credits-summary${onDetails ? ' workbuddy-credits-compact' : ''}`}>
-      {credits.left != null && (
-        <div className="workbuddy-credit-balance">
-          <div className="workbuddy-credit-balance-value">
-            <span>{t('workbuddy.credits.total')}</span>
-            <strong>{number.format(credits.left)}</strong>
+      {compact ?? (credits.left != null && (
+        <>
+          <div className="workbuddy-credit-balance">
+            <div className="workbuddy-credit-balance-value">
+              <span>{t('workbuddy.credits.total')}</span>
+              <div className="workbuddy-credit-balance-amount">
+                <strong>{number.format(credits.left)}</strong>
+                {account && (
+                  <WorkbuddyExpiringCreditsBadge
+                    account={account}
+                    international={international}
+                    onClick={onDetails}
+                  />
+                )}
+              </div>
+            </div>
           </div>
+          {/* 明细入口固定在数字下一行：数字右侧留给后续扩展，且不受到期标签宽度影响 */}
           {onDetails && (
-            <button type="button" className="btn btn-sm workbuddy-credit-link" onClick={onDetails}>
-              {t('workbuddy.credits.details')} <ChevronRight size={13} aria-hidden="true" />
-            </button>
+            <div className="workbuddy-credit-details-row">
+              <button type="button" className="btn btn-sm workbuddy-credit-link" onClick={onDetails}>
+                {t('workbuddy.credits.details')} <ChevronRight size={13} aria-hidden="true" />
+              </button>
+            </div>
           )}
-        </div>
-      )}
-      {showBreakdown && credits.left != null && (
+        </>
+      ))}
+      {showGroups && showBreakdown && credits.left != null && (
         <div className="workbuddy-credit-muted workbuddy-credit-breakdown">
           {(['planBase', 'benefit', 'addon', 'planBonus'] as const)
             .filter((kind) => kind !== 'planBonus' || credits.groups.some((group) => group.kind === kind))
@@ -81,7 +123,7 @@ export function WorkbuddyCreditsSummary({
             })}
         </div>
       )}
-      {credits.groups.map((group) => {
+      {showGroups && credits.groups.map((group) => {
         const label = t(groupKey(group.kind));
         const remainPercent = workbuddyCreditPercent(group.total, group.left, Math.floor);
         const usedPercent = workbuddyCreditPercent(group.total, group.used, international ? Math.round : (value) => value);
@@ -103,7 +145,7 @@ export function WorkbuddyCreditsSummary({
             <div className="workbuddy-credit-track" aria-hidden="true">
               <span style={{ width: `${usedPercent}%` }} />
             </div>
-            {(international || onGroup) && timeText && (
+            {(international || onGroup || showGroupTimes) && timeText && (
               <div className="workbuddy-credit-muted workbuddy-credit-time" title={timeText}>{timeText}</div>
             )}
             {onGroup && (
@@ -368,7 +410,12 @@ export function WorkbuddyCreditsDialog({ account, accountLabel, onClose }: {
               </div>
               {!usage && (
                 <>
-                  {account.quota_query_last_error && (
+                  {workbuddyNeedsReauthorization(account) ? (
+                    <div className="workbuddy-credit-muted" role="status">
+                      {t('common.shared.quota.authExpired')}
+                      {credits.left != null && <> · {t('common.shared.quota.cachedData')}</>}
+                    </div>
+                  ) : account.quota_query_last_error && (
                     <div className="workbuddy-credit-muted" role="status">
                       {t(credits.left == null ? 'workbuddy.quotaQuery.failedRefreshCompact' : 'common.shared.quota.cachedRefreshFailed')}
                     </div>

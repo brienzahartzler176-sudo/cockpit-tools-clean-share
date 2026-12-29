@@ -1,7 +1,7 @@
 const ZH_SECTION_HEADER = '## 更新日志（中文）';
 const EN_SECTION_HEADER = '## Changelog (English)';
-const GITHUB_RELEASE_TAG_BASE_URL =
-  'https://github.com/jlcodes99/cockpit-tools/releases/tag/v';
+const CLEAN_RELEASES = 'https://github.com/brienzahartzler176-sudo/cockpit-tools-clean-share/releases';
+export const CLEAN_RELEASES_URL = CLEAN_RELEASES + '/latest';
 const RELEASE_HIGHLIGHTS: Record<string, { zh: string; en: string }> = {
   '1.3.1': {
     zh: `### 重要更新
@@ -39,18 +39,6 @@ function getUpdaterReleaseHighlights(version: string, language: string): string 
     return '';
   }
   return language.toLowerCase().startsWith('zh') ? highlights.zh : highlights.en;
-}
-
-export function getUpdaterReleaseHighlightLines(
-  version: string,
-  language: string,
-): string[] {
-  const highlights = getUpdaterReleaseHighlights(version, language);
-  return highlights
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.startsWith('- '))
-    .map((line) => line.slice(2));
 }
 
 export function parseUpdaterReleaseNotes(notes?: string): ParsedUpdaterReleaseNotes {
@@ -110,31 +98,12 @@ export function prependUpdaterReleaseHighlights(
   return normalizedNotes ? `${highlights}\n\n${normalizedNotes}` : highlights;
 }
 
-function getStringFromRawJson(raw: Record<string, unknown>, key: string): string {
-  const value = raw[key];
-  if (typeof value !== 'string') {
-    return '';
-  }
-  const trimmed = value.trim();
-  return trimmed;
-}
-
 export function resolveUpdaterDownloadUrl(
   version: string,
-  rawJson?: Record<string, unknown>,
+  _rawJson?: Record<string, unknown>,
+  _windowsPortable = false,
 ): string {
-  const raw = rawJson ?? {};
-  const preferredKeys = ['html_url', 'download_url', 'url', 'details_url'];
-  for (const key of preferredKeys) {
-    const url = getStringFromRawJson(raw, key);
-    if (url) {
-      return url;
-    }
-  }
-
-  const safeVersion = version.trim();
-  if (!safeVersion) {
-    return 'https://github.com/jlcodes99/cockpit-tools/releases/latest';
-  }
-  return `${GITHUB_RELEASE_TAG_BASE_URL}${encodeURIComponent(safeVersion)}`;
+  const tag = normalizeVersion(version);
+  // Never follow upstream download metadata or point to a missing Clean build.
+  return ['1.4.2', '1.7.2'].includes(tag) ? CLEAN_RELEASES + '/tag/clean-v' + tag : CLEAN_RELEASES_URL;
 }

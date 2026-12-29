@@ -1,3 +1,17 @@
+//! Per-key budget persistence and single-flight restore. The caller owns
+//! routing decisions and how the restored counters enter the running gateway.
+use super::merge_key_budget_usage;
+use crate::models::codex_local_access::{CodexApiKeyBudgetUsage, CodexLocalAccessApiKey};
+use crate::modules::{account, atomic_write::update_string_atomic};
+use serde_json::{json, Value};
+use std::{
+    collections::{HashMap, HashSet},
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use tokio::sync::{Mutex as TokioMutex, Semaphore};
+
 // Small per-key accounting snapshots are independent of display history and
 // collection settings. Reads happen on first API use, never on account listing.
 static BUDGET_RESTORED: std::sync::LazyLock<Mutex<HashSet<String>>> =
@@ -29,7 +43,7 @@ fn save_key_budget_to_path(path: &Path, usage: &CodexApiKeyBudgetUsage) -> Resul
     })
 }
 
-fn save_collection_key_usage_to_path(
+pub(super) fn save_collection_key_usage_to_path(
     path: &Path,
     snapshots: &[CodexLocalAccessApiKey],
 ) -> Result<(), String> {
@@ -66,7 +80,8 @@ fn save_collection_key_usage_to_path(
             let mut usage = previous.budget_usage.clone();
             merge_key_budget_usage(&mut usage, &snapshot.budget_usage);
             if usage != previous.budget_usage {
-                key["budgetUsage"] = serde_json::to_value(usage).map_err(|error| error.to_string())?;
+                key["budgetUsage"] =
+                    serde_json::to_value(usage).map_err(|error| error.to_string())?;
                 changed = true;
             }
         }
@@ -77,7 +92,10 @@ fn save_collection_key_usage_to_path(
     })
 }
 
-async fn persist_key_budget(id: String, usage: CodexApiKeyBudgetUsage) -> Result<(), String> {
+pub(super) async fn persist_key_budget(
+    id: String,
+    usage: CodexApiKeyBudgetUsage,
+) -> Result<(), String> {
     static IO: std::sync::LazyLock<Arc<Semaphore>> =
         std::sync::LazyLock::new(|| Arc::new(Semaphore::new(4)));
     let permit = IO
@@ -93,51 +111,36 @@ async fn persist_key_budget(id: String, usage: CodexApiKeyBudgetUsage) -> Result
     .map_err(|error| error.to_string())?
 }
 
-async fn restore_key_budget(
-    bridge: &NativeHostBridge,
-    caller: &native_contract::Caller,
-) -> Result<(), native_contract::ServiceError> {
-    if bridge.collection_override.is_some()
-        || matches!(
-            caller.id.as_str(),
-            NATIVE_INTERNAL_CALLER | NATIVE_PRIMARY_CALLER
-        )
-    {
-        return Ok(());
-    }
-    let restored = || {
-        BUDGET_RESTORED
-            .lock()
-            .is_ok_and(|keys| keys.contains(&caller.id))
-    };
+pub(super) async fn restore<F, Fut>(id: &str, merge: F) -> Result<(), &'static str>
+where
+    F: FnOnce(CodexApiKeyBudgetUsage) -> Fut,
+    Fut: std::future::Future<Output = ()>,
+{
+    let restored = || BUDGET_RESTORED.lock().is_ok_and(|keys| keys.contains(id));
     if restored() {
         return Ok(());
     }
     let flight = {
-        let mut flights = BUDGET_RESTORE_FLIGHTS.lock().map_err(|_| {
-            native_error(
-                503,
-                "budget_storage_unavailable",
-                "Budget accounting unavailable",
-            )
-        })?;
+        let mut flights = BUDGET_RESTORE_FLIGHTS
+            .lock()
+            .map_err(|_| "Budget accounting unavailable")?;
         flights.retain(|_, value| value.strong_count() > 0);
         let flight = flights
-            .get(&caller.id)
+            .get(id)
             .and_then(std::sync::Weak::upgrade)
             .unwrap_or_else(|| Arc::new(TokioMutex::new(())));
-        flights.insert(caller.id.clone(), Arc::downgrade(&flight));
+        flights.insert(id.to_string(), Arc::downgrade(&flight));
         flight
     };
     let _guard = tokio::time::timeout(Duration::from_secs(3), flight.lock())
         .await
-        .map_err(|_| native_error(503, "budget_storage_unavailable", "Budget accounting busy"))?;
+        .map_err(|_| "Budget accounting busy")?;
     if restored() {
         return Ok(());
     }
-    let id = caller.id.clone();
+    let owned_id = id.to_string();
     let task = tokio::task::spawn_blocking(move || {
-        let path = key_budget_path(&id)?;
+        let path = key_budget_path(&owned_id)?;
         match std::fs::read_to_string(&path) {
             Ok(text) => serde_json::from_str::<CodexApiKeyBudgetUsage>(&text)
                 .map(Some)
@@ -148,110 +151,37 @@ async fn restore_key_budget(
     });
     let usage = tokio::time::timeout(Duration::from_secs(3), task)
         .await
-        .map_err(|_| {
-            native_error(
-                503,
-                "budget_storage_unavailable",
-                "Budget accounting read timed out",
-            )
-        })?
-        .map_err(|_| {
-            native_error(
-                503,
-                "budget_storage_unavailable",
-                "Budget accounting read failed",
-            )
-        })?
-        .map_err(|_| {
-            native_error(
-                503,
-                "budget_storage_unavailable",
-                "Budget accounting read failed",
-            )
-        })?;
+        .map_err(|_| "Budget accounting read timed out")?
+        .map_err(|_| "Budget accounting read failed")?
+        .map_err(|_| "Budget accounting read failed")?;
     if let Some(usage) = usage {
-        let mut runtime = gateway_runtime().lock().await;
-        if let Some(key) = runtime.collection.as_mut().and_then(|collection| {
-            collection
-                .api_keys
-                .iter_mut()
-                .find(|key| key.id == caller.id)
-        }) {
-            merge_key_budget_usage(&mut key.budget_usage, &usage);
-            runtime.collection_dirty = true;
-        }
+        merge(usage).await;
     }
     if let Ok(mut restored) = BUDGET_RESTORED.lock() {
-        restored.insert(caller.id.clone());
+        restored.insert(id.to_owned());
     }
     Ok(())
 }
 
 #[cfg(test)]
-mod budget_storage_tests {
+mod tests {
     use super::*;
 
     #[test]
-    fn background_key_usage_cannot_roll_back_routing_settings_or_restore_deleted_keys() {
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("codex_local_access.json");
-        let mut snapshot: CodexLocalAccessCollection = serde_json::from_value(json!({
-            "enabled": true, "port": 1455, "apiKey": "fixture",
-            "accountIds": [], "createdAt": 1, "updatedAt": 1,
-            "sessionAffinityTtlMs": 3600000, "maxRetryCredentials": 0,
-            "apiKeys": [
-                {"id":"keep","key":"old","label":"old","tokenUsed":120},
-                {"id":"removed","key":"removed","label":"removed","tokenUsed":99}
-            ]
-        }))
-        .unwrap();
-        snapshot.api_keys[0].budget_usage.lifetime_microusd = 300;
-        save_collection_to_path(&path, &snapshot).unwrap();
-        let mut current: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-        current["sessionAffinityTtlMs"] = json!(300_000);
-        current["maxRetryCredentials"] = json!(2);
-        current["fixtureNewSetting"] = json!(true);
-        current["apiKeys"][0]["key"] = json!("rotated");
-        current["apiKeys"][0]["label"] = json!("renamed");
-        current["apiKeys"][0]["tokenUsed"] = json!(90);
-        current["apiKeys"][0]["budgetUsage"]["lifetimeMicrousd"] = json!(400);
-        current["apiKeys"].as_array_mut().unwrap().pop();
-        std::fs::write(&path, serde_json::to_vec(&current).unwrap()).unwrap();
-
-        save_collection_key_usage_to_path(&path, &snapshot.api_keys).unwrap();
-        let restarted = load_collection_for_runtime_from_path(&path).unwrap().unwrap();
-        assert_eq!(restarted.max_retry_credentials, 2);
-        assert_eq!(restarted.session_affinity_ttl_ms, 300_000);
-        assert_eq!(restarted.api_keys.len(), 1);
-        let key = &restarted.api_keys[0];
-        assert_eq!(key.id, "keep");
-        assert_eq!(key.key, "rotated");
-        assert_eq!(key.label, "renamed");
-        assert_eq!(key.token_used, 120);
-        assert_eq!(key.budget_usage.lifetime_microusd, 400);
-        let stored: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-        assert_eq!(stored["fixtureNewSetting"], true);
-
-        snapshot.api_keys[0].token_used = 100;
-        snapshot.api_keys[0].budget_usage.lifetime_microusd = 500;
-        save_collection_key_usage_to_path(&path, &snapshot.api_keys).unwrap();
-        let after_late_snapshot = load_collection_for_runtime_from_path(&path).unwrap().unwrap();
-        assert_eq!(after_late_snapshot.api_keys[0].token_used, 120);
-        assert_eq!(after_late_snapshot.api_keys[0].budget_usage.lifetime_microusd, 500);
-    }
-
-    #[test]
-    fn late_snapshot_cannot_refund_settled_amount_after_restart() {
+    fn late_flush_keeps_newer_usage_and_a_failed_read_preserves_input() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("budget.json");
-        let newer = CodexApiKeyBudgetUsage {
-            lifetime_microusd: 1_250_001,
+        let path = dir.path().join("usage.json");
+        let budget = |amount| CodexApiKeyBudgetUsage {
+            lifetime_microusd: amount,
             ..Default::default()
         };
-        save_key_budget_to_path(&path, &newer).unwrap();
-        save_key_budget_to_path(&path, &CodexApiKeyBudgetUsage::default()).unwrap();
-        let restored: CodexApiKeyBudgetUsage =
-            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-        assert_eq!(restored.lifetime_microusd, 1_250_001);
+        save_key_budget_to_path(&path, &budget(12)).unwrap();
+        save_key_budget_to_path(&path, &budget(4)).unwrap();
+        let saved: CodexApiKeyBudgetUsage =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(saved.lifetime_microusd, 12);
+        std::fs::write(&path, "not-json").unwrap();
+        assert!(save_key_budget_to_path(&path, &budget(14)).is_err());
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "not-json");
     }
 }

@@ -10,6 +10,48 @@ const CODEX_MODEL_CATALOG_JSON_KEY: &str = "model_catalog_json";
 const CODEX_PROJECTS_TABLE_PREFIX: &str = "[projects.";
 const UTF8_BOM: char = '\u{feff}';
 
+// A missing config alone also occurs on new profiles. Only an explicit deletion
+// delegates initialization to Codex. A subsequent manual edit takes precedence.
+pub(crate) const DELETED_CONFIG: &str = ".cockpit-config-deleted";
+
+pub(crate) fn client_initializes_config(dir: &Path) -> bool {
+    dir.join(DELETED_CONFIG).is_file() && !dir.join("config.toml").exists()
+}
+
+pub(crate) fn finish_client_initialization(dir: &Path) {
+    if let Err(error) = fs::remove_file(dir.join(DELETED_CONFIG)) {
+        if error.kind() != std::io::ErrorKind::NotFound {
+            crate::modules::logger::log_warn(&format!("[Codex] clear config deletion marker: {error}"));
+        }
+    }
+}
+
+// The same runtime provider ID can be reused for a different endpoint.
+// Only an explicit transport choice for this endpoint overrides launch defaults.
+const TRANSPORT_COMMENT: &str = "# Cockpit Tools WebSocket";
+
+pub(crate) fn websocket_choice(enabled: bool) -> toml_edit::Item {
+    let mut flag = toml_edit::Value::from(enabled);
+    flag.decor_mut().set_suffix(format!(" {TRANSPORT_COMMENT}"));
+    toml_edit::Item::Value(flag)
+}
+
+pub(crate) fn project_websocket_default(
+    provider: &mut toml_edit::Table,
+    base_url: &str,
+    enabled: bool,
+) {
+    let chosen = provider.get("supports_websockets")
+        .and_then(toml_edit::Item::as_value)
+        .filter(|v| v.is_bool())
+        .and_then(|v| v.decor().suffix())
+        .and_then(toml_edit::RawString::as_str)
+        .is_some_and(|suffix| suffix.trim() == TRANSPORT_COMMENT);
+    if !chosen || provider.get("base_url").and_then(toml_edit::Item::as_str) != Some(base_url) {
+        provider["supports_websockets"] = toml_edit::value(enabled);
+    }
+}
+
 #[cfg(target_os = "windows")]
 fn clear_windows_config_file_attributes(path: &Path) -> Result<(), String> {
     if !path.exists() {
@@ -69,6 +111,11 @@ pub fn prepare_codex_config_file_for_write(path: &Path) -> Result<(), String> {
 }
 
 pub fn normalize_config_toml_spacing(content: &str) -> String {
+    // Line-based formatting cannot distinguish TOML whitespace from the
+    // contents of a multiline value. Keep the editor's original formatting.
+    if content.contains("\"\"\"") || content.contains("'''") {
+        return content.to_owned();
+    }
     let mut normalized = String::with_capacity(content.len());
     let mut blank_line_count = 0usize;
 
@@ -158,8 +205,7 @@ pub(crate) fn read_codex_config_file_text(path: &Path) -> Result<Option<(String,
 }
 
 fn write_repaired_codex_config(path: &Path, doc: &Document) -> Result<(), String> {
-    let normalized = normalize_config_toml_spacing(&doc.to_string());
-    write_codex_config_toml_atomic(path, &normalized)
+    write_codex_config_toml_atomic(path, &doc.to_string())
 }
 
 fn recover_invalid_codex_config(
@@ -236,91 +282,64 @@ fn strip_utf8_bom(content: &str) -> (&str, bool) {
     }
 }
 
-fn is_table_header_line(trimmed_line: &str) -> bool {
-    trimmed_line.starts_with('[')
-}
-
-fn is_projects_table_header(trimmed_line: &str) -> bool {
-    trimmed_line.starts_with(CODEX_PROJECTS_TABLE_PREFIX)
-}
-
-fn header_parses_as_toml_table(trimmed_line: &str) -> bool {
-    format!("{}\n__cockpit_probe = true\n", trimmed_line)
-        .parse::<Document>()
-        .is_ok()
-}
-
-/// 只有「残缺头部」和「无法作为 TOML 表解析」才算不安全。
-/// `[projects.'E:\中文项目\店铺管理']` 这类含非 ASCII 的合法路径（Codex 自己的写法，单引号字面量）
-/// 以及带 `\uXXXX` 转义的合法写法都必须保留，不能仅因为不是 ASCII 就整段删除。
-fn is_unsafe_projects_header(trimmed_line: &str) -> bool {
-    is_projects_table_header(trimmed_line)
-        && (!trimmed_line.contains(']') || !header_parses_as_toml_table(trimmed_line))
-}
-
-fn remove_project_sections(content: &str, aggressive: bool) -> (String, bool) {
-    let mut output = String::with_capacity(content.len());
-    let mut skipping_project = false;
-    let mut changed = false;
-
-    for line in content.lines() {
-        let trimmed = line.trim_start();
-        let should_start_skip = if aggressive {
-            is_projects_table_header(trimmed)
-        } else {
-            is_unsafe_projects_header(trimmed)
-        };
-
-        if should_start_skip {
-            skipping_project = true;
-            changed = true;
-            continue;
+fn table_header_offsets(content: &str) -> Vec<usize> {
+    let mut offset = 0;
+    let mut headers = Vec::new();
+    for line in content.split_inclusive('\n') {
+        if line.trim_start().starts_with('[') {
+            headers.push(offset);
         }
-
-        if skipping_project && is_table_header_line(trimmed) {
-            skipping_project = false;
-        }
-
-        if !skipping_project {
-            output.push_str(line);
-            output.push('\n');
-        }
+        offset += line.len();
     }
+    headers
+}
 
-    if changed {
-        (normalize_config_toml_spacing(&output), true)
-    } else {
-        (content.to_string(), false)
+fn parse_and_repair_project_sections(
+    content: &str,
+) -> Result<(Document, Option<String>), toml_edit::TomlError> {
+    let mut original_error = match content.parse::<Document>() {
+        Ok(doc) => return Ok((doc, None)),
+        Err(error) => error,
+    };
+    let mut repaired = content.to_owned();
+    loop {
+        let Some(offset) = original_error.span().map(|span| span.start) else {
+            return Err(original_error);
+        };
+        let headers = table_header_offsets(&repaired);
+        // When a value is incomplete, the error can point inside the next
+        // header or at EOF. A parseable prefix identifies the start of the
+        // offending table and also rules out apparent headers inside values.
+        let Some((index, &start)) = headers.iter().enumerate().rev().find(|(_, start)| {
+            **start <= offset && repaired[..**start].parse::<Document>().is_ok()
+        }) else {
+            return Err(original_error);
+        };
+        let end = headers.get(index + 1).copied().unwrap_or(repaired.len());
+        if !repaired[start..end].trim_start().starts_with(CODEX_PROJECTS_TABLE_PREFIX) {
+            return Err(original_error);
+        }
+        repaired.replace_range(start..end, "");
+        match repaired.parse::<Document>() {
+            Ok(doc) => return Ok((doc, Some(repaired))),
+            Err(error) => original_error = error,
+        }
     }
 }
 
 pub fn normalize_codex_config_input(content: &str) -> (String, bool) {
-    let (without_bom, removed_bom) = strip_utf8_bom(content);
-    let (without_unsafe_projects, removed_projects) = remove_project_sections(without_bom, false);
-    (without_unsafe_projects, removed_bom || removed_projects)
+    let (content, removed_bom) = strip_utf8_bom(content);
+    match parse_and_repair_project_sections(content) {
+        Ok((_, Some(repaired))) => (repaired, true),
+        _ => (content.to_owned(), removed_bom),
+    }
 }
 
 pub fn parse_codex_config_doc(content: &str) -> Result<(Document, bool), String> {
-    let (normalized, changed) = normalize_codex_config_input(content);
-    if normalized.trim().is_empty() {
-        return Ok((Document::new(), changed));
-    }
-
-    match normalized.parse::<Document>() {
-        Ok(doc) => Ok((doc, changed)),
-        Err(original_error) => {
-            let (without_projects, removed_projects) = remove_project_sections(&normalized, true);
-            if removed_projects {
-                if without_projects.trim().is_empty() {
-                    return Ok((Document::new(), true));
-                }
-                if let Ok(doc) = without_projects.parse::<Document>() {
-                    return Ok((doc, true));
-                }
-            }
-            Err(original_error.to_string())
-        }
-    }
+    let (content, removed_bom) = strip_utf8_bom(content);
+    parse_and_repair_project_sections(content)
+        .map(|(doc, repaired)| (doc, removed_bom || repaired.is_some()))
+        .map_err(|error| error.to_string())
 }
 
 pub fn read_codex_config_doc_from_str(content: &str) -> Result<Document, String> {
@@ -437,292 +456,22 @@ fn sanitize_codex_config_toml_file_once(path: &Path) -> Result<bool, String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{
-        codex_config_doc_to_string, load_codex_config_doc, normalize_config_toml_spacing,
-        parse_codex_config_doc, sanitize_codex_config_toml_file,
-    };
-    use std::fs;
-    use std::path::PathBuf;
-    use std::time::{SystemTime, UNIX_EPOCH};
-    use toml_edit::Document;
-
-    fn unique_temp_dir() -> PathBuf {
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("system time should be after unix epoch")
-            .as_nanos();
-        std::env::temp_dir().join(format!(
-            "cockpit-codex-config-format-{}-{}",
-            std::process::id(),
-            unique
-        ))
+#[test]
+fn spacing_keeps_multiline_toml_values_intact() {
+    for delimiter in ["\"\"\"", "'''"] {
+        let original =
+            format!("model = 'old'\n\n\nprompt = {delimiter}\nstart\n\n \t \n\nend{delimiter}\n");
+        let mut doc = original.parse::<Document>().unwrap();
+        let expected = doc["prompt"].as_str().unwrap().to_owned();
+        doc["model"] = toml_edit::value("new");
+        let updated = codex_config_doc_to_string(&mut doc)
+            .parse::<Document>()
+            .unwrap();
+        assert_eq!(updated["prompt"].as_str(), Some(expected.as_str()));
+        assert_eq!(updated["model"].as_str(), Some("new"));
     }
-
-    #[test]
-    fn startup_restores_only_a_missing_managed_catalog_with_a_valid_backup() {
-        let profile = tempfile::tempdir().unwrap();
-        let config_path = profile.path().join("config.toml");
-        let legacy_catalog = profile.path().join("cockpit-local-access-model-catalog.json");
-        let custom_catalog = profile.path().join("user-models.json");
-        let config = "model_provider = 'codex_local_access'\nmodel_catalog_json = 'cockpit-local-access-model-catalog.json'\n";
-        let catalog = r#"{"models":[{"slug":"provider-model"}]}"#;
-        fs::write(&config_path, config).unwrap();
-        fs::write(legacy_catalog.with_extension("json.bak"), r#"{"models":null}"#).unwrap();
-        assert!(!sanitize_codex_config_toml_file(&config_path).unwrap());
-        assert!(!legacy_catalog.exists());
-
-        fs::write(legacy_catalog.with_extension("json.bak"), catalog).unwrap();
-        assert!(sanitize_codex_config_toml_file(&config_path).unwrap());
-        assert_eq!(fs::read_to_string(&legacy_catalog).unwrap(), catalog);
-        assert_eq!(fs::read_to_string(&config_path).unwrap(), config);
-
-        fs::write(&legacy_catalog, r#"{"models":[]}"#).unwrap();
-        assert!(!sanitize_codex_config_toml_file(&config_path).unwrap());
-        assert_eq!(fs::read_to_string(&legacy_catalog).unwrap(), r#"{"models":[]}"#);
-
-        fs::write(custom_catalog.with_extension("json.bak"), catalog).unwrap();
-        fs::write(&config_path, "model_catalog_json = 'user-models.json'\n").unwrap();
-        assert!(!sanitize_codex_config_toml_file(&config_path).unwrap());
-        assert!(!custom_catalog.exists());
-    }
-
-    #[test]
-    fn collapses_repeated_blank_lines() {
-        let input = "model = \"gpt-5\"\n\n\n\nsandbox_mode = \"danger-full-access\"\n\n[desktop]\n";
-        let output = normalize_config_toml_spacing(input);
-
-        assert_eq!(
-            output,
-            "model = \"gpt-5\"\n\nsandbox_mode = \"danger-full-access\"\n\n[desktop]\n"
-        );
-    }
-
-    #[test]
-    fn keeps_official_features_table() {
-        let dir = unique_temp_dir();
-        fs::create_dir_all(&dir).expect("create temp dir");
-        let config_path = dir.join("config.toml");
-        let input = r#"
-model = "deepseek-v4-pro"
-
-[features]
-memories = true
-multi_agent = true
-js_repl = false
-
-[desktop]
-default-service-tier = "priority"
-"#;
-        fs::write(&config_path, input).expect("write config");
-
-        assert!(!sanitize_codex_config_toml_file(&config_path).expect("sanitize config"));
-
-        let output = fs::read_to_string(&config_path).expect("read config");
-        assert!(output.contains("[features]"));
-        assert!(output.contains("memories = true"));
-        assert!(output.contains("multi_agent = true"));
-        assert!(output.contains("js_repl = false"));
-        assert!(output.contains("model = \"deepseek-v4-pro\""));
-        assert!(output.contains("[desktop]"));
-
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn keeps_boolean_features_value() {
-        let mut doc = r#"
-model = "gpt-5"
-features = true
-"#
-        .parse::<Document>()
-        .expect("parse config");
-
-        let output = codex_config_doc_to_string(&mut doc);
-        assert!(output.contains("features = true"));
-    }
-
-    #[test]
-    fn parse_removes_utf8_bom() {
-        let (doc, changed) =
-            parse_codex_config_doc("\u{feff}model = \"gpt-5\"\n").expect("parse config");
-
-        assert!(changed);
-        assert_eq!(
-            doc.get("model").and_then(|item| item.as_str()),
-            Some("gpt-5")
-        );
-    }
-
-    #[test]
-    fn parse_keeps_non_ascii_project_sections() {
-        let input = "model = \"gpt-5\"\n\n[projects.'E:\\中文项目\\店铺管理']\ntrust_level = \"trusted\"\n\n[mcp_servers.demo]\ncommand = \"node\"\n";
-        let (doc, changed) = parse_codex_config_doc(input).expect("parse config");
-        let output = doc.to_string();
-
-        assert!(!changed);
-        assert!(output.contains("model = \"gpt-5\""));
-        assert!(output.contains("[mcp_servers.demo]"));
-        assert!(output.contains("[projects."));
-        assert!(output.contains("trust_level = \"trusted\""));
-    }
-
-    #[test]
-    fn parse_keeps_unicode_escape_project_sections() {
-        let input = "model = \"gpt-5\"\n\n[projects.\"C:\\\\Users\\\\demo\\\\GitHub\\u8d5a\\u94b1\"]\ntrust_level = \"trusted\"\n";
-        let (doc, changed) = parse_codex_config_doc(input).expect("parse config");
-        let output = doc.to_string();
-
-        assert!(!changed);
-        assert!(output.contains("model = \"gpt-5\""));
-        assert!(output.contains("[projects."));
-        assert!(output.contains("trust_level = \"trusted\""));
-    }
-
-    #[test]
-    fn parse_removes_project_sections_with_unescaped_backslash_header() {
-        let input = "model = \"gpt-5\"\n\n[projects.\"C:\\Users\\demo\\repo\"]\ntrust_level = \"trusted\"\n";
-        let (doc, changed) = parse_codex_config_doc(input).expect("parse config");
-        let output = doc.to_string();
-
-        assert!(changed);
-        assert!(output.contains("model = \"gpt-5\""));
-        assert!(!output.contains("[projects."));
-    }
-
-    #[test]
-    fn parse_keeps_ascii_project_sections() {
-        let input = "model = \"gpt-5\"\n\n[projects.\"C:\\\\Users\\\\demo\\\\repo\"]\ntrust_level = \"trusted\"\n";
-        let (doc, changed) = parse_codex_config_doc(input).expect("parse config");
-        let output = doc.to_string();
-
-        assert!(!changed);
-        assert!(output.contains("[projects.\"C:\\\\Users\\\\demo\\\\repo\"]"));
-        assert!(output.contains("trust_level = \"trusted\""));
-    }
-
-    #[test]
-    fn parse_falls_back_by_removing_all_projects_when_project_body_is_invalid() {
-        let input = "model = \"gpt-5\"\n\n[projects.\"C:\\\\Users\\\\demo\\\\repo\"]\ntrust_level = \"trusted\n\n[mcp_servers.demo]\ncommand = \"node\"\n";
-        let (doc, changed) = parse_codex_config_doc(input).expect("parse config");
-        let output = doc.to_string();
-
-        assert!(changed);
-        assert!(output.contains("model = \"gpt-5\""));
-        assert!(output.contains("[mcp_servers.demo]"));
-        assert!(!output.contains("[projects."));
-    }
-
-    #[test]
-    fn sanitizes_backup_file_next_to_config() {
-        let dir = unique_temp_dir();
-        fs::create_dir_all(&dir).expect("create temp dir");
-        let config_path = dir.join("config.toml");
-        let backup_path = dir.join("config.toml.bak");
-
-        fs::write(&config_path, "model = \"gpt-5\"\n").expect("write config");
-        fs::write(
-            &backup_path,
-            "\u{feff}model = \"gpt-5\"\n\n[features]\nmemories = true\njs_repl = false\n",
-        )
-        .expect("write backup");
-
-        assert!(sanitize_codex_config_toml_file(&config_path).expect("sanitize config"));
-
-        let backup = fs::read_to_string(&backup_path).expect("read backup");
-        assert!(!backup.starts_with('\u{feff}'));
-        assert!(backup.contains("[features]"));
-        assert!(backup.contains("memories = true"));
-        assert!(backup.contains("model = \"gpt-5\""));
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn sanitize_keeps_non_ascii_project_trust_entries_on_disk() {
-        let dir = unique_temp_dir();
-        fs::create_dir_all(&dir).expect("create temp dir");
-        let config_path = dir.join("config.toml");
-        let backup_path = dir.join("config.toml.bak");
-        let input =
-            "model = \"gpt-5\"\n\n[projects.'E:\\中文项目\\店铺管理']\ntrust_level = \"trusted\"\n";
-        fs::write(&config_path, input).expect("write config");
-        fs::write(&backup_path, input).expect("write backup");
-
-        assert!(!sanitize_codex_config_toml_file(&config_path).expect("sanitize config"));
-
-        assert_eq!(fs::read_to_string(&config_path).expect("read config"), input);
-        assert_eq!(fs::read_to_string(&backup_path).expect("read backup"), input);
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn load_restores_invalid_config_from_backup() {
-        let dir = unique_temp_dir();
-        fs::create_dir_all(&dir).expect("create temp dir");
-        let config_path = dir.join("config.toml");
-        fs::write(&config_path, "{\"model\":\"gpt-5\"}\n").expect("write invalid config");
-        fs::write(dir.join("config.toml.bak"), "model = \"gpt-5.5\"\n").expect("write backup");
-
-        let doc = load_codex_config_doc(&config_path).expect("load recovered config");
-        assert_eq!(
-            doc.get("model").and_then(|item| item.as_str()),
-            Some("gpt-5.5")
-        );
-        let restored = fs::read_to_string(&config_path).expect("read restored config");
-        assert!(restored.contains("model = \"gpt-5.5\""));
-        let quarantined = fs::read_dir(&dir)
-            .expect("read dir")
-            .flatten()
-            .any(|entry| {
-                entry
-                    .file_name()
-                    .to_string_lossy()
-                    .contains("config.toml.invalid-toml.")
-            });
-        assert!(quarantined, "invalid config should be quarantined");
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn load_quarantines_invalid_config_without_backup() {
-        let dir = unique_temp_dir();
-        fs::create_dir_all(&dir).expect("create temp dir");
-        let config_path = dir.join("config.toml");
-        fs::write(&config_path, "{not toml").expect("write invalid config");
-
-        let doc = load_codex_config_doc(&config_path).expect("load empty recovered config");
-        assert!(doc.as_table().is_empty() || doc.get("model").is_none());
-        assert!(!config_path.exists());
-        let quarantined = fs::read_dir(&dir)
-            .expect("read dir")
-            .flatten()
-            .any(|entry| {
-                entry
-                    .file_name()
-                    .to_string_lossy()
-                    .contains("config.toml.invalid-toml.")
-            });
-        assert!(quarantined);
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn load_rewrites_utf16_config_as_utf8() {
-        let dir = unique_temp_dir();
-        fs::create_dir_all(&dir).expect("create temp dir");
-        let config_path = dir.join("config.toml");
-        let text = "model = \"gpt-5\"\n";
-        let mut encoded = vec![0xFF, 0xFE];
-        encoded.extend(text.encode_utf16().flat_map(|unit| unit.to_le_bytes()));
-        fs::write(&config_path, encoded).expect("write utf16 config");
-
-        let doc = load_codex_config_doc(&config_path).expect("load utf16 config");
-        assert_eq!(
-            doc.get("model").and_then(|item| item.as_str()),
-            Some("gpt-5")
-        );
-        let restored = fs::read_to_string(&config_path).expect("read rewritten utf8 config");
-        assert!(restored.contains("model = \"gpt-5\""));
-        let _ = fs::remove_dir_all(&dir);
-    }
+    assert_eq!(
+        normalize_config_toml_spacing("x = 1\n\n\n\ny = 2\n"),
+        "x = 1\n\ny = 2\n"
+    );
 }

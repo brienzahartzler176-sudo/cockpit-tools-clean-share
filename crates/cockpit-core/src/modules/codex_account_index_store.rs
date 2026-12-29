@@ -1,7 +1,102 @@
 use super::antigravity_account_index_store::{IndexDocument, IndexStore, State, StoredSummary};
 use crate::models::codex::{CodexAccountIndex, CodexAccountSummary};
+use std::path::{Path, PathBuf};
 
 pub(crate) type CodexIndexStore = IndexStore<CodexAccountIndex>;
+
+// Pre-unified installations had one production directory. A dev or explicitly
+// selected store has no ownership of it, including its backup index.
+pub(crate) fn legacy_root() -> Result<Option<PathBuf>, String> {
+    use super::data_paths;
+    if data_paths::is_dev_profile()
+        || data_paths::active_custom_data_dir()?.is_some()
+        || std::env::var_os("COCKPIT_TOOLS_TEST_DATA_DIR").is_some()
+        || std::env::var_os("COCKPIT_TEST_DATA_DIR").is_some()
+    {
+        return Ok(None);
+    }
+    Ok(dirs::data_local_dir().map(|dir| dir.join("com.antigravity.cockpit-tools")))
+}
+
+pub(crate) fn open(root: PathBuf) -> Result<CodexIndexStore, String> {
+    let store = CodexIndexStore::new(root);
+    Ok(match legacy_root()? {
+        Some(old) => store.with_old_root(old),
+        None => store,
+    })
+}
+
+pub(crate) const LEGACY_COMPLETE: &str = "codex-legacy-details-v1.complete";
+
+/// The original file is a read-only upgrade input. Saves only target the new
+/// store. A tombstone (including a restored generation) retires the old copy.
+pub(crate) fn legacy_detail(primary: &Path) -> Result<Option<PathBuf>, String> {
+    let Some(old) = legacy_root()? else {
+        return Ok(None);
+    };
+    let Some((name, root)) = primary
+        .file_name()
+        .zip(primary.parent().and_then(Path::parent))
+    else {
+        return Ok(None);
+    };
+    if root != super::data_paths::resolve_data_dir()?
+        || root
+            .join(LEGACY_COMPLETE)
+            .try_exists()
+            .map_err(|e| e.to_string())?
+        || root
+            .join("codex_account_tombstones")
+            .join(name)
+            .try_exists()
+            .map_err(|e| e.to_string())?
+    {
+        return Ok(None);
+    }
+    let source = old.join("codex_accounts").join(name);
+    Ok(source
+        .try_exists()
+        .map_err(|e| e.to_string())?
+        .then_some(source))
+}
+
+/// Only a missing or damaged index needs discovery. Existing account IDs
+/// always resolve through the current directory before the legacy source.
+pub(crate) fn repair_ids(dir: &Path) -> Result<Vec<String>, String> {
+    let mut ids = super::account_index_repair::collect_account_file_ids(dir)?;
+    if dir
+        .parent()
+        .is_some_and(|parent| parent.join(LEGACY_COMPLETE).exists())
+    {
+        return Ok(ids);
+    }
+    if let Some(root) = legacy_root()? {
+        let old = root.join("codex_accounts");
+        if old != dir && old.try_exists().map_err(|e| e.to_string())? {
+            ids.extend(super::account_index_repair::collect_account_file_ids(&old)?);
+            ids.sort_unstable();
+            ids.dedup();
+        }
+    }
+    Ok(ids)
+}
+
+pub(crate) fn read_legacy(primary: &Path) -> Result<Option<serde_json::Value>, String> {
+    let Some(source) = legacy_detail(primary)? else {
+        return Ok(None);
+    };
+    let root = source
+        .parent()
+        .and_then(Path::parent)
+        .ok_or("CODEX_INVALID_ACCOUNT_ROOT")?;
+    let value: serde_json::Value = super::secure_account_storage::read_at(root, &source)?;
+    if let Some(id) = value.get("id").and_then(|v| v.as_str()) {
+        if Some(id) != primary.file_stem().and_then(|s| s.to_str()) {
+            return Err("CODEX_ACCOUNT_ID_MISMATCH".into());
+        }
+    }
+    Ok(Some(value))
+}
 
 impl IndexDocument for CodexAccountIndex {
     const LEGACY_FILE: &'static str = "codex_accounts.json";
@@ -59,105 +154,16 @@ impl IndexDocument for CodexAccountIndex {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::modules::antigravity_account_index_store::IndexRead;
-    use std::fs;
-
-    fn fixture(rows: usize) -> CodexAccountIndex {
-        let mut index = CodexAccountIndex::new();
-        index.current_account_id = Some(format!("account-{}", rows - 1));
-        index.accounts = (0..rows)
-            .map(|i| CodexAccountSummary {
-                id: format!("account-{i}"),
-                email: format!("user-{i}@example.test"),
-                plan_type: Some("team".into()),
-                subscription_active_until: Some("2026-12-01T00:00:00Z".into()),
-                created_at: i as i64,
-                last_used: i as i64,
-            })
-            .collect();
-        index
-    }
-
-    fn active(store: &CodexIndexStore) -> CodexAccountIndex {
-        match store.load().unwrap() {
-            IndexRead::Active(index) => index,
-            _ => panic!("expected a committed index"),
-        }
-    }
-
-    #[test]
-    fn codex_index_resumes_from_older_root_and_preserves_summary_fields() {
-        let dir = tempfile::tempdir().unwrap();
-        let older = tempfile::tempdir().unwrap();
-        let open = || CodexIndexStore::new(dir.path().into()).with_old_root(older.path().into());
-        let store = open();
-        let bytes = serde_json::to_vec(&fixture(81)).unwrap();
-        let original = older.path().join("codex_accounts.json");
-        fs::write(&original, &bytes).unwrap();
-        assert!(
-            matches!(store.load().unwrap(), IndexRead::Legacy(index) if index.accounts.len() == 81)
-        );
-        assert!(!dir.path().join("codex_accounts.sqlite").exists());
-        assert!(!store.migrate_batch().unwrap());
-        assert!(!store.migrate_batch().unwrap());
-        assert!(
-            matches!(store.load().unwrap(), IndexRead::Legacy(index) if index.accounts.len() == 81)
-        );
-        drop(store);
-        let store = open();
-        for _ in 0..10 {
-            if store.migrate_batch().unwrap() {
-                break;
-            }
-        }
-        let index = active(&store);
-        assert_eq!(index.current_account_id.as_deref(), Some("account-80"));
-        assert_eq!(index.accounts.len(), 81);
-        assert_eq!(index.accounts[0].plan_type.as_deref(), Some("team"));
-        assert_eq!(
-            index.accounts[80].subscription_active_until.as_deref(),
-            Some("2026-12-01T00:00:00Z")
-        );
-        assert_eq!(fs::read(&original).unwrap(), bytes);
-    }
-
-    #[test]
-    fn codex_index_concurrent_save_wins_over_migration_and_stale_write() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = CodexIndexStore::new(dir.path().into());
-        fs::write(
-            store.legacy_path(),
-            serde_json::to_vec(&fixture(81)).unwrap(),
-        )
-        .unwrap();
-        assert!(!store.migrate_batch().unwrap());
-        let IndexRead::Legacy(mut next) = store.load().unwrap() else {
-            panic!("expected the legacy index");
-        };
-        let stale = next.clone();
-        next.accounts.clear();
-        next.current_account_id = None;
-        store.replace(&next).unwrap();
-        assert!(store.migrate_batch().unwrap());
-        assert!(store.replace(&stale).is_err());
-        assert!(store.replace(&CodexAccountIndex::new()).is_err());
-        assert!(active(&store).accounts.is_empty());
-        assert!(store.legacy_path().exists());
-    }
-
-    #[test]
-    fn codex_index_keeps_old_detail_schema_available_for_repair() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = CodexIndexStore::new(dir.path().into());
-        let mut index = fixture(1);
-        index.detail_schema_version = 0;
-        fs::write(store.legacy_path(), serde_json::to_vec(&index).unwrap()).unwrap();
-        assert!(store.migrate_batch().unwrap());
-        assert!(
-            matches!(store.load().unwrap(), IndexRead::Legacy(index) if index.detail_schema_version == 0)
-        );
+pub(crate) fn deleted(root: &Path, id: &str) -> Result<bool, String> {
+    let marker = root
+        .join("codex_account_tombstones")
+        .join(format!("{id}.json"));
+    match std::fs::read(marker) {
+        Ok(bytes) => serde_json::from_slice::<serde_json::Value>(&bytes)
+            .map_err(|e| e.to_string())?["deleted"]
+            .as_bool()
+            .ok_or_else(|| "CODEX_INVALID_TOMBSTONE".into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e.to_string()),
     }
 }

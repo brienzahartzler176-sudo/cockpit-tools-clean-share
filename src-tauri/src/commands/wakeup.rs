@@ -2,6 +2,11 @@ use crate::modules;
 use tauri::AppHandle;
 
 #[tauri::command]
+pub fn wakeup_get_default_transport_mode() -> modules::wakeup::WakeupTransportMode {
+    modules::wakeup::resolve_wakeup_transport_mode(None)
+}
+
+#[tauri::command]
 pub async fn wakeup_ensure_runtime_ready(
     transport_mode: Option<modules::wakeup::WakeupTransportMode>,
 ) -> Result<Option<String>, String> {
@@ -102,6 +107,11 @@ pub async fn wakeup_run_enabled_tasks(
 }
 
 #[tauri::command]
+pub fn wakeup_take_failure_alerts() -> Vec<modules::wakeup_failure_alerts::WakeupFailureAlert> {
+    modules::wakeup_failure_alerts::take_pending()
+}
+
+#[tauri::command]
 pub async fn wakeup_load_history(
     retry: Option<bool>,
 ) -> Result<
@@ -197,4 +207,14 @@ pub async fn cancel_wakeup_task(task_id: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn check_wakeup_timeouts(app: AppHandle) -> Result<(), String> {
     modules::wakeup_scheduler::check_and_handle_timeouts(&app).await
+}
+
+#[tauri::command]
+pub fn wakeup_cancel_scope(cancel_scope_id: String) -> Result<(), String> {
+    modules::wakeup::cancel_wakeup_scope(&cancel_scope_id)
+}
+
+#[tauri::command]
+pub fn wakeup_release_scope(cancel_scope_id: String) -> Result<(), String> {
+    modules::wakeup::release_wakeup_scope(&cancel_scope_id)
 }

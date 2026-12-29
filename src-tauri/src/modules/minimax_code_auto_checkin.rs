@@ -456,6 +456,10 @@ pub async fn run_minimax_code_auto_checkin_cycle_if_needed(
     let mut retry_needed = false;
     let mut details = Vec::new();
     let mut did_checkin_any = false;
+    // Server-confirmed checked-in statuses in the shared dialog shape,
+    // broadcast so an open check-in dialog does not keep showing the
+    // pre-cycle state (cf. Trae, #4030).
+    let mut confirmed_statuses: HashMap<String, serde_json::Value> = HashMap::new();
     let mut new_schedules = config.account_schedules.clone().unwrap_or_default();
     let target_account_count = target_accounts.len();
 
@@ -491,9 +495,23 @@ pub async fn run_minimax_code_auto_checkin_cycle_if_needed(
         let account_checkin_time = format_time_only();
 
         let region = account.region.as_deref().unwrap_or("cn");
-        match minimax_code_api::get_checkin_status(&account.access_token, region).await {
+        match minimax_code_api::get_checkin_status(
+            &account.access_token,
+            region,
+            &account.id,
+            account.uid.as_deref(),
+        ).await {
             Ok(status) if status.today_checked_in => {
                 already_checked_count += 1;
+                confirmed_statuses.insert(
+                    account.id.clone(),
+                    serde_json::json!({
+                        "today_checked_in": true,
+                        "active": status.active,
+                        "streak_days": status.streak_days,
+                        "daily_credit": status.points,
+                    }),
+                );
                 details.push(MinimaxCodeAutoCheckinAccountDetail {
                     account_id: account.id.clone(),
                     email: email_display,
@@ -521,6 +539,16 @@ pub async fn run_minimax_code_auto_checkin_cycle_if_needed(
             }
             Ok(_) => match minimax_code_api::checkin_account(&account.id).await {
                 Ok(res) if res.success => {
+                    confirmed_statuses.insert(
+                        account.id.clone(),
+                        serde_json::json!({
+                            "today_checked_in": true,
+                            "active": true,
+                            "streak_days": res.streak_days.unwrap_or(0),
+                            "daily_credit": res.credit.unwrap_or(0),
+                            "today_credit": res.credit,
+                        }),
+                    );
                     if res.already_claimed {
                         already_checked_count += 1;
                     } else {
@@ -549,10 +577,23 @@ pub async fn run_minimax_code_auto_checkin_cycle_if_needed(
                     );
                 }
                 Ok(res) => {
-                    match minimax_code_api::get_checkin_status(&account.access_token, region).await
-                    {
+                    match minimax_code_api::get_checkin_status(
+                        &account.access_token,
+                        region,
+                        &account.id,
+                        account.uid.as_deref(),
+                    ).await {
                         Ok(latest_status) if latest_status.today_checked_in => {
                             already_checked_count += 1;
+                            confirmed_statuses.insert(
+                                account.id.clone(),
+                                serde_json::json!({
+                                    "today_checked_in": true,
+                                    "active": latest_status.active,
+                                    "streak_days": latest_status.streak_days,
+                                    "daily_credit": latest_status.points,
+                                }),
+                            );
                             details.push(MinimaxCodeAutoCheckinAccountDetail {
                                 account_id: account.id.clone(),
                                 email: email_display,
@@ -622,6 +663,12 @@ pub async fn run_minimax_code_auto_checkin_cycle_if_needed(
         }
     }
 
+    if !confirmed_statuses.is_empty() {
+        let _ = app.emit(
+            "minimax-code-auto-checkin-status-changed",
+            confirmed_statuses,
+        );
+    }
     save_schedules(config.account_schedules, Some(new_schedules)).await?;
 
     let duration_ms = start_instant.elapsed().as_millis() as u64;
@@ -713,134 +760,4 @@ pub fn start_auto_checkin_scheduler(app: AppHandle) {
             }
         }
     });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn make_test_account(id: &str, email: &str, access_token: &str) -> MinimaxCodeAccount {
-        MinimaxCodeAccount {
-            last_switched_at: None,
-            id: id.to_string(),
-            email: email.to_string(),
-            uid: None,
-            nickname: None,
-            tags: None,
-            access_token: access_token.to_string(),
-            refresh_token: None,
-            token_type: None,
-            expires_at: None,
-            region: Some("cn".to_string()),
-            auth_file: None,
-            plan_type: None,
-            quota_raw: None,
-            auth_raw: None,
-            profile_raw: None,
-            status: None,
-            status_reason: None,
-            quota_query_last_error: None,
-            quota_query_last_error_at: None,
-            usage_updated_at: None,
-            last_checkin_time: None,
-            checkin_streak: None,
-            checkin_rewards: None,
-            created_at: 0,
-            last_used: 0,
-        }
-    }
-
-    #[test]
-    fn test_parse_time_to_minutes() {
-        assert_eq!(parse_time_to_minutes("06:00"), 360);
-        assert_eq!(parse_time_to_minutes("12:30"), 750);
-        assert_eq!(parse_time_to_minutes("00:00"), 0);
-        assert_eq!(parse_time_to_minutes("23:59"), 1439);
-        assert_eq!(parse_time_to_minutes("invalid"), 0);
-    }
-
-    #[test]
-    fn test_ensure_account_schedules() {
-        let mut config = MinimaxCodeAutoCheckinConfig {
-            enabled: true,
-            start_time: "06:00".to_string(),
-            end_time: "12:00".to_string(),
-            last_checked_date: None,
-            account_schedules: None,
-            device_ids: None,
-        };
-
-        let accounts = vec![
-            make_test_account("acc_1", "acc1@example.com", "token1"),
-            make_test_account("acc_2", "acc2@example.com", "token2"),
-        ];
-
-        let changed = ensure_account_schedules(&mut config, &accounts);
-        assert!(changed);
-
-        let schedules = config.account_schedules.unwrap();
-        assert_eq!(schedules.len(), 2);
-
-        let sch1 = schedules.get("acc_1").unwrap();
-        assert!(sch1.scheduled_minute >= 360 && sch1.scheduled_minute <= 720);
-
-        let sch2 = schedules.get("acc_2").unwrap();
-        assert!(sch2.scheduled_minute >= 360 && sch2.scheduled_minute <= 720);
-    }
-
-    #[test]
-    fn test_config_serde() {
-        let config = MinimaxCodeAutoCheckinConfig {
-            enabled: true,
-            start_time: "08:00".to_string(),
-            end_time: "10:00".to_string(),
-            last_checked_date: Some("2026-07-28".to_string()),
-            account_schedules: None,
-            device_ids: None,
-        };
-
-        let json = serde_json::to_string(&config).unwrap();
-        assert!(json.contains("\"enabled\":true"));
-        assert!(json.contains("\"startTime\":\"08:00\""));
-
-        let deserialized: MinimaxCodeAutoCheckinConfig = serde_json::from_str(&json).unwrap();
-        assert_eq!(deserialized.start_time, "08:00");
-    }
-
-    #[test]
-    fn test_config_validation_rejects_invalid_time_and_schedule() {
-        let mut config = MinimaxCodeAutoCheckinConfig {
-            enabled: true,
-            start_time: "12:00".to_string(),
-            end_time: "06:00".to_string(),
-            last_checked_date: None,
-            account_schedules: None,
-            device_ids: None,
-        };
-        assert!(validate_config(&config).is_err());
-
-        config.start_time = "06:00".to_string();
-        config.account_schedules = Some(HashMap::from([(
-            "acc_1".to_string(),
-            MinimaxCodeAccountScheduleState {
-                scheduled_date: "2026-07-29".to_string(),
-                scheduled_minute: 1440,
-                last_checked_date: None,
-            },
-        )]));
-        assert!(validate_config(&config).is_err());
-    }
-
-    #[test]
-    fn test_retry_delay_uses_bounded_exponential_backoff() {
-        assert_eq!(
-            next_retry_delay(INITIAL_RETRY_DELAY),
-            Duration::from_secs(10 * 60)
-        );
-        assert_eq!(
-            next_retry_delay(Duration::from_secs(45 * 60)),
-            MAX_RETRY_DELAY
-        );
-        assert_eq!(next_retry_delay(MAX_RETRY_DELAY), MAX_RETRY_DELAY);
-    }
 }

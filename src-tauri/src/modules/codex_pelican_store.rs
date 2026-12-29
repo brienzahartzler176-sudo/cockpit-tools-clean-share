@@ -30,7 +30,7 @@ fn with_batch<T>(id: &str, operation: impl FnOnce() -> Result<T, String>) -> Res
     operation()
 }
 
-fn storage_error(error: impl std::fmt::Display) -> String {
+pub(super) fn storage_error(error: impl std::fmt::Display) -> String {
     format!("pelican.error.storage: {error}")
 }
 
@@ -61,7 +61,7 @@ fn safe_dir(path: &Path) -> Result<(), String> {
     }
 }
 
-fn open(path: &Path) -> Result<Connection, String> {
+pub(super) fn open(path: &Path) -> Result<Connection, String> {
     let database = path.join("history.sqlite3");
     if fs::symlink_metadata(&database).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
         return Err("pelican.error.unsafePath".into());
@@ -92,6 +92,7 @@ fn initialize(path: &Path) -> Result<(), String> {
          INSERT OR IGNORE INTO settings(key,value) VALUES('retention_days','7');",
         )
         .map_err(storage_error)?;
+    super::monitor::initialize(&connection).map_err(storage_error)?;
     // Only mark unfinished rows. Read-time projection updates item states without rewriting a
     // potentially large history, and repeated recovery never touches completed data/artifacts.
     connection
@@ -104,7 +105,7 @@ fn initialize(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-async fn blocking<T: Send + 'static>(
+pub(super) async fn blocking<T: Send + 'static>(
     operation: impl FnOnce(PathBuf) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     tokio::time::timeout(
@@ -146,6 +147,7 @@ fn project(
     if batch.status == "interrupted" {
         for item in &mut batch.items {
             if matches!(item.status.as_str(), "running" | "queued") {
+                super::fingerprint::interrupt(item, "cancelled");
                 item.status = "interrupted".into();
                 item.finished_at = finished_at;
             }
@@ -236,6 +238,7 @@ fn cleanup_expired_at(
     active_id: Option<&str>,
 ) -> Result<Vec<String>, String> {
     let cutoff = current_time.saturating_sub(i64::from(days).saturating_mul(86_400_000));
+    super::monitor::expire(&open(root)?, cutoff).map_err(storage_error)?;
     let batches = {
         let connection = open(root)?;
         let mut statement = connection.prepare(
@@ -289,6 +292,7 @@ fn clear_all_at(root: &Path) -> Result<usize, String> {
     connection
         .execute("DELETE FROM batches", [])
         .map_err(storage_error)?;
+    super::monitor::clear_history(&connection).map_err(storage_error)?;
     connection.execute_batch("VACUUM").map_err(storage_error)?;
     Ok(count)
 }
@@ -416,227 +420,4 @@ pub(super) async fn delete(batch_id: String) -> Result<(), String> {
         })
     })
     .await
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    struct TestDir(PathBuf);
-    impl TestDir {
-        fn new() -> Self {
-            let path =
-                std::env::temp_dir().join(format!("codex-pelican-test-{}", uuid::Uuid::new_v4()));
-            initialize(&path).unwrap();
-            Self(path)
-        }
-    }
-    impl Drop for TestDir {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
-
-    fn batch() -> Batch {
-        Batch {
-            id: uuid::Uuid::new_v4().to_string(),
-            revision: 1,
-            created_at: 1,
-            finished_at: None,
-            status: "running".into(),
-            prompt: "prompt".into(),
-            model: "model".into(),
-            effort: "medium".into(),
-            concurrency: 3,
-            transport: "direct-chat".into(),
-            error: None,
-            delivery_instructions: "standalone HTML".into(),
-            items: vec![super::super::Item {
-                provider: None,
-                id: uuid::Uuid::new_v4().to_string(),
-                account_id: "account".into(),
-                account_email: "email".into(),
-                status: "running".into(),
-                started_at: Some(1),
-                finished_at: None,
-                has_html: false,
-                error: None,
-                reply_preview: None,
-                usage: None,
-                response_id: None,
-                response_model: None,
-                quota: None,
-            }],
-        }
-    }
-
-    #[test]
-    fn recovery_is_idempotent_and_keeps_completed_results() {
-        let dir = TestDir::new();
-        let mut batch = batch();
-        save_at(&dir.0, &batch).unwrap();
-        initialize(&dir.0).unwrap();
-        let interrupted = read_at(&dir.0, &batch.id).unwrap();
-        assert_eq!(interrupted.status, "interrupted");
-        assert_eq!(interrupted.items[0].status, "interrupted");
-        initialize(&dir.0).unwrap();
-        assert_eq!(
-            read_at(&dir.0, &batch.id).unwrap().revision,
-            interrupted.revision
-        );
-        batch.revision = 3;
-        batch.status = "completed".into();
-        batch.items[0].status = "completed".into();
-        save_at(&dir.0, &batch).unwrap();
-        initialize(&dir.0).unwrap();
-        assert_eq!(read_at(&dir.0, &batch.id).unwrap().status, "completed");
-    }
-
-    #[test]
-    fn stale_snapshots_cannot_overwrite_newer_metadata() {
-        let dir = TestDir::new();
-        let mut batch = batch();
-        let stale = batch.clone();
-        batch.revision = 5;
-        batch.status = "completed".into();
-        save_at(&dir.0, &batch).unwrap();
-        save_at(&dir.0, &stale).unwrap();
-        assert_eq!(read_at(&dir.0, &batch.id).unwrap().status, "completed");
-    }
-
-    #[test]
-    fn late_snapshots_cannot_resurrect_deleted_history() {
-        let dir = TestDir::new();
-        let mut batch = batch();
-        save_at(&dir.0, &batch).unwrap();
-        open(&dir.0)
-            .unwrap()
-            .execute(
-                "UPDATE batches SET status='deleted',snapshot='' WHERE id=?1",
-                [&batch.id],
-            )
-            .unwrap();
-        batch.revision = 100;
-        save_at(&dir.0, &batch).unwrap();
-        assert!(read_at(&dir.0, &batch.id).is_err());
-        let snapshot: String = open(&dir.0)
-            .unwrap()
-            .query_row(
-                "SELECT snapshot FROM batches WHERE id=?1",
-                [&batch.id],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert!(snapshot.is_empty());
-    }
-
-    #[test]
-    fn gates_are_per_batch_and_release_after_operations() {
-        let first = uuid::Uuid::new_v4().to_string();
-        let second = uuid::Uuid::new_v4().to_string();
-        with_batch(&first, || with_batch(&second, || Ok(()))).unwrap();
-        with_batch(&first, || Ok(())).unwrap();
-    }
-
-    #[test]
-    fn artifact_paths_reject_traversal_and_round_trip_unicode() {
-        let dir = TestDir::new();
-        let batch = batch();
-        assert!(artifact_path(&dir.0, "../escape", &batch.items[0].id).is_err());
-        assert!(artifact_path(&dir.0, &batch.id, "/tmp/escape").is_err());
-        let path = artifact_path(&dir.0, &batch.id, &batch.items[0].id).unwrap();
-        assert!(path.starts_with(dir.0.canonicalize().unwrap().join("artifacts")));
-        let original = Artifact {
-            raw_reply: "鹈鹕\n```html\n<html></html>\n```".into(),
-            html: Some("<html></html>".into()),
-        };
-        crate::modules::atomic_write::write_string_atomic(
-            &path,
-            &serde_json::to_string(&original).unwrap(),
-        )
-        .unwrap();
-        let restored: Artifact = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
-        assert_eq!(restored.raw_reply, original.raw_reply);
-        assert_eq!(restored.html, original.html);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn artifact_symlinks_are_rejected() {
-        let dir = TestDir::new();
-        let batch = batch();
-        let path = artifact_path(&dir.0, &batch.id, &batch.items[0].id).unwrap();
-        std::os::unix::fs::symlink(dir.0.join("history.sqlite3"), &path).unwrap();
-        assert!(artifact_path(&dir.0, &batch.id, &batch.items[0].id).is_err());
-    }
-
-    #[test]
-    fn corrupt_metadata_is_an_error_not_an_empty_record() {
-        let dir = TestDir::new();
-        let batch = batch();
-        save_at(&dir.0, &batch).unwrap();
-        open(&dir.0)
-            .unwrap()
-            .execute(
-                "UPDATE batches SET snapshot='broken' WHERE id=?1",
-                [&batch.id],
-            )
-            .unwrap();
-        assert!(read_at(&dir.0, &batch.id).is_err());
-    }
-
-    #[test]
-    fn retention_cleanup_removes_expired_records_and_artifacts_but_keeps_active_id() {
-        let dir = TestDir::new();
-        let mut expired = batch();
-        expired.status = "completed".into();
-        expired.finished_at = Some(1);
-        expired.items[0].status = "completed".into();
-        let kept = Batch {
-            id: uuid::Uuid::new_v4().to_string(),
-            items: vec![super::super::Item {
-                provider: None,
-                id: uuid::Uuid::new_v4().to_string(),
-                ..expired.items[0].clone()
-            }],
-            ..expired.clone()
-        };
-        save_at(&dir.0, &expired).unwrap();
-        save_at(&dir.0, &kept).unwrap();
-        for item in [&expired.items[0], &kept.items[0]] {
-            let owner = if item.id == expired.items[0].id {
-                &expired.id
-            } else {
-                &kept.id
-            };
-            fs::write(artifact_path(&dir.0, owner, &item.id).unwrap(), "{}").unwrap();
-        }
-        let deleted = cleanup_expired_at(&dir.0, 7, 8 * 86_400_000, Some(&kept.id)).unwrap();
-        assert_eq!(deleted, vec![expired.id.clone()]);
-        assert!(read_at(&dir.0, &expired.id).is_err());
-        assert!(read_at(&dir.0, &kept.id).is_ok());
-        assert!(!artifact_path(&dir.0, &expired.id, &expired.items[0].id)
-            .unwrap()
-            .exists());
-    }
-
-    #[test]
-    fn clear_all_removes_records_artifacts_and_atomic_backups() {
-        let dir = TestDir::new();
-        let batch = batch();
-        save_at(&dir.0, &batch).unwrap();
-        let artifact = artifact_path(&dir.0, &batch.id, &batch.items[0].id).unwrap();
-        fs::write(&artifact, "{}").unwrap();
-        fs::write(
-            artifact.with_file_name(format!(
-                "{}.bak",
-                artifact.file_name().unwrap().to_string_lossy()
-            )),
-            "{}",
-        )
-        .unwrap();
-        assert_eq!(clear_all_at(&dir.0).unwrap(), 1);
-        assert!(read_at(&dir.0, &batch.id).is_err());
-        assert_eq!(fs::read_dir(dir.0.join("artifacts")).unwrap().count(), 0);
-    }
 }

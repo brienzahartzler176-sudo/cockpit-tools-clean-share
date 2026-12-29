@@ -104,6 +104,27 @@ fn expected(table: &str) -> (&[(&str, &str, bool, u32)], &[(&str, &str, bool)]) 
     }
 }
 
+const REALTIME_OBSERVATION_INDEXES: [(&str, &str); 3] = [
+    (
+        "idx_thread_realtime_observed",
+        "CREATE INDEX idx_thread_realtime_observed
+         ON thread_realtime_items(thread_id, json_extract(item_json, '$.observed_at_ms'), rollout_ordinal, item_id)
+         WHERE json_extract(item_json, '$.observed_at_ms') IS NOT NULL",
+    ),
+    (
+        "idx_thread_realtime_session_observed",
+        "CREATE INDEX idx_thread_realtime_session_observed
+         ON thread_realtime_items(thread_id, json_extract(item_json, '$.realtime_session_id'), json_extract(item_json, '$.observed_at_ms'), rollout_ordinal, item_id)
+         WHERE json_extract(item_json, '$.observed_at_ms') IS NOT NULL",
+    ),
+    (
+        "idx_thread_realtime_session_position",
+        "CREATE INDEX idx_thread_realtime_session_position
+         ON thread_realtime_items(thread_id, json_extract(item_json, '$.realtime_session_id'), rollout_ordinal, item_id)
+         WHERE json_extract(item_json, '$.observed_at_ms') IS NOT NULL",
+    ),
+];
+
 fn normalize_sql(sql: &str) -> String {
     sql.chars()
         .filter(|c| !c.is_ascii_whitespace())
@@ -157,7 +178,7 @@ pub(super) fn schema(db: &Connection) -> Result<Schema, String> {
         let mut expected_version = 1;
         for row in rows {
             let (version, success) = row.map_err(|e| error("SCHEMA", e))?;
-            if version != expected_version || version > 8 || success != 1 {
+            if version != expected_version || version > 11 || success != 1 {
                 return Err(error(
                     "SCHEMA",
                     "incomplete or unsupported history migrations",
@@ -165,6 +186,21 @@ pub(super) fn schema(db: &Connection) -> Result<Schema, String> {
             }
             expected_version += 1;
             migrations.push((version, success));
+        }
+    }
+    let version = migrations.last().map_or(0, |&(version, _)| version);
+    let observation_indexes_migrated = version >= 9;
+    if observation_indexes_migrated {
+        for (name, expected_sql) in REALTIME_OBSERVATION_INDEXES {
+            // index_info does not expose the expressions or the partial-index predicate.
+            let matches = objects.iter().any(|(kind, actual_name, sql)| {
+                kind == "index"
+                    && actual_name == name
+                    && sql.split_ascii_whitespace().eq(expected_sql.split_ascii_whitespace())
+            });
+            if !matches {
+                return Err(error("SCHEMA", format!("unsupported history index {name}")));
+            }
         }
     }
     let mut tables = Vec::new();
@@ -213,7 +249,17 @@ pub(super) fn schema(db: &Connection) -> Result<Schema, String> {
                 .map_err(|e| error("SCHEMA", e))?
         };
         let (required, optional) = expected(name);
-        for &(field, kind, not_null, pk) in required {
+        // Since v10 these columns are part of the typed projection backup.
+        // Require the corresponding migration, owner table and nullable type.
+        let mut required = required.to_vec();
+        if version >= 10 && name == "thread_turns" {
+            required.push(("client_turn_id", "TEXT", false, 0));
+        }
+        if version >= 11 && name == "thread_history_projection_state" {
+            required.push(("items_revision", "TEXT", false, 0));
+            required.push(("items_revision_byte_offset", "INTEGER", false, 0));
+        }
+        for &(field, kind, not_null, pk) in &required {
             if !columns
                 .iter()
                 .any(|c| c.name == field && c.kind == kind && c.not_null == not_null && c.pk == pk)
@@ -255,7 +301,7 @@ pub(super) fn schema(db: &Connection) -> Result<Schema, String> {
         {
             return Err(error("SCHEMA", "history foreign keys are unsupported"));
         }
-        validate_indexes(db, name)?;
+        validate_indexes(db, name, observation_indexes_migrated)?;
         tables.push(Table {
             name: name.to_owned(),
             columns,
@@ -269,7 +315,11 @@ pub(super) fn schema(db: &Connection) -> Result<Schema, String> {
     })
 }
 
-fn validate_indexes(db: &Connection, table: &str) -> Result<(), String> {
+fn validate_indexes(
+    db: &Connection,
+    table: &str,
+    observation_indexes_migrated: bool,
+) -> Result<(), String> {
     let mut statement = db
         .prepare(&format!("PRAGMA index_list({table})"))
         .map_err(|e| error("SCHEMA", e))?;
@@ -287,6 +337,11 @@ fn validate_indexes(db: &Connection, table: &str) -> Result<(), String> {
         .map_err(|e| error("SCHEMA", e))?;
     for (name, unique, origin, partial) in indexes {
         if origin == "pk" {
+            continue;
+        }
+        if observation_indexes_migrated
+            && REALTIME_OBSERVATION_INDEXES.iter().any(|&(index, _)| index == name)
+        {
             continue;
         }
         let (owner, expected_unique, expected_partial, columns): (&str, bool, bool, &[&str]) =

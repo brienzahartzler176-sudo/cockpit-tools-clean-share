@@ -1,31 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getResetCreditExpiry, RESET_CREDIT_URGENT_SECONDS } from './codexResetCreditExpiry.ts';
+import { getResetCreditExpiry, resetCreditCount, resetCreditState } from './codexResetCreditExpiry';
 
-const now = 1_800_000_000;
-test('strictly less than twelve hours triggers urgency', () => {
-  for (const [seconds, urgent] of [[43201, false], [RESET_CREDIT_URGENT_SECONDS, false], [43199, true], [1, true]] as const) {
-    assert.equal(getResetCreditExpiry({ credits: [], next_expires_at: now + seconds }, now)?.urgent, urgent);
-  }
-});
-test('selects earliest unconsumed future credit and advances when it expires', () => {
-  const snapshot = { credits: [
-    { status: 'used', expires_at: now + 1 },
-    { status: 'expired', expires_at: now + 2 },
-    { expires_at: now + 100 }, { expires_at: now + 200 },
-  ], next_expires_at: now + 100 };
-  assert.equal(getResetCreditExpiry(snapshot, now)?.expiresAt, now + 100);
-  assert.equal(getResetCreditExpiry(snapshot, now + 100)?.expiresAt, now + 200);
-  assert.equal(getResetCreditExpiry(snapshot, now + 200)?.expired, true);
-});
-test('unknown, invalid and zero-count data do not invent an expiry', () => {
-  assert.equal(getResetCreditExpiry({ credits: [] }, now), null);
-  assert.equal(getResetCreditExpiry({ credits: [], next_expires_at: NaN }, now), null);
-  assert.equal(getResetCreditExpiry({ credits: [], next_expires_at: -1 }, now), null);
-  assert.equal(getResetCreditExpiry({ credits: [{ expires_at: now + 1 }], available_count: 0 }, now), null);
-});
-test('expired summary is explicitly expired, never an urgent available credit', () => {
-  const result = getResetCreditExpiry({ credits: [], next_expires_at: now }, now);
-  assert.equal(result?.expired, true);
-  assert.equal(result?.urgent, false);
+test('used, pending, unknown and expired cards are not counted as available', () => {
+  const credits = [
+    { redeemed_at: 1, expires_at: 501 }, { status: 'pending', expires_at: 502 },
+    { raw_status: 'invalid', expires_at: 503 }, { status: 'available', expires_at: 499 },
+    { expires_at: 800 }, { status: ' AVAILABLE ', expires_at: 900 },
+  ];
+  assert.deepEqual(credits.map(c => resetCreditState(c, 500)),
+    ['redeemed', 'unknown', 'unknown', 'expired', 'available', 'available']);
+  assert.equal(getResetCreditExpiry({ credits }, 500)?.expiresAt, 800);
+  assert.equal(resetCreditCount({ reset_credits: credits }, 500), 2);
+  assert.equal(resetCreditCount({ reset_credits: credits, reset_credits_available: 0 }, 500), 0);
+  assert.equal(resetCreditCount({ reset_credits: credits, reset_credits_available: 3 }, 500), 3);
+  assert.equal(resetCreditCount({ reset_credits: credits.slice(0, 4), reset_credits_available: 1 }, 500), 0);
+  assert.equal(resetCreditCount({ reset_credits_available: 1 }, 500), 1);
+  assert.equal(resetCreditCount({}, 500), null);
 });

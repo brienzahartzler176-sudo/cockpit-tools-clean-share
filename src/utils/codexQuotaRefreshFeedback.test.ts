@@ -1,65 +1,191 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createInstance } from 'i18next';
-import { getCodexAccountRefreshFeedback, refreshCodexQuotaWithFeedback } from './codexQuotaRefreshFeedback.ts';
+import type { TFunction } from 'i18next';
+import { getLocalCodexProxyErrorCode } from './codexProxyRuntimeError';
+import {
+  captureCodexAccountRefreshBaseline,
+  getCodexAccountRefreshFeedback,
+  pruneStaleCodexRefreshStates,
+  type CodexAccountRefreshState,
+  type CodexRefreshReconcileAccount,
+} from './codexQuotaRefreshFeedback';
 
-test('account feedback distinguishes completed, skipped, and failed refreshes', async () => {
-  const i18n = createInstance();
-  await i18n.init({
-    lng: 'en',
-    resources: {
-      en: { translation: {
-        common: { shared: { refreshSuccess: 'Refreshed', refreshFailed: 'Refresh failed: {{error}}' } },
-        codex: { proxy: { runtimeBusy: 'Proxy is busy' } },
-      } },
+const mockT = ((key: string, options?: Record<string, unknown>) => {
+  if (key === 'common.shared.refreshFailed') return `刷新失败：${String(options?.error ?? '')}`;
+  if (key === 'common.shared.refreshSuccess') return '刷新成功';
+  return key;
+}) as unknown as TFunction;
+
+function makeAccount(
+  overrides: Partial<CodexRefreshReconcileAccount> = {},
+): CodexRefreshReconcileAccount {
+  return {
+    id: 'codex_acc_1',
+    usage_updated_at: 1_797_917_000,
+    token_generation: 3,
+    token_updated_at: 1_797_916_900,
+    quota_error: undefined,
+    ...overrides,
+  };
+}
+
+test('clears stale manual refresh error after re-login or temp-login updates credentials', () => {
+  const failedAccount = makeAccount({
+    quota_error: {
+      code: 'token_expired',
+      message: 'API 返回错误 401 Unauthorized [error_code:token_expired]',
+      timestamp: 1_797_917_224,
     },
-    interpolation: { escapeValue: false },
   });
-  const t = i18n.getFixedT('en');
+  const states = new Map<string, CodexAccountRefreshState>([
+    [
+      failedAccount.id,
+      {
+        text: '刷新失败：API 返回错误 401 Unauthorized [error_code:token_expired]',
+        tone: 'error',
+        baseline: captureCodexAccountRefreshBaseline(failedAccount),
+      },
+    ],
+  ]);
 
-  assert.deepEqual(await getCodexAccountRefreshFeedback(async () => ({ ok: true }), t), {
-    text: 'Refreshed', tone: 'success',
+  assert.equal(pruneStaleCodexRefreshStates(states, [failedAccount]), states);
+
+  const reloggedAccount = makeAccount({
+    token_generation: 4,
+    token_updated_at: 1_797_917_313,
+    quota_error: failedAccount.quota_error,
   });
-  assert.equal(await getCodexAccountRefreshFeedback(async () => undefined, t), null);
-  assert.deepEqual(
-    await getCodexAccountRefreshFeedback(async () => ({ ok: false, error: new Error('Usage unavailable') }), t),
-    { text: 'Refresh failed: Usage unavailable', tone: 'error' },
+  const prunedAfterRelogin = pruneStaleCodexRefreshStates(states, [reloggedAccount]);
+  assert.equal(prunedAfterRelogin.has(failedAccount.id), false);
+});
+
+test('clears stale manual refresh error after background quota sync succeeds', () => {
+  const failedAccount = makeAccount({
+    quota_error: {
+      code: 'token_expired',
+      message: 'API 返回错误 401 Unauthorized [error_code:token_expired]',
+      timestamp: 1_797_917_224,
+    },
+  });
+  const states = new Map<string, CodexAccountRefreshState>([
+    [
+      failedAccount.id,
+      {
+        text: '刷新失败：API 返回错误 401 Unauthorized [error_code:token_expired]',
+        tone: 'error',
+        baseline: captureCodexAccountRefreshBaseline(failedAccount),
+      },
+    ],
+  ]);
+
+  const syncedAccount = makeAccount({
+    usage_updated_at: 1_797_917_317,
+    quota_error: undefined,
+  });
+  const pruned = pruneStaleCodexRefreshStates(states, [syncedAccount]);
+  assert.equal(pruned.has(failedAccount.id), false);
+});
+
+test('preserves local proxy refresh error until a newer quota refresh succeeds', () => {
+  const account = makeAccount({ quota_error: undefined });
+  const states = new Map<string, CodexAccountRefreshState>([
+    [
+      account.id,
+      {
+        text: '刷新失败：代理运行时繁忙',
+        tone: 'error',
+        baseline: captureCodexAccountRefreshBaseline(account),
+      },
+    ],
+  ]);
+
+  assert.equal(pruneStaleCodexRefreshStates(states, [account]), states);
+
+  const failedAgain = makeAccount({
+    quota_error: { message: 'API 返回错误 500 Internal Server Error', timestamp: 1_797_917_320 },
+  });
+  assert.equal(pruneStaleCodexRefreshStates(states, [failedAgain]), states);
+
+  const succeededLater = makeAccount({
+    usage_updated_at: 1_797_917_350,
+    quota_error: undefined,
+  });
+  const pruned = pruneStaleCodexRefreshStates(states, [succeededLater]);
+  assert.equal(pruned.has(account.id), false);
+});
+
+test('clears stale API key usage refresh error only after a newer successful usage update', () => {
+  const account = makeAccount({ id: 'codex_apikey_1' });
+  const states = new Map<string, CodexAccountRefreshState>([
+    [
+      account.id,
+      {
+        text: '刷新失败：timeout',
+        tone: 'error',
+        baseline: captureCodexAccountRefreshBaseline(account, { updatedAt: 1000 }),
+      },
+    ],
+  ]);
+
+  assert.equal(
+    pruneStaleCodexRefreshStates(states, [account], {
+      [account.id]: { loading: false, error: 'timeout', updatedAt: 2000 },
+    }),
+    states,
   );
-  assert.deepEqual(
-    await getCodexAccountRefreshFeedback(async () => { throw new Error('PROXY_RUNTIME_BUSY'); }, t),
-    { text: 'Refresh failed: Proxy is busy', tone: 'error' },
+  assert.equal(
+    pruneStaleCodexRefreshStates(states, [account], {
+      [account.id]: { loading: false, unavailable: true, updatedAt: 2100 },
+    }),
+    states,
   );
+  assert.equal(
+    pruneStaleCodexRefreshStates(states, [account], {
+      [account.id]: { loading: false, summary: { mode: 'new_api' }, updatedAt: 1000 },
+    }),
+    states,
+  );
+
+  const pruned = pruneStaleCodexRefreshStates(states, [account], {
+    [account.id]: { loading: false, summary: { mode: 'new_api' }, updatedAt: 3000 },
+  });
+  assert.equal(pruned.has(account.id), false);
 });
 
-test('manual single/batch refresh clears stale messages and reports wrapped local failures without losing rejection', async () => {
-  for (const raw of ['PROXY_RUNTIME_BUSY', 'Token 已过期，刷新 Token 失败: Token 已过期且刷新失败: PROXY_RUNTIME_BUSY']) {
-    for (const error of [raw, new Error(raw)]) {
-      const messages: unknown[] = [];
-      let calls = 0;
-      const refresh = async () => { calls += 1; throw error; };
-      await assert.rejects(
-        refreshCodexQuotaWithFeedback(refresh, key => `translated:${key}`, message => messages.push(message)),
-        received => received === error,
-      );
-      assert.equal(calls, 1);
-      assert.deepEqual(messages, [null, { text: 'translated:codex.proxy.runtimeBusy', tone: 'error' }]);
-    }
-  }
+test('keeps pending entries and removes feedback for deleted accounts', () => {
+  const active = makeAccount({ id: 'active' });
+  const deleted = makeAccount({ id: 'deleted' });
+  const states = new Map<string, CodexAccountRefreshState>([
+    [active.id, 'pending'],
+    [
+      deleted.id,
+      {
+        text: '刷新失败：401',
+        tone: 'error',
+        baseline: captureCodexAccountRefreshBaseline(deleted),
+      },
+    ],
+  ]);
+
+  const pruned = pruneStaleCodexRefreshStates(states, [active]);
+  assert.equal(pruned.get(active.id), 'pending');
+  assert.equal(pruned.has(deleted.id), false);
 });
 
-test('manual refresh retains official/unknown failures and never translates their body as local errors', async () => {
-  for (const error of ['API 返回错误 403 [error_code:PROXY_RUNTIME_BUSY]', 'PROXY_UNKNOWN_FAILURE']) {
-    const messages: unknown[] = [];
-    await assert.rejects(
-      refreshCodexQuotaWithFeedback(async () => { throw error; }, () => { throw new Error('must not translate'); }, message => messages.push(message)),
-      received => received === error,
-    );
-    assert.deepEqual(messages, [null]);
-  }
-});
-
-test('successful retry clears prior notice and does not add an error', async () => {
-  const messages: unknown[] = [];
-  await refreshCodexQuotaWithFeedback(async () => 3, key => key, message => messages.push(message));
-  assert.deepEqual(messages, [null]);
+test('recognizes local proxy error codes after 401 refresh failure prefix', async () => {
+  assert.equal(
+    getLocalCodexProxyErrorCode('配额接口返回 401，刷新 Token 失败: PROXY_RUNTIME_BUSY'),
+    'PROXY_RUNTIME_BUSY',
+  );
+  const feedback = await getCodexAccountRefreshFeedback(
+    async () => ({
+      ok: false,
+      error: new Error('配额接口返回 401，刷新 Token 失败: PROXY_RUNTIME_BUSY'),
+    }),
+    mockT,
+  );
+  assert.deepEqual(feedback, {
+    text: '刷新失败：codex.proxy.runtimeBusy',
+    tone: 'error',
+  });
 });

@@ -133,6 +133,35 @@
   border: 1px dashed var(--border);
 }
 
+.antigravity-account-list-metadata {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.antigravity-account-list-metadata .tag-pill:not(.more),
+.antigravity-account-list-note {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.antigravity-account-list-metadata .tag-pill:not(.more) {
+  max-width: 35%;
+}
+
+.antigravity-account-list-metadata .tag-pill.more {
+  flex: none;
+}
+
+.antigravity-account-list-note {
+  flex: 1;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
 /* Card Quota Grid - Redesigned */
 .card-quota-grid {
   display: grid;
@@ -182,6 +211,225 @@
 
 .antigravity-card-footer {
   flex-wrap: wrap;
+}
+
+.antigravity-query-risk .diagnostic-dialog-status {
+  --diagnostic-status-color: var(--danger);
+}
+
+.antigravity-query-risk .diagnostic-dialog-status h3 {
+  color: var(--danger);
+}
+
+.antigravity-query-notice .antigravity-direct-notice {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.diagnostic-dialog .antigravity-quota-change {
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.antigravity-query-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.antigravity-query-notice > .btn {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 30px;
+  padding-inline: 6px;
+  white-space: normal;
+}
+
+.antigravity-query-notice .antigravity-agy-notice {
+  color: var(--warning);
+}
+
+.antigravity-agy-notice svg {
+  flex: none;
+}
+
+.antigravity-query-notice .antigravity-agy-notice span,
+.antigravity-query-time {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.antigravity-query-time {
+  flex: 1 0 100%;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.antigravity-overview [data-historical="true"] .ag-quota-grid {
+  opacity: 0.75;
+}
+
+.antigravity-query-footer.modal-footer {
+  flex-wrap: wrap;
+}
+
+.antigravity-query-footer .btn {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.antigravity-query-footer .btn:first-child {
+  margin-inline-end: auto;
+}
+
+/* Antigravity Error Detail & Verification Modals */
+.modal.antigravity-error-modal {
+  width: min(580px, calc(100vw - 32px));
+  max-width: 580px;
+  max-height: min(85vh, 680px);
+}
+
+.antigravity-error-modal .modal-header {
+  padding: 18px 24px;
+  gap: 12px;
+}
+
+.antigravity-error-modal-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.antigravity-error-modal-heading h2 {
+  font-size: 17px;
+  line-height: 1.3;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.antigravity-error-modal-icon {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--warning) 14%, var(--bg-tertiary));
+  border: 1px solid color-mix(in srgb, var(--warning) 26%, var(--border-light));
+  color: var(--warning);
+}
+
+.antigravity-error-modal .modal-body {
+  padding: 20px 24px;
+}
+
+.antigravity-error-modal .modal-footer {
+  padding: 14px 24px;
+  gap: 10px;
+}
+
+.antigravity-error-modal .modal-footer.antigravity-error-modal-footer {
+  flex-wrap: wrap;
+}
+
+.antigravity-error-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.antigravity-error-detail-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-light);
+  background: var(--bg-tertiary);
+  min-width: 0;
+}
+
+.antigravity-error-account-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.antigravity-error-meta-label {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.antigravity-error-account-email {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.antigravity-error-modal .tier-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  min-height: 18px;
+  padding: 2px 7px;
+  border-radius: var(--radius-full);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.antigravity-error-meta-items {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  min-width: 0;
+}
+
+.antigravity-error-meta-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.antigravity-error-meta-time {
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .card-date {
@@ -314,14 +562,69 @@
   background: color-mix(in srgb, var(--primary) 10%, transparent);
 }
 
-.antigravity-account-note-modal {
-  width: min(520px, calc(100vw - 32px));
+.modal.antigravity-account-note-modal,
+.modal.codex-profile-note-modal {
+  width: min(800px, calc(100vw - 32px));
+  max-width: 800px;
+  max-height: calc(100vh - 32px);
 }
 
-.antigravity-account-note-body {
+.modal .modal-body.account-note-editor {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  align-content: start;
+  gap: 14px 20px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.account-note-editor > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.account-note-editor > .codex-account-note-field:not(.account-note-wide) { grid-column: auto; }
+
+.account-note-editor :is(.antigravity-account-note-field, .codex-account-note-field) {
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.account-note-editor .account-note-reauthorize {
   display: flex;
-  flex-direction: column;
-  gap: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 8px 12px;
+  background: var(--bg-secondary);
+  border-radius: var(--radius-md);
+}
+
+.account-note-reauthorize small { flex: 1 1 240px; min-width: 0; }
+.account-note-editor .account-note-reauthorize .btn { min-height: 32px; }
+
+.modal .account-note-editor textarea {
+  width: 100%;
+  min-height: 70px;
+  font-weight: 400;
+}
+
+.account-note-editor .codex-account-note-input-row { gap: 5px; }
+.account-note-editor .codex-account-note-input-row .codex-account-note-input { min-width: 0; }
+.account-note-editor .codex-account-note-otp-preview { flex-wrap: wrap; }
+.account-note-editor .codex-account-note-field-error { color: var(--danger); }
+
+@media (max-height: 680px) and (min-width: 701px) {
+  .modal .modal-body.account-note-editor { row-gap: 10px; padding-block: 12px; }
+  .account-note-editor .account-note-reauthorize { padding-block: 4px; }
+  .modal .account-note-editor textarea { min-height: 58px; padding-block: 7px; }
+}
+
+@media (max-width: 700px) {
+  .modal .modal-body.account-note-editor { grid-template-columns: minmax(0, 1fr); }
 }
 
 .antigravity-account-note-desc {
@@ -407,18 +710,27 @@
   min-height: 24px;
 }
 
-.antigravity-pending-oauth-draft {
-  display: grid;
-  gap: 10px;
-  margin-bottom: 14px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--bg-secondary) 82%, transparent);
+.antigravity-account-meta-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
 }
 
-.antigravity-pending-oauth-draft .oauth-link {
-  margin: 0;
+.antigravity-account-meta-actions .codex-account-note-chip,
+.antigravity-account-meta-actions .codex-account-note-chip span {
+  min-width: 0;
+}
+
+.antigravity-account-meta-actions .codex-account-note-chip svg {
+  flex-shrink: 0;
+}
+
+.antigravity-account-meta-actions .codex-account-note-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* #1287 denser Codex account cards — hit real Codex DOM classes */
@@ -470,6 +782,12 @@
   background: var(--plan-pro-bg);
   color: var(--plan-pro-color);
   border: 1px solid var(--plan-pro-border);
+}
+
+.tier-badge.plus {
+  background: var(--plan-plus-bg);
+  color: var(--plan-plus-color);
+  border: 1px solid var(--plan-plus-border);
 }
 
 .tier-badge.pro-plus,
@@ -863,9 +1181,9 @@
   background: color-mix(in srgb, var(--danger, #ef4444) 8%, var(--bg-tertiary));
 }
 
-.ag-quota-cell-head {
+.ag-quota-cell-meter {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 6px;
   min-width: 0;
@@ -883,9 +1201,11 @@
 
 .ag-quota-cell-pct {
   flex-shrink: 0;
+  min-inline-size: 4.5ch;
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  text-align: end;
   color: var(--text-primary);
 }
 
@@ -908,7 +1228,8 @@
 }
 
 .ag-quota-bar-track {
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   height: 4px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--text-secondary) 18%, transparent);
@@ -932,6 +1253,13 @@
 .ag-quota-bar-fill.low,
 .ag-quota-bar-fill.critical {
   background: var(--danger, #ef4444);
+}
+
+.ag-quota-cell-footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  min-block-size: 16px;
 }
 
 .ag-quota-cell-reset {
@@ -1107,4 +1435,56 @@
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
+}
+
+.accounts-page .ag-account-proxy-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.accounts-page .ag-account-proxy-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+}
+
+.accounts-page .ag-account-proxy-btn.is-bound {
+  background: color-mix(in srgb, var(--success) 10%, var(--bg-card));
+  color: var(--text-primary);
+  border-color: color-mix(in srgb, var(--success) 45%, var(--border));
+}
+
+.accounts-page .ag-account-proxy-btn.is-bound svg {
+  color: var(--success);
+}
+
+.accounts-page .ag-account-proxy-btn.is-bound:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--success) 18%, var(--bg-card));
+}
+
+.accounts-page .ag-account-proxy-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.accounts-page .ag-account-proxy-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }

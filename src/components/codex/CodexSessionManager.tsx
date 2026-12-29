@@ -1,12 +1,14 @@
+import { QuickActions } from '../quick-actions/QuickActions';
+import { SessionNavigator } from '../workspace/features/SessionNavigator';
 import { useDurableUiSetting } from '../../hooks/useDurableUiSetting';
 import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { confirm as confirmDialog, open as openFileDialog, save as saveFileDialog } from '@tauri-apps/plugin-dialog';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import { Check, ChevronDown, ChevronRight, Copy, Download, Eye, FileText, Folder, FolderOpen, Minimize2, RefreshCw, RotateCcw, Search, Trash2, Upload, Wrench, X } from 'lucide-react';
+import { ArrowLeftRight, Check, ChevronDown, ChevronRight, Copy, Download, Eye, FileText, Folder, FolderOpen, Minimize2, RefreshCw, RotateCcw, Search, Trash2, Upload, Wrench, X } from 'lucide-react';
 import { ModalErrorMessage, useModalErrorState } from '../ModalErrorMessage';
 import { SingleSelectDropdown, type SingleSelectOption } from '../SingleSelectDropdown';
-import { useEscClose } from '../../hooks/useEscClose';
+import { useDialogControls } from '../../hooks/useDialogControls';
 import type {
   CodexSessionImportPreview,
   CodexSessionImportPreviewItem,
@@ -231,7 +233,7 @@ function buildInitialTransferProgress(
   };
 }
 
-export function CodexSessionManager() {
+export function CodexSessionManager({ initialView = 'list' }: { initialView?: SessionManagerView }) {
   const { t, i18n } = useTranslation();
   const instances = useCodexInstanceStore((state) => state.instances);
   const refreshInstances = useCodexInstanceStore((state) => state.refreshInstances);
@@ -265,6 +267,7 @@ export function CodexSessionManager() {
   const [sessions, setSessions] = useState<CodexSessionRecord[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
+  const folderHeadings = useRef(new Map<string, HTMLButtonElement>());
   const [showSyncTargetModal, setShowSyncTargetModal] = useState(false);
   const [syncTargetInstanceId, setSyncTargetInstanceId] = useState('');
   const [showRestoreModal, setShowRestoreModal] = useState(false);
@@ -307,7 +310,7 @@ export function CodexSessionManager() {
   const [titleSearchInput, setTitleSearchInput] = useState('');
   const [appliedTitleSearch, setAppliedTitleSearch] = useState('');
   const [sessionKindFilter, setSessionKindFilter] = useState<CodexSessionKindFilter>('conversation');
-  const [sessionView, setSessionView] = useState<SessionManagerView>('list');
+  const [sessionView, setSessionView] = useState<SessionManagerView>(initialView);
   const [sessionLocationTarget, setSessionLocationTarget] = useState<{
     session: CodexSessionRecord;
     action: 'location' | 'rollout';
@@ -334,6 +337,8 @@ export function CodexSessionManager() {
     const source = Object.keys(importPathErrors)[0];
     if (!source) return;
     const input = importPathInputs.current[source];
+    const mappings = input?.closest('details');
+    if (mappings) mappings.open = true;
     input?.scrollIntoView({ block: 'center' });
     input?.focus();
   }, [importPathErrors]);
@@ -545,7 +550,6 @@ export function CodexSessionManager() {
     trashedSessions.length > 0 &&
     trashedSessions.every((session) => selectedTrashIdSet.has(session.sessionId));
   const trashBusy = restoring || purgingTrash || loadingTrash;
-  const instanceCount = instances.length;
   const hasAppliedSearch = Boolean(appliedTitleSearch);
   const hasSearchInput = Boolean(titleSearchInput.trim());
   const transferProgress = transferTask?.progress ?? null;
@@ -825,9 +829,9 @@ export function CodexSessionManager() {
     setMessage(null);
     setSyncTargetModalError(null);
     try {
-      const latestInstances = await refreshInstances();
+      const latestInstances = await refreshInstances({ throwOnError: true });
       const targetCandidates = sortInstancesForDisplay(
-        latestInstances.length > 0 ? latestInstances : instances,
+        latestInstances,
         instanceSortField,
         instanceSortDirection,
       );
@@ -847,7 +851,7 @@ export function CodexSessionManager() {
     setShowSyncTargetModal(false);
   };
 
-  useEscClose(showSyncTargetModal, handleCloseSyncTargetModal);
+  const targetDialog = useDialogControls(showSyncTargetModal, handleCloseSyncTargetModal);
 
   const handleCloseRestoreModal = () => {
     if (restoring || purgingTrash) return;
@@ -856,7 +860,7 @@ export function CodexSessionManager() {
     setRestoreModalError(null);
   };
 
-  useEscClose(showRestoreModal, handleCloseRestoreModal);
+  const restoreDialog = useDialogControls(showRestoreModal, handleCloseRestoreModal);
 
   const handleMinimizeTransferModal = () => {
     setShowTransferModal(false);
@@ -872,12 +876,14 @@ export function CodexSessionManager() {
     setShowTransferModal(false);
   };
 
-  useEscClose(showTransferModal && !transferRunning, handleClearTransferTask);
+  const transferDialog = useDialogControls(Boolean(transferTask && showTransferModal), handleClearTransferTask, !transferRunning);
 
   const handleSyncSessions = async () => {
     setMessage(null);
+    // Direct entry can have an empty or stale instance cache. Use the fresh list below.
+    setSyncing(true);
     try {
-      const latestInstances = await refreshInstances();
+      const latestInstances = await refreshInstances({ throwOnError: true });
       if (latestInstances.length < 2) {
         setMessage({
           text: t('codex.sessionManager.messages.syncNeedTwo', '至少需要两个实例才能同步会话'),
@@ -896,7 +902,6 @@ export function CodexSessionManager() {
       );
       if (!confirmed) return;
 
-      setSyncing(true);
       const summary = await syncThreadsAcrossInstances();
       setMessage({ text: summary.message });
       await loadSessions();
@@ -1270,7 +1275,7 @@ export function CodexSessionManager() {
     setExportModalError(null);
   };
 
-  useEscClose(showExportModal, handleCloseExportModal);
+  const exportDialog = useDialogControls(showExportModal, handleCloseExportModal);
 
   const handleChooseExportPath = async () => {
     setExportModalError(null);
@@ -1372,10 +1377,10 @@ export function CodexSessionManager() {
     setSelectedImportIds([]);
     setImportModalError(null);
     try {
-      const latestInstances = await refreshInstances();
+      const latestInstances = await refreshInstances({ throwOnError: true });
       if (!importPreviewActive.current) return;
       const targetCandidates = sortInstancesForDisplay(
-        latestInstances.length > 0 ? latestInstances : instances,
+        latestInstances,
         instanceSortField,
         instanceSortDirection,
       );
@@ -1404,7 +1409,7 @@ export function CodexSessionManager() {
     setImportModalError(null);
   };
 
-  useEscClose(showImportModal, handleCloseImportModal);
+  const importDialog = useDialogControls(showImportModal, handleCloseImportModal);
 
   const handleChangeImportTarget = async (targetInstanceId: string) => {
     setImportTargetInstanceId(targetInstanceId);
@@ -1620,10 +1625,7 @@ export function CodexSessionManager() {
     setSessionLocationError(null);
   };
 
-  useEscClose(
-    Boolean(sessionLocationTarget) && !openingSessionLocation,
-    handleCloseSessionLocationPicker,
-  );
+  const locationDialog = useDialogControls(Boolean(sessionLocationTarget), handleCloseSessionLocationPicker, !openingSessionLocation);
 
   const getImportStatusLabel = (item: CodexSessionImportPreviewItem): string => {
     if (item.status === 'ready') {
@@ -1661,10 +1663,18 @@ export function CodexSessionManager() {
     }
   };
 
+  const sessionNames = useMemo(
+    () => new Map(sessions.map((session) => [session.sessionId, session.title])),
+    [sessions],
+  );
+
   return (
     <section className="codex-session-manager">
       {sessionView === 'usage' ? (
-        <CodexSessionUsagePanel onBack={() => setSessionView('list')} />
+        <CodexSessionUsagePanel
+          onBack={() => setSessionView('list')}
+          sessionNames={sessionNames}
+        />
       ) : null}
       {sessionView === 'list' ? (
       <>
@@ -1676,6 +1686,7 @@ export function CodexSessionManager() {
               <Search size={14} />
               <input
                 type="text"
+                aria-label={t('codex.sessionManager.search.titlePlaceholder')}
                 value={titleSearchInput}
                 onChange={(event) => setTitleSearchInput(event.target.value)}
                 placeholder={t('codex.sessionManager.search.titlePlaceholder', '按标题搜索')}
@@ -1705,66 +1716,66 @@ export function CodexSessionManager() {
         </div>
         <div className="codex-session-manager__actions">
           <div className="codex-session-manager__action-group is-maintenance">
-            <button
-              className="btn btn-secondary codex-session-manager__action-button"
-              type="button"
-              onClick={() => void handleSyncSessions()}
-              disabled={syncing || syncingToInstance || repairingVisibility || deleting || loading || instanceCount < 2}
-              title={
-                instanceCount < 2
-                  ? t('codex.sessionManager.messages.syncNeedTwo', '至少需要两个实例才能同步会话')
-                  : t('codex.sessionManager.actions.syncSessions', '同步会话')
-              }
-            >
-              <RefreshCw size={14} className={syncing ? 'icon-spin' : undefined} />
-              {t('codex.sessionManager.actions.syncSessions', '同步会话')}
-            </button>
-            <button
-              className="btn btn-secondary codex-session-manager__action-button"
-              type="button"
-              onClick={() => void handleOpenImportModal()}
-              disabled={loading || syncing || syncingToInstance || repairingVisibility || deleting || exporting || importing || loadingImportPreview}
-            >
-              <Upload size={14} className={loadingImportPreview ? 'icon-spin' : undefined} />
-              {t('codex.sessionManager.actions.importSessions', '导入会话')}
-            </button>
-            <button
-              className="btn btn-secondary codex-session-manager__action-button"
-              type="button"
-              onClick={() => handleOpenRepair('visibility')}
-              disabled={repairingVisibility || loading || deleting || syncing || syncingToInstance || exporting}
-            >
-              <Eye size={14} />
-              {t('codex.sessionManager.actions.repairVisibility', '修复可见性')}
-            </button>
-            <button
-              className="btn btn-secondary codex-session-manager__action-button"
-              type="button"
-              onClick={() => handleOpenRepair('history')}
-              disabled={repairingVisibility || loading || deleting || syncing || syncingToInstance || exporting}
-            >
-              <Wrench size={14} />
-              {t('codex.sessionManager.actions.repairIndex')}
-            </button>
-            <button
-              className="btn btn-secondary codex-session-manager__action-button"
-              type="button"
-              onClick={() => void handleOpenRestoreModal()}
-              disabled={loading || syncing || syncingToInstance || repairingVisibility || deleting || restoring || purgingTrash}
-            >
-              <Trash2 size={14} />
-              {t('codex.sessionManager.actions.trash', '废纸篓')}
-            </button>
-            <button
-              className="btn btn-secondary codex-session-manager__action-button"
-              type="button"
-              onClick={() => void handleRefresh()}
-              disabled={loading || deleting || syncing || syncingToInstance || repairingVisibility}
-            >
-              <RefreshCw size={14} className={loading ? 'icon-spin' : undefined} />
-              {t('common.refresh', '刷新')}
-            </button>
+            <QuickActions variant="tools" scope="codex.sessions.tools">
+              <button data-quick="refresh"
+                className="btn btn-secondary codex-session-manager__action-button"
+                type="button"
+                onClick={() => void handleRefresh()}
+                disabled={loading || deleting || syncing || syncingToInstance || repairingVisibility}
+              >
+                <RefreshCw size={14} className={loading ? 'icon-spin' : undefined} />
+                {t('common.refresh', '刷新')}
+              </button>
+              <button data-quick="sync"
+                className="btn btn-secondary codex-session-manager__action-button"
+                type="button"
+                onClick={() => void handleSyncSessions()}
+                disabled={syncing || syncingToInstance || repairingVisibility || deleting || loading}
+                title={t('codex.sessionManager.actions.syncSessions', '同步会话')}
+              >
+                <ArrowLeftRight size={14} className={syncing ? 'icon-spin' : undefined} />
+                {t('codex.sessionManager.actions.syncSessions', '同步会话')}
+              </button>
+              <button data-quick="import"
+                className="btn btn-secondary codex-session-manager__action-button"
+                type="button"
+                onClick={() => void handleOpenImportModal()}
+                disabled={loading || syncing || syncingToInstance || repairingVisibility || deleting || exporting || importing || loadingImportPreview}
+              >
+                <Upload size={14} className={loadingImportPreview ? 'icon-spin' : undefined} />
+                {t('codex.sessionManager.actions.importSessions', '导入会话')}
+              </button>
+              <button data-quick="visibility"
+                className="btn btn-secondary codex-session-manager__action-button"
+                type="button"
+                onClick={() => handleOpenRepair('visibility')}
+                disabled={repairingVisibility || loading || deleting || syncing || syncingToInstance || exporting}
+              >
+                <Eye size={14} />
+                {t('codex.sessionManager.actions.repairVisibility', '修复可见性')}
+              </button>
+              <button data-quick="index"
+                className="btn btn-secondary codex-session-manager__action-button"
+                type="button"
+                onClick={() => handleOpenRepair('history')}
+                disabled={repairingVisibility || loading || deleting || syncing || syncingToInstance || exporting}
+              >
+                <Wrench size={14} />
+                {t('codex.sessionManager.actions.repairIndex')}
+              </button>
+              <button data-quick="trash"
+                className="btn btn-secondary codex-session-manager__action-button"
+                type="button"
+                onClick={() => void handleOpenRestoreModal()}
+                disabled={loading || syncing || syncingToInstance || repairingVisibility || deleting || restoring || purgingTrash}
+              >
+                <Trash2 size={14} />
+                {t('codex.sessionManager.actions.trash', '废纸篓')}
+              </button>
+            </QuickActions>
           </div>
+          <SessionNavigator groups={groupedSessions} headings={folderHeadings}
+              expanded={expandedGroups} setExpanded={setExpandedGroups} resolveLabel={resolveGroupLabel} />
           {allSessionIds.length > 0 && (
             <div className="codex-session-manager__action-group is-selection">
               <button
@@ -1793,42 +1804,44 @@ export function CodexSessionManager() {
                   </span>
                 </span>
               </button>
-              <button
-                className="btn btn-secondary codex-session-manager__action-button"
-                type="button"
-                onClick={() => void handleOpenSyncTargetModal()}
-                disabled={syncing || syncingToInstance || repairingVisibility || deleting || loading || exporting || selectedIds.length === 0}
-              >
-                <Copy size={14} className={syncingToInstance ? 'icon-spin' : undefined} />
-                {t('codex.sessionManager.actions.copyToInstance', '复制到实例')}
-                <span className="codex-session-manager__action-count" style={{ minWidth: `${String(allSessionIds.length).length + 2}ch` }}>
-                  ({selectedIds.length})
-                </span>
-              </button>
-              <button
-                className="btn btn-secondary codex-session-manager__action-button"
-                type="button"
-                onClick={() => void handleExportSessions()}
-                disabled={syncing || syncingToInstance || repairingVisibility || deleting || loading || loadingExportPreview || exporting || selectedIds.length === 0}
-              >
-                <Download size={14} className={loadingExportPreview || exporting ? 'icon-spin' : undefined} />
-                {t('codex.sessionManager.actions.exportSessions', '导出会话')}
-                <span className="codex-session-manager__action-count" style={{ minWidth: `${String(allSessionIds.length).length + 2}ch` }}>
-                  ({selectedIds.length})
-                </span>
-              </button>
-              <button
-                className="btn btn-danger codex-session-manager__action-button"
-                type="button"
-                onClick={() => void handleMoveToTrash()}
-                disabled={deleting || loading || syncing || syncingToInstance || repairingVisibility || selectedIds.length === 0}
-              >
-                <Trash2 size={14} />
-                {t('codex.sessionManager.actions.moveToTrash', '移到废纸篓')}
-                <span className="codex-session-manager__action-count" style={{ minWidth: `${String(allSessionIds.length).length + 2}ch` }}>
-                  ({selectedIds.length})
-                </span>
-              </button>
+              {(selectedIds.length > 0) && <QuickActions variant="tools" scope="codex.sessions.selection">
+                <button data-quick="copy"
+                  className="btn btn-secondary codex-session-manager__action-button"
+                  type="button"
+                  onClick={() => void handleOpenSyncTargetModal()}
+                  disabled={syncing || syncingToInstance || repairingVisibility || deleting || loading || exporting || selectedIds.length === 0}
+                >
+                  <Copy size={14} className={syncingToInstance ? 'icon-spin' : undefined} />
+                  {t('codex.sessionManager.actions.copyToInstance', '复制到实例')}
+                  <span className="codex-session-manager__action-count" style={{ minWidth: `${String(allSessionIds.length).length + 2}ch` }}>
+                    ({selectedIds.length})
+                  </span>
+                </button>
+                <button data-quick="export"
+                  className="btn btn-secondary codex-session-manager__action-button"
+                  type="button"
+                  onClick={() => void handleExportSessions()}
+                  disabled={syncing || syncingToInstance || repairingVisibility || deleting || loading || loadingExportPreview || exporting || selectedIds.length === 0}
+                >
+                  <Download size={14} className={loadingExportPreview || exporting ? 'icon-spin' : undefined} />
+                  {t('codex.sessionManager.actions.exportSessions', '导出会话')}
+                  <span className="codex-session-manager__action-count" style={{ minWidth: `${String(allSessionIds.length).length + 2}ch` }}>
+                    ({selectedIds.length})
+                  </span>
+                </button>
+                <button data-quick="delete" data-quick-menu
+                  className="btn btn-danger codex-session-manager__action-button"
+                  type="button"
+                  onClick={() => void handleMoveToTrash()}
+                  disabled={deleting || loading || syncing || syncingToInstance || repairingVisibility || selectedIds.length === 0}
+                >
+                  <Trash2 size={14} />
+                  {t('codex.sessionManager.actions.moveToTrash', '移到废纸篓')}
+                  <span className="codex-session-manager__action-count" style={{ minWidth: `${String(allSessionIds.length).length + 2}ch` }}>
+                    ({selectedIds.length})
+                  </span>
+                </button>
+              </QuickActions>}
             </div>
           )}
         </div>
@@ -1926,12 +1939,18 @@ export function CodexSessionManager() {
                     <Folder size={16} className="codex-session-folder__icon" />
                     <button
                       className="codex-session-folder__label"
+                      ref={node => {
+                        if (node) folderHeadings.current.set(group.cwd, node);
+                        else folderHeadings.current.delete(group.cwd);
+                      }}
+                      aria-expanded={isExpanded}
                       type="button"
                       onClick={() => toggleGroupExpanded(group.cwd)}
                       title={group.cwd}
                     >
                       {resolveGroupLabel(group.cwd, group.projectName)}
                     </button>
+                    <span className="workspace-folder-count">{group.sessions.length}</span>
                   </div>
                   <span className="codex-session-folder__time">
                     {formatRelativeTime(group.latestUpdatedAt, isZh)}
@@ -2023,9 +2042,9 @@ export function CodexSessionManager() {
 
       {showSyncTargetModal ? (
         <div className="modal-overlay">
-          <div className="modal codex-session-target-modal" onClick={(event) => event.stopPropagation()}>
+          <div {...targetDialog} aria-labelledby="codex-session-target-title" className="modal codex-session-target-modal" onClick={(event) => event.stopPropagation()}>
             <div className="modal-header">
-              <h2>{t('codex.sessionManager.targetModal.title', '复制到实例')}</h2>
+              <h2 id="codex-session-target-title">{t('codex.sessionManager.targetModal.title', '复制到实例')}</h2>
               <button
                 className="modal-close"
                 type="button"
@@ -2101,9 +2120,9 @@ export function CodexSessionManager() {
 
       {showExportModal ? (
         <div className="modal-overlay">
-          <div className="modal codex-session-export-modal" onClick={(event) => event.stopPropagation()}>
+          <div {...exportDialog} aria-labelledby="codex-session-export-title" className="modal codex-session-export-modal" onClick={(event) => event.stopPropagation()}>
             <div className="modal-header">
-              <h2>{t('codex.sessionManager.exportModal.title', '导出会话')}</h2>
+              <h2 id="codex-session-export-title">{t('codex.sessionManager.exportModal.title', '导出会话')}</h2>
               <button
                 className="modal-close"
                 type="button"
@@ -2310,7 +2329,7 @@ export function CodexSessionManager() {
                                   <span className="codex-session-export-row__meta" title={item.cwd}>
                                     {item.cwd}
                                   </span>
-                                  <span className="codex-session-export-row__meta">
+                                  <span className="codex-session-export-row__meta" title={item.sourceInstanceName}>
                                     {t('codex.sessionManager.exportModal.sourceInstance', {
                                       defaultValue: '来源：{{name}}',
                                       name: item.sourceInstanceName,
@@ -2378,9 +2397,9 @@ export function CodexSessionManager() {
 
       {showImportModal ? (
         <div className="modal-overlay">
-          <div className="modal codex-session-import-modal" onClick={(event) => event.stopPropagation()}>
+          <div {...importDialog} aria-labelledby="codex-session-import-title" className="modal codex-session-import-modal" onClick={(event) => event.stopPropagation()}>
             <div className="modal-header">
-              <h2>{t('codex.sessionManager.importModal.title', '导入会话')}</h2>
+              <h2 id="codex-session-import-title">{t('codex.sessionManager.importModal.title', '导入会话')}</h2>
               <button
                 className="modal-close"
                 type="button"
@@ -2438,11 +2457,13 @@ export function CodexSessionManager() {
                 </div>
               ) : null}
               {!loadingImportPreview && importSourceCwds.length > 0 ? (
-                <section className="codex-session-import-mappings">
+                <details className="codex-session-import-mappings">
+                  <summary>
+                    <ChevronRight size={15} aria-hidden="true" />
+                    <strong>{t('codex.sessionManager.importModal.cwdMappingTitle')}</strong>
+                    <span>{importSourceCwds.length}</span>
+                  </summary>
                   <div className="codex-session-import-mappings__intro">
-                    <strong>
-                      {t('codex.sessionManager.importModal.cwdMappingTitle', '项目路径映射（可选）')}
-                    </strong>
                     <p>
                       {t(
                         'codex.sessionManager.importModal.cwdMappingHint',
@@ -2485,7 +2506,7 @@ export function CodexSessionManager() {
                       </label>
                     ))}
                   </div>
-                </section>
+                </details>
               ) : null}
               {loadingImportPreview ? (
                 <div className="codex-session-restore-modal__empty">
@@ -2565,11 +2586,11 @@ export function CodexSessionManager() {
       {transferTask && showTransferModal ? (
         <div className="modal-overlay">
           <div
-            className={`modal codex-session-transfer-modal is-${transferTask.status}`}
+            {...transferDialog} aria-labelledby="codex-session-transfer-title" className={`modal codex-session-transfer-modal is-${transferTask.status}`}
             onClick={(event) => event.stopPropagation()}
           >
             <div className="modal-header">
-              <h2>{getTransferTitle(transferTask.operation)}</h2>
+              <h2 id="codex-session-transfer-title">{getTransferTitle(transferTask.operation)}</h2>
               <button
                 className="modal-close"
                 type="button"
@@ -2639,9 +2660,9 @@ export function CodexSessionManager() {
 
       {showRestoreModal ? (
         <div className="modal-overlay">
-          <div className="modal codex-session-restore-modal" onClick={(event) => event.stopPropagation()}>
+          <div {...restoreDialog} aria-labelledby="codex-session-restore-title" className="modal codex-session-restore-modal" onClick={(event) => event.stopPropagation()}>
             <div className="modal-header">
-              <h2>{t('codex.sessionManager.restoreModal.title', '废纸篓')}</h2>
+              <h2 id="codex-session-restore-title">{t('codex.sessionManager.restoreModal.title', '废纸篓')}</h2>
               <button
                 className="modal-close"
                 type="button"
@@ -2791,11 +2812,11 @@ export function CodexSessionManager() {
       {sessionLocationTarget ? (
         <div className="modal-overlay">
           <div
-            className="modal codex-session-location-modal"
+            {...locationDialog} aria-labelledby="codex-session-location-title" className="modal codex-session-location-modal"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="modal-header">
-              <h2>{t('codex.sessionManager.locationPicker.title', '选择实例')}</h2>
+              <h2 id="codex-session-location-title">{t('codex.sessionManager.locationPicker.title', '选择实例')}</h2>
               <button
                 className="modal-close"
                 type="button"

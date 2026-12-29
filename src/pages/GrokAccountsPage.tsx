@@ -1,14 +1,14 @@
+import { DialogFrame } from '../components/DialogFrame';
+import { buildGrokAccountPresentation } from '../presentation/platformAccountPresentation';
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CalendarDays,
   Check,
-  ChevronLeft,
   CircleAlert,
   Copy,
   FolderOpen,
   KeyRound,
   Play,
-  X,
 } from "lucide-react";
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
@@ -23,20 +23,17 @@ import {
   type CodebuddySuiteAccountsPlatformConfig,
 } from "../components/codebuddy-suite/CodebuddySuiteAccountsSharedView";
 import { useProviderAccountsPage } from "../hooks/useProviderAccountsPage";
-import { useEscClose } from "../hooks/useEscClose";
 import { useLaunchTerminalOptions } from "../hooks/useLaunchTerminalOptions";
 import * as grokInstanceService from "../services/grokInstanceService";
 import * as grokService from "../services/grokService";
 import { useGrokAccountStore } from "../stores/useGrokAccountStore";
+import { getGrokPlanPresentation } from "../presentation/providerPlanBadge";
 import { APIKEY_FUN_PREFILL_EVENT, consumeApiKeyFunPrefill } from "../utils/apiKeyFunPrefill";
 import { resolveApiKeyFunGrokModel } from "../utils/apikeyFunClientConfigs";
 import {
   formatGrokQuotaResetTime,
   formatGrokQuotaUsedTotal,
   getGrokAccountDisplayEmail,
-  getGrokPlanBadge,
-  getGrokPlanBadgeClass,
-  getGrokPlanRawValue,
   getGrokQuotaClass,
   getGrokQuotaGroups,
   getGrokQuotaSummaryItems,
@@ -134,7 +131,6 @@ export function GrokAccountsPage() {
   const [reauthTargetAccount, setReauthTargetAccount] =
     useState<GrokAccount | null>(null);
 
-  useEscClose(!!launchModal, () => setLaunchModal(null));
 
   const page = useProviderAccountsPage<GrokAccount>({
     platformKey: "grok",
@@ -544,6 +540,9 @@ export function GrokAccountsPage() {
 
   const renderGrokQuotaSection = useCallback(
     (account: GrokAccount, variant: "card" | "table") => {
+      if (account.auth_mode === "cursor") {
+        return <div className="quota-empty">{t("grok.cursorSession")}</div>;
+      }
       const items = getGrokQuotaSummaryItems(
         account,
         t as (key: string, defaultValue?: string) => string,
@@ -847,6 +846,7 @@ export function GrokAccountsPage() {
   const platformConfig: CodebuddySuiteAccountsPlatformConfig<GrokAccount> = {
     pageClassName: "grok-accounts-page",
     quickSettingsType: "grok",
+    presentForComparison: buildGrokAccountPresentation,
     searchPlaceholderKey: "grok.search",
     searchPlaceholderDefault: "搜索 Grok CLI 账号...",
     flowNotice: {
@@ -1036,11 +1036,7 @@ export function GrokAccountsPage() {
     importLocalClientKey: "grok.import.localClient",
     importLocalClientDefault: "从本机 Grok CLI 导入",
     getDisplayEmail: getGrokAccountDisplayEmail,
-    getPlanBadge: (account) =>
-      getGrokPlanBadge(account) || t("common.none", "暂无"),
-    getPlanBadgeTitle: (account) =>
-      getGrokPlanRawValue(account) || t("common.none", "暂无"),
-    getPlanBadgeClass: getGrokPlanBadgeClass,
+    getPlanBadge: getGrokPlanPresentation,
     getSearchText: (account) =>
       [
         getGrokAccountDisplayEmail(account),
@@ -1051,7 +1047,7 @@ export function GrokAccountsPage() {
         account.api_base_url,
         account.api_model,
         account.quota?.subscriptionStatus,
-        getGrokPlanBadge(account) || t("common.none", "暂无"),
+        getGrokPlanPresentation(account, t).label,
       ]
         .filter(Boolean)
         .join(" "),
@@ -1088,28 +1084,9 @@ export function GrokAccountsPage() {
       )}
       {launchModal && (
         <div className="modal-overlay">
-          <div
-            className="modal modal-lg"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="modal-header">
-              <button
-                className="btn btn-secondary icon-only"
-                onClick={() => setLaunchModal(null)}
-                title={t("common.back", "返回")}
-                aria-label={t("common.back", "返回")}
-              >
-                <ChevronLeft size={14} />
-              </button>
-              <h2>{t("grok.instances.launchDialogTitle", "启动实例")}</h2>
-              <button
-                className="modal-close"
-                onClick={() => setLaunchModal(null)}
-                aria-label={t("common.close", "关闭")}
-              >
-                <X />
-              </button>
-            </div>
+          <DialogFrame className="modal modal-lg"
+            title={t("grok.instances.launchDialogTitle", "启动实例")}
+            onClose={() => setLaunchModal(null)}>
             <div className="modal-body">
               <div className="add-status success">
                 <Check size={16} />
@@ -1247,7 +1224,7 @@ export function GrokAccountsPage() {
                   : t("grok.instances.runInTerminal", "终端执行")}
               </button>
             </div>
-          </div>
+          </DialogFrame>
         </div>
       )}
     </div>

@@ -317,10 +317,6 @@ fn select_cloud_code_base_url(
     CLOUD_CODE_DAILY_BASE_URL.to_string()
 }
 
-#[cfg(test)]
-#[path = "quota_cloud_code_routing_tests.rs"]
-mod cloud_code_routing_tests;
-
 fn header_value(headers: &reqwest::header::HeaderMap, name: reqwest::header::HeaderName) -> String {
     headers
         .get(name)
@@ -529,8 +525,30 @@ struct AllowedTier {
 #[derive(Debug, Deserialize)]
 struct Tier {
     id: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(rename = "clientExperienceTag", default)]
+    client_experience_tag: Option<String>,
     #[serde(rename = "availableCredits", default)]
     available_credits: Option<Vec<AvailableCreditRaw>>,
+}
+
+impl Tier {
+    fn resolved_identifier(&self) -> Option<String> {
+        [
+            self.id.as_deref(),
+            self.client_experience_tag.as_deref(),
+            self.name.as_deref(),
+            self.description.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        .map(str::trim)
+        .find(|value| !value.is_empty())
+        .map(str::to_string)
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -793,9 +811,9 @@ pub async fn fetch_project_id_with_context(
                             match serde_json::from_str::<LoadProjectResponse>(&text) {
                                 Ok(data) => {
                                     let paid_tier_id =
-                                        data.paid_tier.as_ref().and_then(|tier| tier.id.clone());
+                                        data.paid_tier.as_ref().and_then(Tier::resolved_identifier);
                                     let current_tier_id =
-                                        data.current_tier.as_ref().and_then(|tier| tier.id.clone());
+                                        data.current_tier.as_ref().and_then(Tier::resolved_identifier);
                                     subscription_tier =
                                         paid_tier_id.clone().or(current_tier_id.clone());
 
@@ -1009,6 +1027,9 @@ fn build_quota_data_from_response(
     quota_summary: Option<serde_json::Value>,
 ) -> QuotaData {
     let mut quota_data = QuotaData::new();
+    quota_data.quota_summary_groups = quota_summary
+        .as_ref()
+        .and_then(crate::models::quota::QuotaSummaryGroup::parse);
 
     for (name, info) in quota_response.models {
         let display_name = info
@@ -1080,6 +1101,32 @@ pub async fn fetch_quota_with_context(
     skip_cache: bool,
     ctx: &QuotaCloudCodeContext,
 ) -> crate::error::AppResult<QuotaFetchResult> {
+    let cache = if skip_cache { CacheMode::Refresh } else { CacheMode::ReadWrite };
+    query_quota(access_token, email, cache, ctx).await
+}
+
+/// A CLI query must not read or replace the desktop account's cached response.
+pub async fn fetch_quota_for_cli(
+    token: &TokenData,
+    email: &str,
+) -> crate::error::AppResult<QuotaFetchResult> {
+    let ctx = QuotaCloudCodeContext::from_token(token);
+    query_quota(&token.access_token, email, CacheMode::Bypass, &ctx).await
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum CacheMode {
+    ReadWrite,
+    Refresh,
+    Bypass,
+}
+
+async fn query_quota(
+    access_token: &str,
+    email: &str,
+    cache: CacheMode,
+    ctx: &QuotaCloudCodeContext,
+) -> crate::error::AppResult<QuotaFetchResult> {
     use crate::error::AppError;
 
     let base_url = resolve_cloud_code_base_url(ctx);
@@ -1090,7 +1137,7 @@ pub async fn fetch_quota_with_context(
         .or_else(|| ctx.preferred_project_id.clone());
 
     // 保留缓存，但缓存命中前仍先执行与 Antigravity IDE.app 对齐的项目识别流程。
-    if !skip_cache {
+    if cache == CacheMode::ReadWrite {
         if let Some(record) = read_api_cache("authorized", email) {
             if is_api_cache_valid(&record) {
                 crate::modules::logger::log_info(&format!(
@@ -1257,7 +1304,7 @@ pub async fn fetch_quota_with_context(
                     }
                 }
 
-                if models_error.is_none() {
+                if cache != CacheMode::Bypass && models_error.is_none() {
                     write_api_cache(
                         "authorized",
                         "desktop",

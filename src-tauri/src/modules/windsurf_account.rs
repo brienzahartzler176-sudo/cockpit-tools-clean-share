@@ -109,15 +109,6 @@ pub fn touch_last_used(account_id: &str) -> Result<(), String> {
     save_account_file_indexed(&account, &mut index)
 }
 
-fn delete_account_file(account_id: &str) -> Result<(), String> {
-    let path = get_accounts_dir()?.join(format!("{}.json", account_id));
-    if path.exists() {
-        crate::modules::atomic_write::remove_file_locked(&path)
-            .map_err(|e| format!("删除账号文件失败: {}", e))?;
-    }
-    Ok(())
-}
-
 fn index_store() -> Result<crate::modules::antigravity_account_index_store::IndexStore<WindsurfAccountIndex>, String> {
     crate::modules::provider_account_index::store(&get_accounts_index_path()?)
 }
@@ -659,7 +650,7 @@ pub fn list_accounts_checked() -> Result<Vec<WindsurfAccount>, String> {
     Ok(accounts)
 }
 
-pub fn upsert_account(payload: WindsurfOAuthCompletePayload) -> Result<WindsurfAccount, String> {
+pub fn upsert_account(mut payload: WindsurfOAuthCompletePayload) -> Result<WindsurfAccount, String> {
     let _lock = WINDSURF_ACCOUNT_INDEX_LOCK
         .lock()
         .map_err(|_| "获取 Windsurf 账号锁失败".to_string())?;
@@ -687,6 +678,11 @@ pub fn upsert_account(payload: WindsurfOAuthCompletePayload) -> Result<WindsurfA
         .unwrap_or(generated_id);
 
     let existing = load_account(&account_id);
+    if payload.windsurf_token_type.as_deref() == Some(windsurf_oauth::DEVIN_DESKTOP_SESSION_TYPE) {
+        if let Some(account) = existing.as_ref() {
+            merge_refresh_payload_with_existing(account, &mut payload);
+        }
+    }
     let tags = existing.as_ref().and_then(|acc| acc.tags.clone());
     let created_at = existing.as_ref().map(|acc| acc.created_at).unwrap_or(now);
 
@@ -747,57 +743,63 @@ pub fn upsert_account(payload: WindsurfOAuthCompletePayload) -> Result<WindsurfA
     Ok(account)
 }
 
+#[path = "windsurf_launch.rs"]
+mod launch;
+pub(crate) use launch::{prepare_windsurf_launch, schedule_devin_details};
+
 async fn refresh_account_token_once(account_id: &str) -> Result<WindsurfAccount, String> {
-    let started_at = Instant::now();
-    let mut account = load_account(account_id).ok_or_else(|| "账号不存在".to_string())?;
-    logger::log_info(&format!(
-        "[Windsurf Refresh] 开始刷新账号: id={}, login={}",
-        account.id, account.github_login
-    ));
-    merge_local_auth_status_into_account(&mut account);
-    let mut payload = match windsurf_oauth::refresh_payload_for_account(&account).await {
-        Ok(value) => value,
-        Err(err) => {
-            logger::log_warn(&format!(
-                "[Windsurf Refresh] 刷新失败: id={}, login={}, error={}",
-                account.id, account.github_login, err
-            ));
-            return Err(err);
-        }
-    };
-    let preserved_quota = merge_refresh_payload_with_existing(&account, &mut payload);
-    if preserved_quota {
-        logger::log_warn(&format!(
-            "[Windsurf Refresh] 未获取到有效配额快照，保留旧配额: id={}, login={}",
+    crate::modules::platform_account_proxy::with_route("windsurf", account_id, async {
+        let started_at = Instant::now();
+        let mut account = load_account(account_id).ok_or_else(|| "账号不存在".to_string())?;
+        logger::log_info(&format!(
+            "[Windsurf Refresh] 开始刷新账号: id={}, login={}",
             account.id, account.github_login
         ));
-    }
-    let tags = account.tags.clone();
-    let created_at = account.created_at;
-    apply_payload(&mut account, payload);
-    account.tags = tags;
-    account.created_at = created_at;
-    let refreshed_at = now_ts();
-    if !preserved_quota {
-        account.quota_query_last_error = None;
-        account.quota_query_last_error_at = None;
-        account.usage_updated_at = Some(refreshed_at);
-    } else {
-        account.quota_query_last_error = Some("未获取到有效配额快照，已保留旧配额缓存".to_string());
-        account.quota_query_last_error_at = Some(chrono::Utc::now().timestamp_millis());
-    }
-    account.last_used = refreshed_at;
+        merge_local_auth_status_into_account(&mut account);
+        let mut payload = match windsurf_oauth::refresh_payload_for_account(&account).await {
+            Ok(value) => value,
+            Err(err) => {
+                logger::log_warn(&format!(
+                    "[Windsurf Refresh] 刷新失败: id={}, login={}, error={}",
+                    account.id, account.github_login, err
+                ));
+                return Err(err);
+            }
+        };
+        let preserved_quota = merge_refresh_payload_with_existing(&account, &mut payload);
+        if preserved_quota {
+            logger::log_warn(&format!(
+                "[Windsurf Refresh] 未获取到有效配额快照，保留旧配额: id={}, login={}",
+                account.id, account.github_login
+            ));
+        }
+        let tags = account.tags.clone();
+        let created_at = account.created_at;
+        apply_payload(&mut account, payload);
+        account.tags = tags;
+        account.created_at = created_at;
+        let refreshed_at = now_ts();
+        if !preserved_quota {
+            account.quota_query_last_error = None;
+            account.quota_query_last_error_at = None;
+            account.usage_updated_at = Some(refreshed_at);
+        } else {
+            account.quota_query_last_error = Some("未获取到有效配额快照，已保留旧配额缓存".to_string());
+            account.quota_query_last_error_at = Some(chrono::Utc::now().timestamp_millis());
+        }
+        account.last_used = refreshed_at;
 
-    let updated = account.clone();
-    upsert_account_record(account)?;
-    logger::log_info(&format!(
-        "[Windsurf Refresh] 刷新完成: id={}, login={}, preserved_quota={}, elapsed={}ms",
-        updated.id,
-        updated.github_login,
-        preserved_quota,
-        started_at.elapsed().as_millis()
-    ));
-    Ok(updated)
+        let updated = account.clone();
+        upsert_account_record(account)?;
+        logger::log_info(&format!(
+            "[Windsurf Refresh] 刷新完成: id={}, login={}, preserved_quota={}, elapsed={}ms",
+            updated.id,
+            updated.github_login,
+            preserved_quota,
+            started_at.elapsed().as_millis()
+        ));
+        Ok(updated)
+    }).await
 }
 
 pub async fn refresh_account_token(account_id: &str) -> Result<WindsurfAccount, String> {
@@ -866,33 +868,44 @@ pub async fn refresh_all_tokens() -> Result<Vec<(String, Result<WindsurfAccount,
 }
 
 pub fn remove_account(account_id: &str) -> Result<(), String> {
-    let _lock = WINDSURF_ACCOUNT_INDEX_LOCK
-        .lock()
-        .map_err(|_| "获取 Windsurf 账号锁失败".to_string())?;
-    let _storage_lock = index_store()?.lock_writes()?;
-    let mut index = load_account_index_checked()?;
-    index.accounts.retain(|item| item.id != account_id);
-    index.identity_revision = index.identity_revision.wrapping_add(1);
-    index.identity_maintenance_version = 0;
-    save_account_index(&index)?;
-    delete_account_file(account_id)?;
-    Ok(())
+    remove_accounts(&[account_id.to_string()])
 }
 
 pub fn remove_accounts(account_ids: &[String]) -> Result<(), String> {
-    for id in account_ids {
-        remove_account(id)?;
-    }
-    Ok(())
+    crate::modules::provider_account_deletion::remove(
+        &WINDSURF_ACCOUNT_INDEX_LOCK,
+        index_store()?,
+        account_ids,
+        |ids| {
+            let mut index = load_account_index_checked()?;
+            index
+                .accounts
+                .retain(|item| !ids.contains(item.id.as_str()));
+            index.identity_revision = index.identity_revision.wrapping_add(1);
+            index.identity_maintenance_version = 0;
+            Ok(index)
+        },
+    )
 }
 
 pub fn update_account_tags(account_id: &str, tags: Vec<String>) -> Result<WindsurfAccount, String> {
-    let mut account = load_account(account_id).ok_or_else(|| "账号不存在".to_string())?;
-    account.tags = Some(tags);
-    account.last_used = now_ts();
-    let updated = account.clone();
-    upsert_account_record(account)?;
-    Ok(updated)
+    let _lock = WINDSURF_ACCOUNT_INDEX_LOCK
+        .lock()
+        .map_err(|_| "获取账号写入锁失败")?;
+    let _storage_lock = index_store()?.lock_writes()?;
+    let mut index = load_account_index_checked()?;
+    if !index.accounts.iter().any(|row| row.id == account_id) {
+        return Err("账号不存在".into());
+    }
+    let account: WindsurfAccount = crate::modules::secure_account_storage::update_stored_tags(
+        &get_accounts_dir()?.join(format!("{account_id}.json")),
+        "windsurf",
+        account_id,
+        Some(tags),
+    )?;
+    refresh_summary(&mut index, &account);
+    save_account_index(&index)?;
+    Ok(account)
 }
 
 pub fn import_from_json(json_content: &str) -> Result<Vec<WindsurfAccount>, String> {
@@ -913,12 +926,12 @@ pub fn import_from_json(json_content: &str) -> Result<Vec<WindsurfAccount>, Stri
     Err("无法解析 JSON 内容".to_string())
 }
 
-pub fn export_accounts(account_ids: &[String]) -> Result<String, String> {
-    let accounts: Vec<WindsurfAccount> = account_ids
-        .iter()
-        .filter_map(|id| load_account(id))
-        .collect();
-    serde_json::to_string_pretty(&accounts).map_err(|e| format!("序列化失败: {}", e))
+pub fn export_accounts(
+    account_ids: &[String],
+) -> Result<crate::modules::account_export::Report, String> {
+    crate::modules::account_export::collect(account_ids, load_account, |account| {
+        (&account.id, true)
+    })
 }
 
 fn windsurf_state_db_candidates() -> Result<Vec<PathBuf>, String> {

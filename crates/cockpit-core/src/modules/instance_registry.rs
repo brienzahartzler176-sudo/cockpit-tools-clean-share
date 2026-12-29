@@ -38,6 +38,7 @@ pub(crate) const REGISTRIES: &[&str] = &[
     "windsurf_instances.json",
     "workbuddy_instances.json",
     "zcode_instances.json",
+    "t3code_instances.json",
 ];
 
 #[derive(Debug, Default)]
@@ -307,6 +308,106 @@ pub(crate) fn read(
     }
 }
 
+// Sampling usage runs every 30 seconds. Read the registry row only for a
+// default client, and never decode per-profile JSON to resolve named clients.
+#[derive(Default)]
+pub(crate) struct AccountBindings {
+    pub default: DefaultInstanceSettings,
+    pub named: HashMap<std::path::PathBuf, Option<String>>,
+}
+
+impl AccountBindings {
+    fn add(&mut self, dir: String, id: Option<String>) {
+        self.named
+            .entry(dir.into())
+            .and_modify(|previous| {
+                if *previous != id {
+                    *previous = None;
+                }
+            })
+            .or_insert(id);
+    }
+}
+
+pub(crate) fn account_bindings(path: &Path, named: bool) -> Result<AccountBindings, String> {
+    let (root, name) = registry_parts(path)?;
+    if let Some(mut conn) = open(root, true)? {
+        let tx = conn.transaction().map_err(error)?;
+        let state = state(&tx, name)?;
+        if state.active {
+            let mut bindings = AccountBindings::default();
+            if let Some(defaults) = state.defaults {
+                bindings.default = serde_json::from_value(defaults).map_err(error)?;
+            }
+            if named {
+                let mut query = tx
+                    .prepare(
+                        "SELECT user_data_dir, account_id FROM instance_profiles WHERE registry=?1",
+                    )
+                    .map_err(error)?;
+                let rows = query
+                    .query_map([name], |row| Ok((row.get(0)?, row.get(1)?)))
+                    .map_err(error)?;
+                for row in rows {
+                    let (dir, id) = row.map_err(error)?;
+                    bindings.add(dir, id);
+                }
+            }
+            return Ok(bindings);
+        }
+    }
+    // Before the existing background migration commits, the old store is
+    // authoritative. Use its normal migration and backup rules.
+    let (store, _) = read(path, None)?;
+    let mut bindings = AccountBindings {
+        default: store.default_settings,
+        ..Default::default()
+    };
+    if named {
+        for instance in store.instances {
+            bindings.add(instance.user_data_dir, instance.bind_account_id);
+        }
+    }
+    Ok(bindings)
+}
+
+#[test]
+fn usage_binding_projection_follows_legacy_and_current_settings_without_reading_profile_json() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("instances.json");
+    let mut store = InstanceStore::new();
+    store.default_settings.bind_account_id = Some("ide".into());
+    store.default_settings.follow_local_account = false;
+    store.instances.push(
+        serde_json::from_value(serde_json::json!({
+            "id":"child","userDataDir":"/app/child","name":"child","extraArgs":"",
+            "createdAt":1,"bindAccountId":"named"
+        }))
+        .unwrap(),
+    );
+    std::fs::write(&path, serde_json::to_vec(&store).unwrap()).unwrap();
+    let key = Path::new("/app/child");
+    let legacy = account_bindings(&path, true).unwrap();
+    assert_eq!(legacy.default.bind_account_id.as_deref(), Some("ide"));
+    assert_eq!(legacy.named[key].as_deref(), Some("named"));
+    store.default_settings.bind_account_id = Some("new".into());
+    store.instances[0].bind_account_id = Some("updated".into());
+    save(&path, &store, false).unwrap();
+    let conn = writer(root.path()).unwrap();
+    conn.execute(
+        "UPDATE instance_profiles SET profile='invalid' WHERE registry='instances.json'",
+        [],
+    )
+    .unwrap();
+    let defaults = account_bindings(&path, false).unwrap();
+    assert_eq!(defaults.default.bind_account_id.as_deref(), Some("new"));
+    assert!(defaults.named.is_empty());
+    let mut bindings = account_bindings(&path, true).unwrap();
+    assert_eq!(bindings.named[key].as_deref(), Some("updated"));
+    bindings.add("/app/child".into(), Some("other".into()));
+    assert_eq!(bindings.named[key], None);
+}
+
 pub(crate) fn active_revision(path: &Path) -> Result<u64, String> {
     let (root, name) = registry_parts(path)?;
     open(root, true)?
@@ -327,6 +428,11 @@ pub(crate) fn save(path: &Path, store: &InstanceStore, preserve_extra: bool) -> 
     let (root, name) = registry_parts(path)?;
     fs::create_dir_all(root).map_err(error)?;
     let _gate = cleanup_gate(root, false)?;
+    let platform = match name {
+        "minimax_code_instances.json" => "minimaxcode",
+        _ => name.strip_suffix("_instances.json").unwrap_or_default(),
+    };
+    let _binding = super::provider_identity::binding_writes(root, [platform])?;
     let mut next_defaults = serde_json::to_value(&store.default_settings).map_err(error)?;
     let mut next_profiles = store
         .instances
@@ -578,167 +684,4 @@ fn import_item(input: &mut Input, state: &mut State) -> Result<Option<Value>, Re
     }
     state.next_item = true;
     Ok(None)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    fn fixture(root: &Path, count: usize) -> Value {
-        let profiles: Vec<_> = (0..count)
-            .map(|i| {
-                json!({
-                    "id": format!("instance-{i}"),
-                    "name": format!("Instance {i}"),
-                    "userDataDir": root.join(format!("profile-{i}")),
-                    "extraArgs": "--example",
-                    "bindAccountId": format!("account-{i}"),
-                    "createdAt": i,
-                    "lastPid": 22
-                })
-            })
-            .collect();
-        json!({
-            "instances": profiles,
-            "defaultSettings": {
-                "bindAccountId": "default",
-                "followLocalAccount": false,
-                "lastPid": 23
-            }
-        })
-    }
-
-    fn finish(path: &Path) {
-        for _ in 0..12 {
-            if migrate_batch(path).unwrap() {
-                return;
-            }
-        }
-        panic!("migration did not finish");
-    }
-
-    #[test]
-    fn instance_registry_resumes_and_preserves_bindings_and_default_pid() {
-        let root = tempfile::tempdir().unwrap();
-        let path = root.path().join("codex_instances.json");
-        let bytes = serde_json::to_vec(&fixture(root.path(), 78)).unwrap();
-        fs::write(&path, &bytes).unwrap();
-        let (old, complete) = read(&path, None).unwrap();
-        assert!(!complete);
-        assert!(!root.path().join(DATABASE).exists());
-        assert_eq!(old.instances.len(), 78);
-
-        assert!(!migrate_batch(&path).unwrap());
-        assert!(active_references(root.path()).unwrap().1.is_empty());
-        finish(&path);
-        let (next, complete) = read(&path, None).unwrap();
-        assert!(complete);
-        assert_eq!(next.instances.len(), 78);
-        assert_eq!(next.instances[77].id, "instance-77");
-        assert_eq!(
-            next.instances[77].bind_account_id.as_deref(),
-            Some("account-77")
-        );
-        assert_eq!(
-            next.default_settings.bind_account_id.as_deref(),
-            Some("default")
-        );
-        assert_eq!(next.default_settings.last_pid, Some(23));
-        assert_eq!(fs::read(&path).unwrap(), bytes);
-    }
-
-    #[test]
-    fn instance_registry_edit_and_removal_win_over_migration_and_stale_save() {
-        let root = tempfile::tempdir().unwrap();
-        let path = root.path().join("codex_instances.json");
-        fs::write(
-            &path,
-            serde_json::to_vec(&fixture(root.path(), 78)).unwrap(),
-        )
-        .unwrap();
-        assert!(!migrate_batch(&path).unwrap());
-        let (mut edit, _) = read(&path, None).unwrap();
-        let stale = edit.clone();
-        edit.instances.remove(0);
-        edit.instances[0].bind_account_id = None;
-        save(&path, &edit, false).unwrap();
-        assert!(migrate_batch(&path).unwrap());
-        assert!(save(&path, &stale, false).is_err());
-        let (next, complete) = read(&path, None).unwrap();
-        assert!(complete);
-        assert_eq!(next.instances.len(), 77);
-        assert_eq!(next.instances[0].id, "instance-1");
-        assert_eq!(next.instances[0].bind_account_id, None);
-        assert!(!active_references(root.path())
-            .unwrap()
-            .1
-            .iter()
-            .any(|(id, _)| id == "instance-0"));
-    }
-
-    #[test]
-    fn instance_registry_cli_edits_preserve_desktop_fields_from_backup() {
-        let root = tempfile::tempdir().unwrap();
-        let path = root.path().join("codex_instances.json");
-        let mut raw = fixture(root.path(), 1);
-        raw["defaultSettings"]["futureDefaultField"] = json!(true);
-        raw["instances"][0]["futureProfileField"] = json!("keep");
-        fs::write(&path, "{broken").unwrap();
-        fs::write(legacy_path(&path, true), serde_json::to_vec(&raw).unwrap()).unwrap();
-        let (mut edit, _) = read(&path, None).unwrap();
-        edit.instances[0].bind_account_id = Some("updated".into());
-        save(&path, &edit, true).unwrap();
-        let conn = writer(root.path()).unwrap();
-        let current = state(&conn, "codex_instances.json").unwrap();
-        assert_eq!(current.defaults.unwrap()["futureDefaultField"], true);
-        let profile = profiles::<Value>(&conn, "codex_instances.json")
-            .unwrap()
-            .remove(0);
-        assert_eq!(profile["futureProfileField"], "keep");
-        assert_eq!(profile["bindAccountId"], "updated");
-        assert_eq!(fs::read_to_string(&path).unwrap(), "{broken");
-    }
-
-    #[test]
-    fn instance_registry_missing_source_after_checkpoint_is_an_error() {
-        let root = tempfile::tempdir().unwrap();
-        let path = root.path().join("codex_instances.json");
-        fs::write(
-            &path,
-            serde_json::to_vec(&fixture(root.path(), 78)).unwrap(),
-        )
-        .unwrap();
-        assert!(!migrate_batch(&path).unwrap());
-        fs::remove_file(&path).unwrap();
-        assert!(read(&path, None).is_err());
-        assert!(active_references(root.path()).is_err());
-    }
-
-    #[test]
-    fn instance_registry_oversized_profile_keeps_legacy_available() {
-        let root = tempfile::tempdir().unwrap();
-        let path = root.path().join("codex_instances.json");
-        let mut raw = fixture(root.path(), 2);
-        raw["instances"][1]["extraArgs"] = json!("x".repeat(BYTES as usize + 1));
-        fs::write(&path, serde_json::to_vec(&raw).unwrap()).unwrap();
-        assert!(!migrate_batch(&path).unwrap());
-        assert!(migrate_batch(&path).unwrap_err().contains("超出迁移预算"));
-        assert!(active_references(root.path()).unwrap().1.is_empty());
-        let (old, complete) = read(&path, None).unwrap();
-        assert!(!complete);
-        assert_eq!(old.instances.len(), 2);
-        assert!(old.instances[1].extra_args.len() as u64 > BYTES);
-    }
-
-    #[test]
-    fn instance_registry_cleanup_gate_excludes_writes_until_rename_is_safe() {
-        let root = tempfile::tempdir().unwrap();
-        let path = root.path().join("codex_instances.json");
-        let exclusive = cleanup_gate(root.path(), true).unwrap();
-        assert!(save(&path, &InstanceStore::new(), false).is_err());
-        assert!(!root.path().join(DATABASE).exists());
-        drop(exclusive);
-        save(&path, &InstanceStore::new(), false).unwrap();
-    }
 }

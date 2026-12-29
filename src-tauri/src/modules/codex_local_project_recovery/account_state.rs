@@ -2,6 +2,7 @@
 //! Only projects and user threads verified in this profile's SQLite registry are
 //! shared. Remote/cloud state and account atoms stay in their original scope.
 use super::*;
+use crate::modules::{ssh_server_desktop_state as desktop_state, ssh_server_identity as identity};
 use sha2::{Digest, Sha256};
 #[path = "account_state_ssh.rs"]
 mod ssh;
@@ -116,6 +117,7 @@ fn local_view(
     let mut current_server_ids = HashMap::new();
     let mut presentation_projects = Vec::new();
     let mut server_to_legacy = HashMap::new();
+    let mut backed_locals = HashMap::new();
     let mut blocked = HashSet::new();
     let mut by_source = Vec::new();
     let mut nonlocal_threads = HashSet::new();
@@ -173,8 +175,9 @@ fn local_view(
     let registry = projects
         .iter()
         .filter_map(|project| {
-            if cloud(&project.metadata)
-                || project.roots.is_empty()
+            // Newer Desktop builds can attach a ChatGPT backing to a local
+            // registry row. Its metadata is never copied into another scope.
+            if project.roots.is_empty()
                 || project
                     .roots
                     .iter()
@@ -212,7 +215,9 @@ fn local_view(
                 candidates.push((source_index, *entry));
                 continue;
             }
-            if root_counts[&roots] != 1 {
+            // A backed row requires an exact local ID mapping and identical
+            // roots in local-projects. A directory match alone proves nothing.
+            if cloud(&project.metadata) || root_counts[&roots] != 1 {
                 continue;
             }
             let mut matches = entries.filter(|(id, _)| {
@@ -246,6 +251,17 @@ fn local_view(
                             .is_some_and(|mapped| mapped.as_str() != Some(project.id.as_str()))
                 })
         {
+            continue;
+        }
+        if cloud(&project.metadata) {
+            // Only restore the verified local folder entry. No source cloud
+            // metadata, account-specific presentation, or inferred assignments.
+            recovered.insert(legacy.to_string(), json!({
+                "id": legacy, "rootPaths": project.roots, "name": entry["name"],
+                "createdAt": project.created, "updatedAt": project.updated
+            }));
+            aliases.insert(legacy, legacy);
+            backed_locals.insert(project.id.as_str(), legacy);
             continue;
         }
         for (source_index, (alias, _)) in candidates {
@@ -303,7 +319,14 @@ fn local_view(
             continue;
         }
         let legacy = if let Some(server) = &thread.project {
-            server_to_legacy.get(server.as_str())
+            server_to_legacy.get(server.as_str()).or_else(|| {
+                backed_locals.get(server.as_str()).filter(|legacy| {
+                    explicit_assignments.get(thread.id.as_str()).is_some_and(|item|
+                        item["projectKind"] == "local" && item["projectId"] == **legacy)
+                        && thread.cwd.as_deref().is_some_and(|dir|
+                            root_set(&recovered[**legacy]["rootPaths"]).contains(&path_key(dir)))
+                })
+            })
         } else {
             explicit_assignments
                 .get(thread.id.as_str())
@@ -423,13 +446,32 @@ fn merge_local_pins(
 }
 
 // Add verified local entries; existing target cloud/remote entries and settings win.
-fn merge_local(target: &mut Value, view: &Value) {
+fn merge_local(home: &Path, target: &mut Value, view: &Value) {
     for key in [PINNED_PROJECTS, PROJECT_APPEARANCES, THREAD_ORDERS, PINNED_THREADS, PROJECTLESS_THREADS] {
         if let Some(value) = view.get(key) {
             target[key] = value.clone();
         }
     }
-    for key in ["local-projects", ASSIGN, HOSTS] {
+    // The legacy archive can still name the project from the last time this
+    // account was open. Only replace it for two verified local registry IDs.
+    let verified = &view[MAP][format!("local:{}", home.display())];
+    let mut assignments = object(&target[ASSIGN]);
+    for (id, entry) in object(&view[ASSIGN]) {
+        if let Some(previous) = assignments.get(&id) {
+            let local = |value: &Value| {
+                value["projectKind"] == "local"
+                    && value["projectId"]
+                        .as_str()
+                        .is_some_and(|project| verified.get(project).is_some())
+            };
+            if previous["projectId"] == entry["projectId"] || !local(previous) || !local(&entry) {
+                continue;
+            }
+        }
+        assignments.insert(id, entry);
+    }
+    set_map(target, ASSIGN, assignments);
+    for key in ["local-projects", HOSTS] {
         let mut entries = object(&target[key]);
         for (id, entry) in object(&view[key]) {
             entries.entry(id).or_insert(entry);
@@ -463,16 +505,41 @@ fn merge_local(target: &mut Value, view: &Value) {
 /// Native Desktop clears top-level groups during its constructor, so restore the
 /// target owner *and* its globals together, before the existing quick repair.
 pub(crate) fn prepare(home: &Path, owner: Option<&str>) -> Result<bool, String> {
+    match desktop_state::prepare_sqlite_startup(home, owner) {
+        Ok(Some((state, changed))) => {
+            let legacy_changed = if read_bytes(&home.join(STATE))?
+                .as_deref()
+                .and_then(|bytes| decode(Some(bytes)).ok())
+                .is_some_and(|json_state| identity::has_scoped_owner_state(&json_state))
+            {
+                prepare_legacy(home, owner).unwrap_or(false)
+            } else {
+                false
+            };
+            let startup_changed = ssh::prepare_startup(home, &state);
+            Ok(startup_changed || changed || legacy_changed)
+        }
+        Ok(None) => prepare_legacy(home, owner),
+        Err(error) => {
+            crate::modules::logger::log_warn(&format!("[Codex SSH] 自动连接设置准备推迟: {error}"));
+            Ok(false)
+        }
+    }
+}
+
+fn prepare_legacy(home: &Path, owner: Option<&str>) -> Result<bool, String> {
     let Some(bytes) = read_bytes(&home.join(STATE))? else {
         return Ok(false);
     };
     let before = decode(Some(&bytes))?;
-    // Older/unscoped state is handled by the existing recovery path. Its
-    // top-level preferences do not identify an owner that we can archive.
-    if before.get(SCOPES).is_none() && before.get(PARKED).is_none() {
-        return Ok(ssh::prepare_startup(home, &before));
-    }
     let mut after = before.clone();
+    let next_owner = owner.unwrap_or(identity::SIGNED_OUT_OWNER);
+    identity::inherit_scoped_auto_connect(&mut after, next_owner);
+    identity::inherit_scoped_owner_local_state(&mut after, next_owner);
+    // Desktop can store account-specific SSH preferences before creating a project archive.
+    if before.get(SCOPES).is_none() && before.get(PARKED).is_none() {
+        return finish_prepare(home, &bytes, &before, &after);
+    }
     let mut scopes = before
         .get(SCOPES)
         .or_else(|| before.get(PARKED))
@@ -541,7 +608,7 @@ pub(crate) fn prepare(home: &Path, owner: Option<&str>) -> Result<bool, String> 
         let view = local_view(home, &sources, &projects, &threads)?;
         // Finish the read transaction before writing the renderer state.
         drop(db);
-        merge_local(&mut target["globals"], &view);
+        merge_local(home, &mut target["globals"], &view);
     }
     ssh::verify_threads(home, &mut ssh_state)?;
     ssh::merge(&mut target["globals"], &ssh_state)?;
@@ -572,11 +639,15 @@ pub(crate) fn prepare(home: &Path, owner: Option<&str>) -> Result<bool, String> 
         after.as_object_mut().unwrap().remove(SCOPES);
         after[PARKED] = scopes;
     }
+    finish_prepare(home, &bytes, &before, &after)
+}
+
+fn finish_prepare(home: &Path, bytes: &[u8], before: &Value, after: &Value) -> Result<bool, String> {
     if after == before {
-        return Ok(ssh::prepare_startup(home, &after));
+        return Ok(ssh::prepare_startup(home, after));
     }
-    let expected_hash: [u8; 32] = Sha256::digest(&bytes).into();
-    let content = serde_json::to_string(&after).map_err(|e| e.to_string())?;
+    let expected_hash: [u8; 32] = Sha256::digest(bytes).into();
+    let content = serde_json::to_string(after).map_err(|e| e.to_string())?;
     // Codex owns the adjacent .bak. Do not replace it with a temporary backup
     // or treat it as a plaintext credential backup to remove.
     if !crate::modules::atomic_write::restore_string_atomic_if_hash_matches(
@@ -586,10 +657,59 @@ pub(crate) fn prepare(home: &Path, owner: Option<&str>) -> Result<bool, String> 
     )? {
         return Err("CODEX_PROJECT_CHANGED".into());
     }
-    ssh::prepare_startup(home, &after);
+    ssh::prepare_startup(home, after);
     Ok(true)
 }
 
-#[cfg(test)]
-#[path = "account_state_tests.rs"]
-mod tests;
+#[test]
+fn legacy_switch_respects_registry_moves_between_local_projects() {
+    let home = std::env::temp_dir();
+    let projects = ["a", "b"].map(|id| Project {
+        id: id.into(),
+        name: id.into(),
+        created: 1,
+        updated: 2,
+        roots: vec![home.join(id).to_string_lossy().into_owned()],
+        metadata: json!({}),
+    });
+    let mut target = json!({
+        "local-projects":{"a":{"rootPaths":projects[0].roots},"b":{"rootPaths":projects[1].roots}},
+        (ASSIGN):{
+            "t":{"projectKind":"local","projectId":"a"},
+            "remote":{"projectKind":"remote","projectId":"a"}
+        }
+    });
+    let current = json!({(ASSIGN):{"t":{"projectKind":"local","projectId":"b"}}});
+    let threads = ["t", "remote"].map(|id| Thread {
+        id: id.into(),
+        project: Some("b".into()),
+        cwd: Some(projects[0].roots[0].clone()),
+        root: true,
+        section: None,
+    });
+    let view = local_view(&home, &[&target, &current], &projects, &threads).unwrap();
+    merge_local(&home, &mut target, &view);
+    assert_eq!(target[ASSIGN]["t"], current[ASSIGN]["t"]);
+    assert_eq!(target[ASSIGN]["remote"]["projectKind"], "remote");
+    assert_eq!(target[ASSIGN]["remote"]["projectId"], "a");
+}
+
+#[test]
+fn backed_registry_only_restores_an_explicit_local_folder() {
+    let home = std::env::temp_dir();
+    let root = home.join("local-root");
+    let project = Project {
+        id: "local-1".into(), name: "private".into(), created: 1, updated: 2,
+        roots: vec![root.to_string_lossy().into_owned()],
+        metadata: json!({"codex.chatGptBacking":{"accountId":"private"}}),
+    };
+    let target = json!({});
+    let view_for = |id: &str| {
+        let source = json!({"local-projects":{(id):{"name":"folder","rootPaths":[root],"private":"extra"}}});
+        local_view(&home, &[&target, &source], std::slice::from_ref(&project), &[]).unwrap()
+    };
+    let view = view_for("local-1");
+    assert_eq!(view["local-projects"]["local-1"]["name"], "folder");
+    assert!(!view.to_string().contains("private"));
+    assert!(view_for("unrelated")["local-projects"].get("unrelated").is_none());
+}

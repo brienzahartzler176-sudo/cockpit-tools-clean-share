@@ -1,20 +1,19 @@
+import { DialogFrame } from '../components/DialogFrame';
 import { useMemo, useState } from 'react';
-import { Check, ChevronLeft, Copy, Play, X } from 'lucide-react';
+import { Check, Copy, Play } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { PlatformInstancesContent } from '../components/platform/PlatformInstancesContent';
 import { SingleSelectDropdown } from '../components/SingleSelectDropdown';
-import { useEscClose } from '../hooks/useEscClose';
 import { useLaunchTerminalOptions } from '../hooks/useLaunchTerminalOptions';
 import { usePlatformRuntimeSupport } from '../hooks/usePlatformRuntimeSupport';
 import * as claudeInstanceService from '../services/claudeInstanceService';
 import { useClaudeAccountStore } from '../stores/useClaudeAccountStore';
 import { useClaudeInstanceStore } from '../stores/useClaudeInstanceStore';
 import type { ClaudeAccount } from '../types/claude';
+import { getClaudePlanPresentation } from '../presentation/editorPlanBadge';
 import {
   formatClaudeResetTime,
   getClaudeAccountDisplayEmail,
-  getClaudePlanBadge,
-  getClaudePlanBadgeClass,
   isClaudeDesktopRuntimeAccount,
 } from '../types/claude';
 import {
@@ -99,7 +98,6 @@ export function ClaudeInstancesContent({
   const { terminalOptions, selectedTerminal, setSelectedTerminal } =
     useLaunchTerminalOptions();
 
-  useEscClose(!!launchModal, () => setLaunchModal(null));
 
   const accountMap = useMemo(() => {
     const map = new Map<string, ClaudeAccount>();
@@ -211,13 +209,12 @@ export function ClaudeInstancesContent({
             t('claude.quota.sevenDay', 'Current week (all models)'),
           )
         }
-        renderAccountBadge={(account) => (
-          <span className={`tier-badge account-picker-plan ${getClaudePlanBadgeClass(account)}`}>
-            {getClaudePlanBadge(account) || t('claude.desktopOAuth.planUnknown', '订阅未知')}
-          </span>
-        )}
+        renderAccountBadge={(account) => {
+          const { label, className } = getClaudePlanPresentation(account, t);
+          return <span className={`tier-badge account-picker-plan ${className}`} title={label}>{label}</span>;
+        }}
         getAccountSearchText={(account) =>
-          `${getClaudeAccountDisplayEmail(account)} ${getClaudePlanBadge(account)} ${account.organization_name ?? ''}`
+          `${getClaudeAccountDisplayEmail(account)} ${getClaudePlanPresentation(account, t).label} ${account.organization_name ?? ''}`
         }
         appType="claude"
         isSupported={isSupportedPlatform}
@@ -236,25 +233,9 @@ export function ClaudeInstancesContent({
 
       {launchModal && (
         <div className="modal-overlay">
-          <div className="modal modal-lg" onClick={(event) => event.stopPropagation()}>
-            <div className="modal-header">
-              <button
-                className="btn btn-secondary icon-only"
-                onClick={() => setLaunchModal(null)}
-                title={t('common.back', '返回')}
-                aria-label={t('common.back', '返回')}
-              >
-                <ChevronLeft size={14} />
-              </button>
-              <h2>{t('instances.launchDialog.title', '启动实例')}</h2>
-              <button
-                className="modal-close"
-                onClick={() => setLaunchModal(null)}
-                aria-label={t('common.close', '关闭')}
-              >
-                <X />
-              </button>
-            </div>
+          <DialogFrame className="modal modal-lg"
+            title={t('instances.launchDialog.title', '启动实例')}
+            onClose={() => setLaunchModal(null)}>
             <div className="modal-body">
               <div className="add-status success">
                 <Check size={16} />
@@ -314,7 +295,7 @@ export function ClaudeInstancesContent({
                   : t('instances.launchDialog.runInTerminal', '终端执行')}
               </button>
             </div>
-          </div>
+          </DialogFrame>
         </div>
       )}
     </>

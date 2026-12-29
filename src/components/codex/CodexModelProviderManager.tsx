@@ -1,4 +1,5 @@
 import { useDurableUiSetting } from '../../hooks/useDurableUiSetting';
+import { protocolIndex, providerModels, type ProtocolFilter } from '../workspace/features/providerDirectory';
 import { previewDurableUiSetting } from '../../utils/durableUiSettings';
 import { resolveOpenAIUsageConfig, isOpenAIOfficialUsageUrl, resolveAccountUsageBaseUrl } from "../../utils/openaiOfficialUsage";
 import { useDialogSession } from "../../hooks/useDialogSession";
@@ -16,9 +17,8 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { subscribeTauriEvent } from "../../utils/tauriEventListener";
 import type { MultiSelectFilterOption } from "../MultiSelectFilterDropdown";
-import { useEscClose } from "../../hooks/useEscClose";
 import type { CodexAccount } from "../../types/codex";
 import type { InstanceProfile } from "../../types/instance";
 import {
@@ -57,18 +57,21 @@ import {
   getCodexLocalAccessState,
 } from "../../services/codexLocalAccessService";
 import {
+  executeCodexInstanceLaunchCommand,
   listInstances as listCodexInstances,
   openCodexInstanceConfigToml,
+  openInstanceWindow as openCodexInstanceWindow,
   startInstance as startCodexInstance,
   switchInstanceAccount,
-  updateInstance as updateCodexInstance,
 } from "../../services/codexInstanceService";
+import { isCodexLaunchUnconfirmed } from "../../utils/codexLaunchConfirmation";
 import {
   addApiKeyToCodexModelProvider,
   cancelCodexModelProviderChatTest,
-  countCodexModelProviderReferences,
   createCodexModelProvider,
   deleteCodexModelProvider,
+  findCodexModelProviderAccountIds,
+  findCodexModelProviderForAccount,
   invalidateCodexModelProviderCache,
   listCodexModelProviders,
   mergeCodexModelProviderApiKeysFromAccounts,
@@ -89,10 +92,8 @@ import {
   type CodexModelProviderUsageSummary,
   updateCodexModelProvider,
 } from "../../services/codexModelProviderService";
-import {
-  CODEX_API_KEY_USAGE_REFRESHED_EVENT,
-  readCodexApiKeyUsageCache,
-} from "../../services/codexApiKeyUsageRefreshService";
+import type { CodexApiKeyUsageState } from "../../services/codexApiKeyUsageRefreshService";
+import { providerUsageKey, selectedProviderUsage } from "../../utils/codexModelProviderUsage";
 import { useCodexRelayBalanceDisabled } from "../../hooks/useCodexRelayBalanceDisabled";
 import { canShowCodexProviderBalance } from "../../utils/codexDeepSeekAccess";
 import { customProviderUsageBinding, parseCustomProviderUsage, type CustomProviderUsage } from "../../utils/codexCustomProviderUsage";
@@ -138,8 +139,12 @@ import {
   resolveCodexModelProviderAccountName,
   shouldSyncCodexModelProviderAccountName,
 } from "../../utils/codexModelProviderAccountName";
-import { resolveCodexModelProviderForApiKey } from "../../utils/codexModelProviderKeyConfig";
-import { buildCodexModelProviderAccountSnapshot, findCodexAccountsReferencingModelProvider, findCodexAccountsForModelProviderDeletion, resolveCodexModelProviderForAccount } from "../../utils/codexModelProviderAccountSync";
+import { modelCapabilitiesFromAccount, modelInputStates, resolveCodexModelProviderForApiKey } from "../../utils/codexModelProviderKeyConfig";
+import {
+  buildCodexModelProviderAccountSnapshot,
+  buildLinkedCodexAccountSnapshot,
+  resolveCodexModelProviderForAccount,
+} from "../../utils/codexModelProviderAccountSync";
 import { buildProviderModelVisionCapabilities } from "../../utils/codexModelProviderVision";
 import { isImageGenerationModelId, selectProviderBatchTestModelId } from "../../utils/codexTestModel";
 import { CodexModelProviderManagerView } from "./CodexModelProviderManagerView";
@@ -153,6 +158,7 @@ type ProviderSortBy = "name" | "created_at" | "custom";
 
 interface CodexModelProviderManagerProps {
   accounts: CodexAccount[];
+  accountUsage: Record<string, CodexApiKeyUsageState>;
   active?: boolean;
   initialProviders?: CodexModelProvider[];
   editingAccountId?: string | null;
@@ -197,19 +203,6 @@ function parseModelCatalogText(value: string): string[] {
 }
 
 /** 表单里的逐模型识图开关状态（含显式关闭）。 */
-function visionModelStatesFromCapabilities(
-  capabilities?: Record<string, { supportsVision?: boolean }>,
-): Record<string, boolean> {
-  const states: Record<string, boolean> = {};
-  if (!capabilities) return states;
-  for (const [model, capability] of Object.entries(capabilities)) {
-    const key = model.trim().toLowerCase();
-    if (!key) continue;
-    states[key] = capability.supportsVision === true;
-  }
-  return states;
-}
-
 function visionModelTextFromCapabilities(
   capabilities?: Record<string, { supportsVision?: boolean }>,
 ): string {
@@ -241,22 +234,13 @@ const CODEX_PROVIDER_CUSTOM_SORT_ACTIVE_KEY =
   "agtools.codex.modelProviders.custom_sort_active.v1";
 const PROVIDER_USAGE_CACHE_KEY = "agtools.codex.modelProviders.usage.cache.v1";
 
-type ProviderUsageState = {
-  loading: boolean;
-  sourceBinding?: string;
-  summary?: CodexModelProviderUsageSummary;
-  error?: string;
-  unavailable?: boolean;
-  updatedAt?: number;
-};
-
-function readProviderUsageCache(): Record<string, ProviderUsageState> {
+function readProviderUsageCache(): Record<string, CodexApiKeyUsageState> {
   try {
     const raw = localStorage.getItem(PROVIDER_USAGE_CACHE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     if (!parsed || typeof parsed !== "object") return {};
-    const next: Record<string, ProviderUsageState> = {};
+    const next: Record<string, CodexApiKeyUsageState> = {};
     Object.entries(parsed).forEach(([providerId, value]) => {
       if (!value || typeof value !== "object") return;
       const item = value as {
@@ -284,7 +268,7 @@ function readProviderUsageCache(): Record<string, ProviderUsageState> {
   }
 }
 
-function writeProviderUsageCache(value: Record<string, ProviderUsageState>): void {
+function writeProviderUsageCache(value: Record<string, CodexApiKeyUsageState>): void {
   try {
     localStorage.setItem(
       PROVIDER_USAGE_CACHE_KEY,
@@ -306,38 +290,6 @@ function writeProviderUsageCache(value: Record<string, ProviderUsageState>): voi
   } catch {
     // ignore persistence failures
   }
-}
-
-function getAccountUsageForProviderApiKey(
-  provider: CodexModelProvider,
-  apiKey: CodexModelProviderApiKey,
-  accounts: CodexAccount[],
-): ProviderUsageState | null {
-  const normalizedProviderBaseUrl = normalizeCodexModelProviderBaseUrl(
-    provider.baseUrl,
-  );
-  if (!normalizedProviderBaseUrl || !apiKey.apiKey.trim()) return null;
-
-  const matchedAccount = accounts.find(
-    (account) =>
-      isCodexApiKeyAccount(account) &&
-      account.openai_api_key?.trim() === apiKey.apiKey.trim() &&
-      normalizeCodexModelProviderBaseUrl(resolveAccountUsageBaseUrl(account)) ===
-        normalizedProviderBaseUrl,
-  );
-  if (!matchedAccount) return null;
-
-  const accountUsage = readCodexApiKeyUsageCache()[matchedAccount.id];
-  if (!accountUsage) return null;
-  if (isOpenAIOfficialUsageUrl(provider.baseUrl) && accountUsage.sourceBinding !== resolveOpenAIUsageConfig(provider, apiKey.apiKey)?.binding) return null;
-  return {
-    loading: false,
-    summary: accountUsage.summary,
-    sourceBinding: accountUsage.sourceBinding,
-    error: accountUsage.error,
-    unavailable: accountUsage.unavailable,
-    updatedAt: accountUsage.updatedAt,
-  };
 }
 
 function readCodexProviderCustomSortOrder(raw: string | null): string[] {
@@ -368,11 +320,13 @@ interface ProviderFormState {
   visionModelText: string;
   /** 已保存的显式值或用户操作；继承的默认值只用于显示。 */
   visionModelStates: Record<string, boolean>;
+  audioModelStates: Record<string, boolean>;
   visionRoutingModel: string;
   website: string;
   apiKeyUrl: string;
   wireApi: CodexProviderWireApi;
   authScheme: "x-api-key" | "bearer";
+  responsesTools: NonNullable<CodexModelProvider["responsesTools"]>;
   supportsWebsockets: boolean;
   enableModePreference: CodexProviderEnableModePreference;
   integrationType: "sub2api" | "new_api" | "";
@@ -399,11 +353,13 @@ const EMPTY_FORM: ProviderFormState = {
   supportsVision: false,
   visionModelText: "",
   visionModelStates: {},
+  audioModelStates: {},
   visionRoutingModel: "",
   website: "",
   apiKeyUrl: "",
   wireApi: "responses",
   authScheme: "x-api-key",
+  responsesTools: "auto",
   supportsWebsockets: false,
   enableModePreference: "direct",
   integrationType: "",
@@ -538,6 +494,7 @@ function toProviderBatchTestRecordView(
 
 export function useCodexModelProviderManagerController({
   accounts,
+  accountUsage,
   active = true,
   initialProviders,
   editingAccountId,
@@ -585,12 +542,18 @@ export function useCodexModelProviderManagerController({
     instanceId: string;
     instanceName: string;
   } | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<{
+    field?: 'name' | 'baseUrl' | 'newKey' | 'existingKey' | 'apiKeyUrl' | 'models' | 'usage';
+    message: string;
+    model?: string;
+  } | null>(null);
   const [form, setForm] = useState<ProviderFormState>(EMPTY_FORM);
   const [currentAccount, setCurrentAccount] = useState<CodexAccount | null>(
     null,
   );
   const [codexInstances, setCodexInstances] = useState<InstanceProfile[]>([]);
+  const [openingInstanceId, setOpeningInstanceId] = useState<string | null>(null);
+  const [recheckInstanceOnFocus, setRecheckInstanceOnFocus] = useState(false);
   const [localAccessState, setLocalAccessState] =
     useState<CodexLocalAccessState | null>(null);
   const [lastEnabledProviderId, setLastEnabledProviderId] = useState<
@@ -603,8 +566,8 @@ export function useCodexModelProviderManagerController({
     CODEX_API_PROVIDER_CUSTOM_ID,
   );
   const [selectedSponsorTemplateId, setSelectedSponsorTemplateId] = useState<string | null>(null);
-  const [providerUsageMap, setProviderUsageMap] = useState<
-    Record<string, ProviderUsageState>
+  const [providerUsageByKey, setProviderUsageByKey] = useState<
+    Record<string, CodexApiKeyUsageState>
   >(() => readProviderUsageCache());
   const [providerUsageRefreshingAll, setProviderUsageRefreshingAll] =
     useState(false);
@@ -740,7 +703,21 @@ export function useCodexModelProviderManagerController({
     return map;
   }, [providerCustomSortOrder]);
 
-  const filteredProviders = useMemo(() => {
+  const getSelectedProviderApiKey = useCallback(
+    (provider: CodexModelProvider): CodexModelProviderApiKey | null => {
+      const selectedId = selectedProviderApiKeyMap[provider.id];
+      if (selectedId) {
+        const matched = provider.apiKeys.find((item) => item.id === selectedId);
+        if (matched) return matched;
+      }
+      return provider.apiKeys[0] ?? null;
+    },
+    [selectedProviderApiKeyMap],
+  );
+
+  const [protocol, setProtocol] = useState<ProtocolFilter>('all');
+
+  const matchingProviders = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     let result = providers.filter((provider) => {
       const haystack = [
@@ -751,7 +728,8 @@ export function useCodexModelProviderManagerController({
       ]
         .join(" ")
         .toLowerCase();
-      return !query || haystack.includes(query);
+      return !query || haystack.includes(query) || (providerModels(provider, getSelectedProviderApiKey(provider))
+        .some(model => model.toLowerCase().includes(query)));
     });
     if (providerNameFilter.length > 0) {
       const filterSet = new Set(providerNameFilter);
@@ -784,15 +762,10 @@ export function useCodexModelProviderManagerController({
       return direction * a.name.localeCompare(b.name);
     });
     return result;
-  }, [
-    providers,
-    providerNameFilter,
-    providerCustomSortOrderIndex,
-    providerSortBy,
-    providerSortDirection,
-    providerTestOrder,
-    searchQuery,
-  ]);
+  }, [providers, providerNameFilter, getSelectedProviderApiKey, providerCustomSortOrderIndex, providerSortBy, providerSortDirection, providerTestOrder, searchQuery]);
+
+  const byProtocol = useMemo(() => protocolIndex(matchingProviders, resolveProviderWireApi), [matchingProviders]);
+  const filteredProviders = byProtocol && protocol !== 'all' ? byProtocol[protocol] : matchingProviders;
 
   const providerFilterOptions = useMemo<MultiSelectFilterOption[]>(
     () => {
@@ -1003,6 +976,16 @@ export function useCodexModelProviderManagerController({
   }, []);
 
   useEffect(() => {
+    if (!recheckInstanceOnFocus) return;
+    const recheck = () => {
+      setRecheckInstanceOnFocus(false);
+      void reloadCodexInstances();
+    };
+    window.addEventListener("focus", recheck, { once: true });
+    return () => window.removeEventListener("focus", recheck);
+  }, [recheckInstanceOnFocus, reloadCodexInstances]);
+
+  useEffect(() => {
     if (!active && !editingAccountId) return;
     invalidateCodexModelProviderCache();
     void reloadProviders(active);
@@ -1035,8 +1018,8 @@ export function useCodexModelProviderManagerController({
   }, [reloadProviders]);
 
   useEffect(() => {
-    writeProviderUsageCache(providerUsageMap);
-  }, [providerUsageMap]);
+    writeProviderUsageCache(providerUsageByKey);
+  }, [providerUsageByKey]);
 
   useEffect(() => {
     if (!showProviderCustomSortModal || !draggedProviderCustomSortId) return;
@@ -1071,9 +1054,7 @@ export function useCodexModelProviderManagerController({
   }, []);
 
   useEffect(() => {
-    let unlisten: UnlistenFn | undefined;
-
-    void listen<CodexModelProviderChatTestProgressPayload>(
+    return subscribeTauriEvent<CodexModelProviderChatTestProgressPayload>(
       "codex://model-provider-test-progress",
       (event) => {
         const payload = event.payload;
@@ -1130,25 +1111,16 @@ export function useCodexModelProviderManagerController({
           };
         });
       },
-    ).then((fn) => {
-      unlisten = fn;
-    });
-
-    return () => {
-      if (unlisten) {
-        unlisten();
-      }
-    };
+    );
   }, []);
 
   const providerReferenceMap = useMemo(() => {
     const map = new Map<string, number>();
-    providers.forEach((provider) => {
-      map.set(
-        provider.id,
-        countCodexModelProviderReferences(provider, accounts),
-      );
-    });
+    for (const account of accounts) {
+      if (!isCodexApiKeyAccount(account)) continue;
+      const provider = findCodexModelProviderForAccount(providers, account);
+      if (provider) map.set(provider.id, (map.get(provider.id) ?? 0) + 1);
+    }
     return map;
   }, [accounts, providers]);
 
@@ -1201,65 +1173,10 @@ export function useCodexModelProviderManagerController({
     [resolveInstanceById],
   );
 
-  const getSelectedProviderApiKey = useCallback(
-    (provider: CodexModelProvider): CodexModelProviderApiKey | null => {
-      const selectedId = selectedProviderApiKeyMap[provider.id];
-      if (selectedId) {
-        const matched = provider.apiKeys.find((item) => item.id === selectedId);
-        if (matched) return matched;
-      }
-      return provider.apiKeys[0] ?? null;
-    },
-    [selectedProviderApiKeyMap],
+  const providerUsageMap = useMemo(
+    () => selectedProviderUsage(providers, getSelectedProviderApiKey, providerUsageByKey, accounts, accountUsage),
+    [providers, getSelectedProviderApiKey, providerUsageByKey, accounts, accountUsage],
   );
-
-  const syncProviderUsageFromAccountCache = useCallback(() => {
-    setProviderUsageMap((previous) => {
-      let changed = false;
-      const next = { ...previous };
-
-      for (const provider of providers) {
-        const apiKey = getSelectedProviderApiKey(provider);
-        if (!apiKey) continue;
-        const accountUsage = getAccountUsageForProviderApiKey(
-          provider,
-          apiKey,
-          accounts,
-        );
-        if (!accountUsage) continue;
-
-        const existing = previous[provider.id];
-        if ((existing?.updatedAt ?? 0) > (accountUsage.updatedAt ?? 0)) {
-          continue;
-        }
-        if (
-          existing?.summary === accountUsage.summary &&
-          existing?.error === accountUsage.error &&
-          existing?.unavailable === accountUsage.unavailable &&
-          existing?.updatedAt === accountUsage.updatedAt
-        ) {
-          continue;
-        }
-        next[provider.id] = accountUsage;
-        changed = true;
-      }
-
-      return changed ? next : previous;
-    });
-  }, [accounts, getSelectedProviderApiKey, providers]);
-
-  useEffect(() => {
-    syncProviderUsageFromAccountCache();
-    window.addEventListener(
-      CODEX_API_KEY_USAGE_REFRESHED_EVENT,
-      syncProviderUsageFromAccountCache,
-    );
-    return () =>
-      window.removeEventListener(
-        CODEX_API_KEY_USAGE_REFRESHED_EVENT,
-        syncProviderUsageFromAccountCache,
-      );
-  }, [syncProviderUsageFromAccountCache]);
 
   const providerBatchTestVisibleProviders = useMemo(() => {
     const query = batchTestSearchQuery.trim().toLowerCase();
@@ -1421,8 +1338,6 @@ export function useCodexModelProviderManagerController({
     setBatchTestModalOpen(false);
     setBatchTestError(null);
   }, [batchTestSession?.runId, batchTestSession?.running, requestBatchTestCancellation]);
-
-  useEscClose(batchTestModalOpen, closeBatchTestModal);
 
   const toggleBatchTestProvider = useCallback((providerId: string) => {
     setBatchTestSelectedProviderIds((previous) => {
@@ -1643,6 +1558,14 @@ export function useCodexModelProviderManagerController({
     });
   }, []);
 
+  const resolveKeyModelConfig = useCallback((provider: CodexModelProvider, apiKey: string, current?: CodexAccount) => {
+    const matches = (account: CodexAccount) => isCodexApiKeyAccount(account)
+      && account.openai_api_key?.trim() === apiKey.trim()
+      && findCodexModelProviderForAccount(providers, account)?.id === provider.id;
+    const linked = current && matches(current) ? current : accounts.find(matches);
+    return resolveCodexModelProviderForAccount(provider, apiKey, linked);
+  }, [accounts, providers]);
+
   const openEditModal = useCallback((provider: CodexModelProvider, account?: CodexAccount, modelKeyId?: string) => {
     setNotice(null);
     setFormError(null);
@@ -1652,11 +1575,14 @@ export function useCodexModelProviderManagerController({
     const selectedKey = modelKeyId !== undefined
       ? provider.apiKeys.find(key => key.id === modelKeyId)
       : provider.apiKeys.find(key => key.apiKey.trim() === account?.openai_api_key?.trim());
-    const modelConfig = selectedKey ? resolveCodexModelProviderForAccount(provider, selectedKey.apiKey, account) : account ? {
-      ...provider, modelCatalog: account.api_model_catalog, modelContextWindows: account.api_model_context_windows,
-      supportsVision: account.api_supports_vision === true,
-      modelCapabilities: Object.fromEntries(Object.entries(account.api_model_vision_support ?? {}).map(([model, supportsVision]) => [model, { supportsVision }])),
-      visionRoutingModel: account.api_vision_routing_model ?? undefined,
+    const linkedAccount = account && (!provider.id || findCodexModelProviderForAccount(providers, account)?.id === provider.id)
+      ? account : undefined;
+    const modelConfig = selectedKey ? resolveKeyModelConfig(provider, selectedKey.apiKey, linkedAccount) : linkedAccount ? {
+      ...provider, modelCatalog: linkedAccount.api_model_catalog, modelContextWindows: linkedAccount.api_model_context_windows,
+      responsesTools: linkedAccount.api_responses_tools ?? provider.responsesTools,
+      supportsVision: linkedAccount.api_supports_vision === true,
+      modelCapabilities: modelCapabilitiesFromAccount(linkedAccount),
+      visionRoutingModel: linkedAccount.api_vision_routing_model ?? undefined,
     } : provider;
     setAccountEditor(account ? { accountId: account.id, apiKeyId: selectedKey?.id ?? "__new__", syncModels: account.api_sync_model_catalog_to_codex === true } : null);
     setEditorModelKeyId(selectedKey?.id ?? (account ? "__new__" : null));
@@ -1669,9 +1595,11 @@ export function useCodexModelProviderManagerController({
         modelConfig.modelContextWindows,
         modelConfig.modelCatalog ?? [],
       ),
+      responsesTools: modelConfig.responsesTools ?? "auto",
       supportsVision: modelConfig.supportsVision === true,
       visionModelText: visionModelTextFromCapabilities(modelConfig.modelCapabilities),
-      visionModelStates: visionModelStatesFromCapabilities(modelConfig.modelCapabilities),
+      visionModelStates: modelInputStates(modelConfig.modelCapabilities, "supportsVision"),
+      audioModelStates: modelInputStates(modelConfig.modelCapabilities, "supportsAudio"),
       visionRoutingModel: modelConfig.visionRoutingModel ?? "",
       website: provider.website ?? "",
       apiKeyUrl: provider.apiKeyUrl ?? "",
@@ -1694,7 +1622,7 @@ export function useCodexModelProviderManagerController({
     setSelectedPresetId(resolveCodexApiProviderPresetId(provider.baseUrl));
     setSelectedSponsorTemplateId(null);
     setShowModal(true);
-  }, []);
+  }, [providers, resolveKeyModelConfig]);
 
   useEffect(() => {
     if (!editingAccountId) { openedAccountEditorRef.current = null; return; }
@@ -1703,15 +1631,16 @@ export function useCodexModelProviderManagerController({
     if (!account) return;
     openedAccountEditorRef.current = editingAccountId;
     const baseUrl = resolveAccountUsageBaseUrl(account);
-    const provider = providers.find(item => normalizeCodexModelProviderBaseUrl(item.baseUrl) === normalizeCodexModelProviderBaseUrl(baseUrl));
+    const provider = findCodexModelProviderForAccount(providers, account);
     if (provider) { openEditModal(provider, account); return; }
     // An account without a saved provider opens immediately from its local snapshot.
     openEditModal({
       id: "", name: account.api_provider_name || account.account_name || baseUrl,
       baseUrl, wireApi: account.api_wire_api ?? "responses", authScheme: account.api_auth_scheme ?? "x-api-key",
+      responsesTools: account.api_responses_tools,
       supportsWebsockets: account.api_supports_websockets === true, supportsVision: account.api_supports_vision === true,
       modelCatalog: account.api_model_catalog, modelContextWindows: account.api_model_context_windows,
-      modelCapabilities: Object.fromEntries(Object.entries(account.api_model_vision_support ?? {}).map(([model, supportsVision]) => [model, { supportsVision }])),
+      modelCapabilities: modelCapabilitiesFromAccount(account),
       visionRoutingModel: account.api_vision_routing_model ?? undefined,
       apiKeys: [], createdAt: Date.now(), updatedAt: Date.now(),
     }, account);
@@ -1722,14 +1651,16 @@ export function useCodexModelProviderManagerController({
     if (!currentEditingProvider) return;
     const key = currentEditingProvider.apiKeys.find(item => item.id === keyId);
     const account = accounts.find(item => item.id === accountEditor?.accountId);
-    const config = key ? resolveCodexModelProviderForAccount(currentEditingProvider, key.apiKey, account) : currentEditingProvider;
+    const config = key ? resolveKeyModelConfig(currentEditingProvider, key.apiKey, account) : currentEditingProvider;
     setEditorModelKeyId(key?.id ?? (keyId === "__new__" ? "__new__" : null));
     setFormError(null);
     setForm(current => ({ ...current, modelCatalogText: (config.modelCatalog ?? []).join("\n"),
       modelContextWindowsDraft: contextWindowDraftsFromRecord(config.modelContextWindows, config.modelCatalog ?? []),
+      responsesTools: config.responsesTools ?? "auto",
       supportsVision: config.supportsVision === true, visionModelText: visionModelTextFromCapabilities(config.modelCapabilities),
-      visionModelStates: visionModelStatesFromCapabilities(config.modelCapabilities), visionRoutingModel: config.visionRoutingModel ?? "" }));
-  }, [accountEditor?.accountId, accounts, currentEditingProvider]);
+      visionModelStates: modelInputStates(config.modelCapabilities, "supportsVision"),
+      audioModelStates: modelInputStates(config.modelCapabilities, "supportsAudio"), visionRoutingModel: config.visionRoutingModel ?? "" }));
+  }, [accountEditor?.accountId, accounts, currentEditingProvider, resolveKeyModelConfig]);
 
   const selectAccountEditorProvider = useCallback((providerId: string) => {
     const provider = providers.find(item => item.id === providerId);
@@ -1751,11 +1682,14 @@ export function useCodexModelProviderManagerController({
     onAccountEditorClose?.();
   }, [saving, onAccountEditorClose]);
 
-  useEscClose(showModal, closeModal);
-
   const mutateForm = useCallback((patch: Partial<ProviderFormState>) => {
     setFormError(null);
-    setForm((prev) => ({ ...prev, ...patch }));
+    setForm((prev) => ({
+      ...prev,
+      ...(patch.baseUrl !== undefined && patch.baseUrl.trim() !== prev.baseUrl.trim()
+        ? { responsesTools: "auto" as const, audioModelStates: {} } : {}),
+      ...patch,
+    }));
   }, []);
 
   useEffect(() => {
@@ -1790,6 +1724,7 @@ export function useCodexModelProviderManagerController({
             true,
           ]),
         ),
+        audioModelStates: {},
         visionRoutingModel: "",
         website: preset.website ?? "",
         apiKeyUrl: preset.apiKeyUrl ?? "",
@@ -1823,6 +1758,7 @@ export function useCodexModelProviderManagerController({
         ),
         supportsVision: template.supportsVision,
         visionModelText: "",
+        audioModelStates: {},
         visionRoutingModel: "",
         website: template.website,
         apiKeyUrl: template.apiKeyUrl,
@@ -1856,12 +1792,6 @@ export function useCodexModelProviderManagerController({
         return t(
           "codex.modelProviders.validation.baseUrlInvalid",
           "Base URL 格式无效",
-        );
-      }
-      if (raw.includes("PROVIDER_BASE_URL_EXISTS")) {
-        return t(
-          "codex.modelProviders.validation.baseUrlExists",
-          "该 Base URL 已存在",
         );
       }
       if (raw.includes("PROVIDER_NOT_FOUND")) {
@@ -2117,7 +2047,7 @@ export function useCodexModelProviderManagerController({
     if (providerIds.length === 0) return;
     const providerIdSet = new Set(providerIds);
     const targets = providers.filter(provider => providerIdSet.has(provider.id));
-    const linkedAccountIds = findCodexAccountsForModelProviderDeletion(targets, accounts);
+    const linkedAccountIds = findCodexModelProviderAccountIds(targets, accounts, providers);
     const confirmed = await confirmDialog(
       t("codex.modelProviders.batchTest.deleteConfirm", {
         defaultValue:
@@ -2210,7 +2140,7 @@ export function useCodexModelProviderManagerController({
         customUsage = parseCustomProviderUsage(form.customUsageText, baseUrl);
       }
     } catch {
-      setFormError(t("codex.customProviderUsage.invalid", "请检查额度查询 JSON、接口地址是否与供应商同源，以及字段映射。"));
+      setFormError({ field: 'usage', message: t("codex.customProviderUsage.invalid") });
       return;
     }
     const parsedWindows = parseContextWindowDrafts(
@@ -2218,12 +2148,7 @@ export function useCodexModelProviderManagerController({
       modelCatalog,
     );
     if (!parsedWindows.ok) {
-      setFormError(
-        t(
-          "codex.experimentalModelCatalog.models.validation.contextWindow",
-          "上下文窗口必须是大于 0 的整数",
-        ),
-      );
+      setFormError({ field: 'models', model: parsedWindows.model, message: t("codex.experimentalModelCatalog.models.validation.contextWindow") });
       return;
     }
     const modelCapabilities = buildProviderModelVisionCapabilities(
@@ -2231,10 +2156,10 @@ export function useCodexModelProviderManagerController({
       form.visionModelStates,
       modelCatalog,
       form.supportsVision,
+      form.wireApi === "responses" ? form.audioModelStates : {},
     );
     const visionRoutingModel = form.visionRoutingModel.trim();
-    const providerToUpdate = currentEditingProvider ?? (accountEditor
-      ? providers.find(provider => normalizeCodexModelProviderBaseUrl(provider.baseUrl) === normalizedBaseUrl) : undefined);
+    const providerToUpdate = currentEditingProvider;
     const isCreate = !providerToUpdate;
     const existingKeyCount = providerToUpdate?.apiKeys.length ?? 0;
     const selectedAccountKey = providerToUpdate?.apiKeys.find(key => key.id === accountEditor?.apiKeyId);
@@ -2242,48 +2167,31 @@ export function useCodexModelProviderManagerController({
     const newApiKey = form.newApiKey.trim() || (needsNewKey ? resolveOllamaLocalPlaceholderKey(baseUrl) : "");
 
     if (!name) {
-      setFormError(
-        t("codex.modelProviders.validation.nameRequired", "供应商名称不能为空"),
-      );
+      setFormError({ field: 'name', message: t("codex.modelProviders.validation.nameRequired") });
       return;
     }
     if (!normalizedBaseUrl) {
-      setFormError(
-        t(
-          "codex.modelProviders.validation.baseUrlInvalid",
-          "Base URL 格式无效",
-        ),
-      );
+      setFormError({ field: 'baseUrl', message: t("codex.modelProviders.validation.baseUrlInvalid") });
       return;
     }
     if (!isValidProviderApiKeyUrl(form.apiKeyUrl)) {
-      setFormError(t("codex.modelProviders.validation.apiKeyUrlInvalid"));
+      setFormError({ field: 'apiKeyUrl', message: t("codex.modelProviders.validation.apiKeyUrlInvalid") });
       return;
     }
     if ((isCreate || editorModelKeyId === "__new__") && !newApiKey) {
-      setFormError(
-        t(
-          "codex.modelProviders.validation.apiKeyRequiredOnCreate",
-          "新增供应商时必须至少填写一个 API Key",
-        ),
-      );
+      setFormError({ field: 'newKey', message: t("codex.modelProviders.validation.apiKeyRequiredOnCreate") });
       return;
     }
     if (!isCreate && existingKeyCount === 0 && !newApiKey) {
-      setFormError(
-        t(
-          "codex.modelProviders.validation.apiKeyRequiredWhenEmpty",
-          "当前供应商没有可用 API Key，请先添加一个",
-        ),
-      );
+      setFormError({ field: 'newKey', message: t("codex.modelProviders.validation.apiKeyRequiredWhenEmpty") });
       return;
     }
 
     if (accountEditor && !selectedAccountKey && !newApiKey) {
-      setFormError(t("codex.quickSwitch.validation.apiKeyRequired"));
+      setFormError({ field: 'newKey', message: t("codex.quickSwitch.validation.apiKeyRequired") });
       return;
     }
-    const modelConfig = { modelCatalog, modelContextWindows: parsedWindows.windows,
+    const modelConfig = { modelCatalog, responsesTools: form.responsesTools, modelContextWindows: parsedWindows.windows,
       supportsVision: form.supportsVision, modelCapabilities, visionRoutingModel: visionRoutingModel || null };
     const boundCatalog = selectedAccountKey && selectedAccountKey.id !== editorModelKeyId
       ? selectedAccountKey.modelCatalog ?? (editorModelKeyId ? providerToUpdate?.modelCatalog : modelCatalog)
@@ -2291,7 +2199,7 @@ export function useCodexModelProviderManagerController({
         ? providerToUpdate?.modelCatalog : modelCatalog;
     const effectiveWireApi = resolveCodexProviderCapabilityProfile({ baseUrl, wireApi: form.wireApi }).wireApi;
     if (accountEditor?.syncModels && effectiveWireApi === "responses" && resolveCodexApiProviderPresetId(baseUrl) !== "openai_official" && !boundCatalog?.length) {
-      setFormError(t("codex.api.modelCatalog.syncRequiresModels"));
+      setFormError({ field: 'models', message: t("codex.api.modelCatalog.syncRequiresModels") });
       return;
     }
     setSaving(true);
@@ -2304,6 +2212,7 @@ export function useCodexModelProviderManagerController({
           sourceTag: selectedSponsorTemplate?.id,
           modelCatalog,
           modelContextWindows: parsedWindows.windows,
+          responsesTools: form.responsesTools,
           supportsVision: form.supportsVision,
           modelCapabilities,
           visionRoutingModel,
@@ -2362,28 +2271,22 @@ export function useCodexModelProviderManagerController({
           snapshot.apiSupportsVision, snapshot.apiModelVisionSupport, snapshot.apiVisionRoutingModel,
           snapshot.apiWireApi, snapshot.apiSupportsWebsockets,
           accountEditor.syncModels && snapshot.apiWireApi === "responses" && snapshot.apiProviderMode !== "openai_builtin",
-          snapshot.accountName, snapshot.apiModelContextWindows, savedProvider.authScheme ?? "x-api-key");
+          snapshot.accountName, snapshot.apiModelContextWindows, savedProvider.authScheme ?? "x-api-key", snapshot.apiResponsesTools, snapshot.apiModelAudioSupport);
       }
       if (savedProvider && providerToUpdate) {
-        const linkedAccountIds = findCodexAccountsReferencingModelProvider(
-          providerToUpdate,
-          accounts,
-        );
+        const linkedAccountIds = findCodexModelProviderAccountIds([providerToUpdate], accounts, providers);
         if (linkedAccountIds.length > 0) {
-          const presetId = resolveCodexApiProviderPresetId(savedProvider.baseUrl);
-          const isOpenAIOfficial = presetId === "openai_official";
-          const wireApi = resolveProviderWireApi(savedProvider);
+          const provider = { ...savedProvider, wireApi: resolveProviderWireApi(savedProvider) };
           let updatedAccountCount = 0;
           for (const accountId of linkedAccountIds) {
             if (accountId === accountEditor?.accountId) continue;
             const account = accounts.find((item) => item.id === accountId);
-            if (!account) continue;
-            const key = savedProvider.apiKeys.find((item) => item.apiKey.trim() === account.openai_api_key?.trim());
+            if (!account?.openai_api_key?.trim()) continue;
+            const snapshot = buildLinkedCodexAccountSnapshot(provider, account, editorModelKeyId);
+            if (!snapshot) continue;
             updatedAccountCount += await syncCodexApiKeyProviderAccounts({
               accountIds: [accountId],
-              ...buildCodexModelProviderAccountSnapshot(savedProvider, key?.name, account.openai_api_key),
-              apiProviderMode: isOpenAIOfficial ? "openai_builtin" : "custom",
-              apiWireApi: wireApi,
+              ...snapshot,
             });
           }
           if (updatedAccountCount > 0) {
@@ -2412,7 +2315,7 @@ export function useCodexModelProviderManagerController({
           : t("codex.modelProviders.saveSuccess", "模型供应商已保存"),
       });
     } catch (err) {
-      setFormError(parseServiceError(err));
+      setFormError({ message: parseServiceError(err) });
     } finally {
       setSaving(false);
     }
@@ -2436,7 +2339,7 @@ export function useCodexModelProviderManagerController({
   const handleDeleteProvider = useCallback(
     async (provider: CodexModelProvider) => {
       if (providerDeletionRef.current) return;
-      const linkedAccountIds = findCodexAccountsForModelProviderDeletion([provider], accounts);
+      const linkedAccountIds = findCodexModelProviderAccountIds([provider], accounts, providers);
       const confirmed = await confirmDialog(
         t(linkedAccountIds.length > 0
           ? "codex.modelProviders.confirmDeleteWithAccounts"
@@ -2470,7 +2373,7 @@ export function useCodexModelProviderManagerController({
         });
       }
     },
-    [accounts, deleteProvidersAndAccounts, parseServiceError, t],
+    [accounts, deleteProvidersAndAccounts, parseServiceError, providers, t],
   );
 
   const handleDeleteApiKey = useCallback(
@@ -2483,10 +2386,10 @@ export function useCodexModelProviderManagerController({
         await removeApiKeyFromCodexModelProvider(provider.id, apiKey.id);
         await reloadProviders(false);
       } catch (err) {
-        setFormError(t("codex.modelProviders.deleteApiKeyFailed", {
+        setFormError({ message: t("codex.modelProviders.deleteApiKeyFailed", {
           defaultValue: "删除 API Key 失败：{{error}}",
           error: parseServiceError(err),
-        }));
+        }) });
       } finally {
         setSaving(false);
       }
@@ -2502,7 +2405,7 @@ export function useCodexModelProviderManagerController({
     setFormError(null);
     const nextApiKey = editingApiKey.apiKey.trim();
     if (!nextApiKey) {
-      setFormError(t("codex.modelProviders.validation.apiKeyRequired"));
+      setFormError({ field: 'existingKey', message: t("codex.modelProviders.validation.apiKeyRequired") });
       return;
     }
 
@@ -2515,22 +2418,16 @@ export function useCodexModelProviderManagerController({
         editingApiKey.name,
       );
       const previousApiKey = editingApiKey.originalApiKey.trim();
-      const normalizedProviderBaseUrl = normalizeCodexModelProviderBaseUrl(
-        savedProvider.baseUrl,
-      );
       const linkedAccounts = accounts.filter(
         (account) =>
           isCodexApiKeyAccount(account) &&
           account.openai_api_key?.trim() === previousApiKey &&
-          normalizeCodexModelProviderBaseUrl(resolveAccountUsageBaseUrl(account)) ===
-            normalizedProviderBaseUrl,
+          findCodexModelProviderForAccount(providers, account)?.id === provider.id,
       );
       const presetId = resolveCodexApiProviderPresetId(savedProvider.baseUrl);
       const isOpenAIOfficial = presetId === "openai_official";
       const wireApi = resolveProviderWireApi(savedProvider);
       const inferredApiProviderMode = isOpenAIOfficial ? "openai_builtin" : "custom";
-      const apiProviderId =
-        presetId === CODEX_API_PROVIDER_CUSTOM_ID ? savedProvider.id : presetId;
       for (const account of linkedAccounts) {
         const apiProviderMode = account.api_provider_mode ?? inferredApiProviderMode;
         await updateCodexApiKeyCredentials(
@@ -2538,7 +2435,7 @@ export function useCodexModelProviderManagerController({
           nextApiKey,
           savedProvider.baseUrl,
           apiProviderMode,
-          apiProviderId,
+          savedProvider.id,
           savedProvider.name,
           account.api_model_catalog,
           account.api_supports_vision === true,
@@ -2550,6 +2447,8 @@ export function useCodexModelProviderManagerController({
           account.account_name,
           account.api_model_context_windows,
           savedProvider.authScheme,
+          account.api_responses_tools,
+          account.api_model_audio_support,
         );
       }
       await reloadProviders(false);
@@ -2574,7 +2473,7 @@ export function useCodexModelProviderManagerController({
               defaultValue: "更新 API Key 失败：{{error}}",
               error: raw.replace(/^Error:\s*/, ""),
             });
-      setFormError(message);
+      setFormError({ message });
     } finally {
       setSaving(false);
     }
@@ -2590,17 +2489,12 @@ export function useCodexModelProviderManagerController({
       try {
         const previousName = apiKey.name;
         await renameApiKeyOnCodexModelProvider(provider.id, apiKey.id, next);
-        const normalizedProviderBaseUrl = normalizeCodexModelProviderBaseUrl(
-          provider.baseUrl,
-        );
         const nextName = resolveCodexModelProviderAccountName(provider.name, next);
         const accountsToRename = accounts.filter(
           (account) =>
             isCodexApiKeyAccount(account) &&
             account.openai_api_key?.trim() === apiKey.apiKey.trim() &&
-            (account.api_provider_id === provider.id ||
-              normalizeCodexModelProviderBaseUrl(resolveAccountUsageBaseUrl(account)) ===
-                normalizedProviderBaseUrl) &&
+            findCodexModelProviderForAccount(providers, account)?.id === provider.id &&
             shouldSyncCodexModelProviderAccountName(
               account.account_name,
               provider.name,
@@ -2633,7 +2527,7 @@ export function useCodexModelProviderManagerController({
         });
       }
     },
-    [accounts, parseServiceError, reloadProviders, t],
+    [accounts, parseServiceError, providers, reloadProviders, t],
   );
 
   const handleBatchDeleteProviders = useCallback(async () => {
@@ -2641,7 +2535,7 @@ export function useCodexModelProviderManagerController({
     const ids = Array.from(selectedProviderIds);
     if (ids.length === 0) return;
     const targets = providers.filter(provider => selectedProviderIds.has(provider.id));
-    const linkedAccountIds = findCodexAccountsForModelProviderDeletion(targets, accounts);
+    const linkedAccountIds = findCodexModelProviderAccountIds(targets, accounts, providers);
     const confirmed = await confirmDialog(
       t("codex.modelProviders.batchTest.deleteConfirm", {
         providerCount: targets.length,
@@ -2944,9 +2838,8 @@ export function useCodexModelProviderManagerController({
       if (lastEnabledProviderId === `${targetInstanceId}:${provider.id}`) {
         return true;
       }
-      const normalizedProviderBaseUrl = normalizeCodexModelProviderBaseUrl(
-        provider.baseUrl,
-      );
+      const usesProvider = (account?: CodexAccount | null) => account?.auth_mode === "apikey" &&
+        findCodexModelProviderForAccount(providers, account)?.id === provider.id;
       const selectedBindAccountId = targetInstance?.bindAccountId ?? null;
       const providerGatewayAccountId =
         selectedBindAccountId?.startsWith(CODEX_PROVIDER_GATEWAY_BIND_PREFIX)
@@ -2961,28 +2854,17 @@ export function useCodexModelProviderManagerController({
           const boundGatewayAccount = accounts.find(
             (account) => account.id === providerGatewayAccountId,
           );
-          return (
-            boundGatewayAccount?.auth_mode === "apikey" &&
-            normalizeCodexModelProviderBaseUrl(
-              boundGatewayAccount.api_base_url ?? "",
-            ) === normalizedProviderBaseUrl
-          );
+          return usesProvider(boundGatewayAccount);
         }
         const boundAccount = accounts.find(
           (account) => account.id === selectedBindAccountId,
         );
-        return (
-          boundAccount?.auth_mode === "apikey" &&
-          normalizeCodexModelProviderBaseUrl(boundAccount.api_base_url ?? "") ===
-            normalizedProviderBaseUrl
-        );
+        return usesProvider(boundAccount);
       }
 
       const directActive =
         targetInstanceId === DEFAULT_INSTANCE_ID &&
-        currentAccount?.auth_mode === "apikey" &&
-        normalizeCodexModelProviderBaseUrl(currentAccount.api_base_url ?? "") ===
-          normalizedProviderBaseUrl;
+        usesProvider(currentAccount);
       if (directActive) return true;
 
       const gatewayAccountIds = new Set(
@@ -2995,20 +2877,14 @@ export function useCodexModelProviderManagerController({
       ) {
         return false;
       }
-      return accounts.some((account) => {
-        if (!gatewayAccountIds.has(account.id)) return false;
-        if (account.auth_mode !== "apikey") return false;
-        return (
-          normalizeCodexModelProviderBaseUrl(resolveAccountUsageBaseUrl(account)) ===
-          normalizedProviderBaseUrl
-        );
-      });
+      return accounts.some(account => gatewayAccountIds.has(account.id) && usesProvider(account));
     },
     [
       accounts,
       currentAccount,
       lastEnabledProviderId,
       localAccessState,
+      providers,
     ],
   );
 
@@ -3023,6 +2899,33 @@ export function useCodexModelProviderManagerController({
     }
   }, [parseServiceError, t]);
 
+  async function handleOpenUninitializedInstance(instance: InstanceProfile) {
+    if (openingInstanceId) return;
+    setOpeningInstanceId(instance.id);
+    setNotice(null);
+    try {
+      if (instance.running) {
+        await openCodexInstanceWindow(instance.id);
+      } else {
+        await startCodexInstance(instance.id);
+      }
+      setRecheckInstanceOnFocus(true);
+      await reloadCodexInstances();
+    } catch (error) {
+      if (isCodexLaunchUnconfirmed(error)) {
+        setRecheckInstanceOnFocus(true);
+        void reloadCodexInstances();
+        return;
+      }
+      setNotice({ tone: "error", text: t("messages.actionFailed", {
+        action: t("common.open"),
+        error: parseServiceError(error),
+      }) });
+    } finally {
+      setOpeningInstanceId(null);
+    }
+  }
+
   const handleEnableProvider = useCallback(
     async (
       provider: CodexModelProvider,
@@ -3034,10 +2937,7 @@ export function useCodexModelProviderManagerController({
       setNotice(null);
       setEnablingProviderId(provider.id);
       try {
-        const linkedAccount = accounts.find(account =>
-          isCodexApiKeyAccount(account) && account.openai_api_key?.trim() === apiKey.apiKey.trim(),
-        );
-        const effective = resolveCodexModelProviderForAccount(provider, apiKey.apiKey, linkedAccount);
+        const effective = resolveKeyModelConfig(provider, apiKey.apiKey);
         const presetId = resolveCodexApiProviderPresetId(provider.baseUrl);
         const isOpenAIOfficial = presetId === "openai_official";
         const wireApi = resolveProviderWireApi(provider);
@@ -3045,16 +2945,11 @@ export function useCodexModelProviderManagerController({
           apiKey.apiKey,
           provider.baseUrl,
           isOpenAIOfficial ? "openai_builtin" : "custom",
-          presetId === CODEX_API_PROVIDER_CUSTOM_ID ? provider.id : presetId,
+          provider.id,
           provider.name,
           effective.modelCatalog,
           effective.supportsVision === true,
-          Object.fromEntries(
-            Object.entries(effective.modelCapabilities ?? {}).map(([model, capability]) => [
-              model,
-              capability.supportsVision === true,
-            ]),
-          ),
+          modelInputStates(effective.modelCapabilities, "supportsVision"),
           effective.visionRoutingModel,
           undefined,
           wireApi,
@@ -3062,6 +2957,8 @@ export function useCodexModelProviderManagerController({
           undefined,
           effective.modelContextWindows,
           effective.authScheme,
+          effective.responsesTools ?? "auto",
+          wireApi === "responses" ? modelInputStates(effective.modelCapabilities, "supportsAudio") : {},
         );
         prefetchCodexLaunchModels(account);
         await updateCodexApiKeyBoundOAuthAccount(
@@ -3092,10 +2989,10 @@ export function useCodexModelProviderManagerController({
       }
     },
     [
-      accounts,
       enablingProviderId,
       fetchAccounts,
       parseServiceError,
+      resolveKeyModelConfig,
       reloadCurrentAccount,
       reloadCodexInstances,
       reloadLocalAccessState,
@@ -3135,15 +3032,13 @@ export function useCodexModelProviderManagerController({
         const bindAccountId = resolveCodexProviderBindAccountId(account, fallbackBindId);
         let deferred = false;
         if (launchAfterSwitch) {
-          const updated = await updateCodexInstance({
-            instanceId: preview.instanceId,
-            bindAccountId,
-            followLocalAccount: false,
-            deferBindAccountApplication: true,
+          const cli = displayInstances.find((item) => item.id === preview.instanceId)?.launchMode === "cli";
+          await startCodexInstance(preview.instanceId, {
+            pendingSwitch: { bindAccountId, launchMode: cli ? "cli" : undefined },
           });
-          await startCodexInstance(preview.instanceId, updated.launchMode === "cli"
-            ? { expectedSwitchBinding: bindAccountId }
-            : undefined);
+          if (cli) {
+            await executeCodexInstanceLaunchCommand(preview.instanceId, undefined, undefined, { afterSwitch: true });
+          }
         } else {
           deferred = await switchInstanceAccount(preview.instanceId, bindAccountId);
         }
@@ -3166,6 +3061,11 @@ export function useCodexModelProviderManagerController({
         return true;
       } catch (err) {
         if (!launchAfterSwitch) throw err;
+        if (isCodexLaunchUnconfirmed(err)) {
+          setProviderLaunchPreview(null);
+          void Promise.all([reloadCurrentAccount(), reloadLocalAccessState(), reloadCodexInstances()]);
+          return false;
+        }
         setNotice({
           tone: "error",
           text: t("codex.modelProviders.enableFailed", {
@@ -3177,6 +3077,7 @@ export function useCodexModelProviderManagerController({
       }
     },
     [
+      displayInstances,
       parseServiceError,
       providerLaunchPreview,
       reloadCurrentAccount,
@@ -3194,16 +3095,18 @@ export function useCodexModelProviderManagerController({
       const usageConfig = resolveOpenAIUsageConfig(provider, apiKey.apiKey);
       const sourceBinding = usageConfig?.binding ?? customProviderUsageBinding(provider);
       if (isOpenAIOfficialUsageUrl(provider.baseUrl) && !usageConfig) return;
-      const queryId = sourceBinding ? `${provider.id}:${sourceBinding}` : provider.id;
+      const key = providerUsageKey(provider, apiKey);
+      const queryId = sourceBinding ? `${key}:${sourceBinding}` : key;
       if (providerUsageInFlight.current.has(queryId)) return;
       providerUsageInFlight.current.add(queryId);
-      setProviderUsageMap((previous) => ({
+      const displayed = providerUsageMap[provider.id];
+      setProviderUsageByKey((previous) => ({
         ...previous,
-        [provider.id]: {
-          ...previous[provider.id],
+        [key]: {
+          ...displayed,
           loading: true,
           sourceBinding,
-          summary: previous[provider.id]?.sourceBinding === sourceBinding ? previous[provider.id]?.summary : undefined,
+          summary: displayed?.sourceBinding === sourceBinding ? displayed?.summary : undefined,
           error: undefined,
           unavailable: false,
         },
@@ -3223,9 +3126,9 @@ export function useCodexModelProviderManagerController({
           await saveCodexModelProviderDetectedIntegrationType(provider.id, summary.mode);
           await reloadProviders();
         }
-        setProviderUsageMap((previous) => previous[provider.id]?.sourceBinding !== sourceBinding ? previous : ({
+        setProviderUsageByKey((previous) => previous[key]?.sourceBinding !== sourceBinding ? previous : ({
           ...previous,
-          [provider.id]: { loading: false, sourceBinding, summary, updatedAt: Date.now() },
+          [key]: { loading: false, sourceBinding, summary, updatedAt: Date.now() },
         }));
       } catch (err) {
         const errorMessage = parseServiceError(err);
@@ -3233,12 +3136,12 @@ export function useCodexModelProviderManagerController({
           errorMessage.includes("PROVIDER_USAGE_DETECT_FAILED") ||
           errorMessage.includes("PROVIDER_USAGE_HTTP_404") ||
           errorMessage.includes("PROVIDER_USAGE_TYPE_UNSUPPORTED");
-        setProviderUsageMap((previous) => previous[provider.id]?.sourceBinding !== sourceBinding ? previous : ({
+        setProviderUsageByKey((previous) => previous[key]?.sourceBinding !== sourceBinding ? previous : ({
           ...previous,
-          [provider.id]: isRelayBalanceDisabledError(err) ? { ...previous[provider.id], loading: false } : {
+          [key]: isRelayBalanceDisabledError(err) ? { ...previous[key], loading: false } : {
             loading: false,
             sourceBinding,
-            summary: previous[provider.id]?.summary,
+            summary: previous[key]?.summary,
             error: unavailable ? undefined : errorMessage,
             unavailable,
             updatedAt: Date.now(),
@@ -3255,7 +3158,7 @@ export function useCodexModelProviderManagerController({
     const reload = (event: Event) => {
       const { providerId, apiKeyId, binding } = (event as CustomEvent<{ providerId: string; apiKeyId: string; binding: string }>).detail;
       const prefix = `${providerId}:${apiKeyId}:`;
-      void reloadProviders().then(() => setProviderUsageMap(previous => Object.fromEntries(
+      void reloadProviders().then(() => setProviderUsageByKey(previous => Object.fromEntries(
         Object.entries(previous).map(([id, state]) => [id, state.sourceBinding?.startsWith(prefix) && state.sourceBinding !== binding ? { loading: false } : state]),
       )));
     };
@@ -3578,6 +3481,11 @@ export function useCodexModelProviderManagerController({
     error,
     existingApiKeySearchQuery,
     filteredProviderBatchTestRecords,
+    byProtocol,
+    protocol,
+    setProtocol,
+    matchingProviders,
+    clearProviderSelection: () => setSelectedProviderIds(new Set()),
     filteredProviderIds,
     filteredProviders,
     form,
@@ -3588,6 +3496,7 @@ export function useCodexModelProviderManagerController({
     formatUsageDetailValue,
     formatUsageQuotaValue,
     formError,
+    setFormError,
     getInstanceName,
     getProviderInstanceId,
     getSelectedProviderApiKey,
@@ -3596,6 +3505,7 @@ export function useCodexModelProviderManagerController({
     handleDeleteBatchTestResults,
     handleDeleteProvider,
     handleEnableProvider,
+    handleOpenUninitializedInstance,
     handleOpenInstanceConfig,
     handleProviderCustomSortDragMove,
     handleProviderCustomSortDragStart,
@@ -3622,6 +3532,7 @@ export function useCodexModelProviderManagerController({
     moveProviderCustomSortProvider,
     mutateForm,
     notice,
+    openingInstanceId,
     openBatchTestModal,
     openProviderPelican,
     openCreateModal,

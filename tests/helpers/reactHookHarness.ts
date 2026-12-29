@@ -9,6 +9,7 @@ export function loadHookModule(file: URL, imports: Record<string, unknown>, glob
   const dependencies: (unknown[] | undefined)[] = [];
   const cleanups: (((() => void)) | undefined)[] = [];
   const effects: (() => void)[] = [];
+  const effectSetups: Array<() => void | (() => void)> = [];
   let cursor = 0;
   let dirty = false;
   let renderCurrent: (() => any) | undefined;
@@ -28,6 +29,7 @@ export function loadHookModule(file: URL, imports: Record<string, unknown>, glob
       const index = cursor++;
       if (same(dependencies[index], deps)) return;
       dependencies[index] = deps;
+      effectSetups[index] = effect;
       effects.push(() => { cleanups[index]?.(); cleanups[index] = effect() || undefined; });
     },
     useLayoutEffect(effect: () => void | (() => void), deps?: unknown[]) { hooks.useEffect(effect, deps); },
@@ -46,14 +48,14 @@ export function loadHookModule(file: URL, imports: Record<string, unknown>, glob
   };
   const exports: Record<string, any> = {};
   const require = createRequire(file);
-  // Context creation is not a hook; retain React's provider shape for context-owner tests.
-  const createContext = require('react').createContext;
+  // Keep React's own renderable types when replacing its hook scheduler.
+  const { createContext, Fragment } = require('react');
   const compiled = ts.transpileModule(readFileSync(file, 'utf8'), { compilerOptions: {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX,
   } }).outputText;
   vm.runInNewContext(compiled, { exports, crypto: globalThis.crypto, setTimeout, clearTimeout, ...globals, require(name: string) {
     if (name in imports) return imports[name];
-    if (name === 'react') return { ...hooks, createContext };
+    if (name === 'react') return { ...hooks, createContext, Fragment };
     if (name.endsWith('.css')) return {};
     return require(name);
   } });
@@ -68,7 +70,13 @@ export function loadHookModule(file: URL, imports: Record<string, unknown>, glob
     } while (dirty);
     return output;
   }
-  return { exports, hooks, flush, render(callback: () => any) { renderCurrent = callback; return flush(); },
+  return { exports, hooks, flush, flushPending() { return dirty ? flush() : undefined; },
+    render(callback: () => any) { renderCurrent = callback; return flush(); },
+    // StrictMode replays effect setup after cleanup while retaining state and refs.
+    replayEffects() {
+      cleanups.forEach((cleanup) => cleanup?.());
+      effectSetups.forEach((setup, index) => { cleanups[index] = setup() || undefined; });
+    },
     unmount() { cleanups.forEach((cleanup) => cleanup?.()); },
   };
 }

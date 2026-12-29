@@ -1,3 +1,8 @@
+import { DialogSurface } from '../components/DialogFrame';
+import { CodexExternalImportProgress } from "../components/codex/CodexExternalImportProgress";
+import { hasGuideRequest } from '../components/account-guide/model';
+import { codexServiceModelScope } from "../utils/codexModelRoutingValue";
+import { openCodexAccountProxies } from '../utils/proxyManagementNavigation';
 import { CodexDeviceRestrictions } from "../components/codex/CodexDeviceRestrictions";
 import { resolveCodexAccountDisplayName } from "../utils/codexAccountDisplayName";
 import { useEffect, useMemo, useState } from "react";
@@ -7,8 +12,6 @@ import {
   Download,
   X,
   Database,
-  Copy,
-  Check,
   CircleAlert,
   Minimize2,
 } from "lucide-react";
@@ -25,22 +28,24 @@ import { getCodexQuotaWindowLabel, isCodexApiKeyAccount, type CodexAccount } fro
 import type { useCodexAccountsPageController } from "./CodexAccountsPage";
 import { CodexOAuthBindingModal } from "./CodexOAuthBindingModal";
 import { CodexAccountsOverviewPanel } from "./CodexAccountsOverviewPanel";
+import { CodexAddAccountDialog } from "./CodexAddAccountDialog";
 import { CodexTopLayoutPage } from "../components/codex/CodexTopLayoutPage";
-import { CodexEgressProxyPage } from "../components/codex/CodexEgressProxyPage";
 import { CodexQuotaHistoryPage } from "../components/codex/CodexQuotaHistoryPage";
-import { CODEX_API_SERVICE_PROXY_TARGET, apiServiceProxyAccount } from "../services/codexProxyTargetService";
-import { CodexAccountProxyPreview } from "../components/codex/CodexAccountProxyPreview";
-import { CODEX_OPEN_PROXY_EVENT, canUseCodexAccountProxy } from "../utils/codexAccountProxy";
 import {
   normalizeCodexTopLayout,
 } from "../utils/codexTopLayoutPreferences";
 
 
 import { useCodexTopLayoutPreference } from "../hooks/useCodexTopLayoutPreference";
+import { useCodexPelicanStore } from "../stores/useCodexPelicanStore";
+import {
+  LOCAL_ENVIRONMENT_ID,
+  useRemoteEnvironmentStore,
+} from "../stores/useRemoteEnvironmentStore";
 
 import { codexPageRegistry } from '../components/codex/codexPageRegistry';
 
-export type CodexAccountsViewProps = ReturnType<typeof useCodexAccountsPageController>;
+export type CodexAccountsViewProps = ReturnType<typeof useCodexAccountsPageController> & { active: boolean };
 
 /** 渲染 CodexAccountsPage 的界面；业务状态与动作统一由 Controller 提供。 */
 export function CodexAccountsView(props: CodexAccountsViewProps) {
@@ -77,12 +82,7 @@ export function CodexAccountsView(props: CodexAccountsViewProps) {
     cliLaunchModal,
     closeCliLaunchModal,
     closeExternalImportProgressModal,
-    externalImportPercent,
     externalImportProgress,
-    externalImportRunning,
-    externalImportStepIndex,
-    externalImportSteps,
-    externalImportSyncError,
     fetchAccounts,
     fetchCurrentAccount,
     fullQuotaWakeupOpenRequest,
@@ -92,7 +92,6 @@ export function CodexAccountsView(props: CodexAccountsViewProps) {
     handleCloseBatchImport,
     handleConfirmBatchImport,
     handleCopyCodexCliCommand,
-    handleCopyExternalImportErrors,
     handleExecuteCodexCli,
     handleExecuteLaunchPreview,
     handleExecuteLocalAccessLaunchPreview,
@@ -137,11 +136,19 @@ export function CodexAccountsView(props: CodexAccountsViewProps) {
     updateCodexCliWorkingDir,
     wakeupPresetManagerSignal,
   } = props;
+  const serviceModelScope = useMemo(() => codexServiceModelScope(localAccessCollection), [localAccessCollection]);
+  const [sessionUsageRequested, setSessionUsageRequested] = useState(false);
+  useEffect(() => {
+    if (activeTab !== "sessions") setSessionUsageRequested(false);
+  }, [activeTab]);
   const { layout: savedTopLayout, changeLayout: setTopLayout, storageError, retry } = useCodexTopLayoutPreference();
   const pageRegistry = useMemo(() => codexPageRegistry(t), [t]);
   const topLayout = useMemo(() => normalizeCodexTopLayout(savedTopLayout, pageRegistry.map(page => page.id)), [savedTopLayout, pageRegistry]);
   useEffect(() => {
-    if (!pageRegistry.some(page => page.id === activeTab)) setActiveTab('overview');
+    if (activeTab === 'proxy') {
+      openCodexAccountProxies();
+      setActiveTab('overview');
+    } else if (!pageRegistry.some(page => page.id === activeTab)) setActiveTab('overview');
   }, [activeTab, pageRegistry, setActiveTab]);
   useEffect(() => {
     const openPage = (event: Event) => {
@@ -151,25 +158,6 @@ export function CodexAccountsView(props: CodexAccountsViewProps) {
     window.addEventListener('codex:open-builtin-page', openPage);
     return () => window.removeEventListener('codex:open-builtin-page', openPage);
   }, [pageRegistry, setActiveTab]);
-  const [proxyAccountId, setProxyAccountId] = useState<string | null>(null);
-  const [proxyPreviewId, setProxyPreviewId] = useState<string | null>(null);
-  // The shortcut opens a read-only summary; only its explicit action leaves for the page.
-  const proxyPreviewAccount = proxyPreviewId === CODEX_API_SERVICE_PROXY_TARGET ? apiServiceProxyAccount(t("codex.localAccess.title")) : accounts.find(
-    (account) => account.id === proxyPreviewId && canUseCodexAccountProxy(account),
-  );
-  useEffect(() => {
-    const openProxy = (event: Event) => {
-      const accountId: unknown = (event as CustomEvent).detail;
-      if (typeof accountId !== 'string' || (accountId !== CODEX_API_SERVICE_PROXY_TARGET && !accounts.some((account) =>
-        account.id === accountId && canUseCodexAccountProxy(account)))) return;
-      // Card and table shortcuts open the account's proxy preview without leaving the list.
-      setProxyPreviewId(accountId);
-    };
-    window.addEventListener(CODEX_OPEN_PROXY_EVENT, openProxy);
-    return () => window.removeEventListener(CODEX_OPEN_PROXY_EVENT, openProxy);
-  }, [accounts]);
-
-
   /** 启动预览里的 OAuth 绑定信息（仅 API Key 账号展示）。 */
   const launchPreviewOAuthBindingAccount =
     activeLaunchPreviewAccount && isCodexApiKeyAccount(activeLaunchPreviewAccount)
@@ -227,19 +215,71 @@ export function CodexAccountsView(props: CodexAccountsViewProps) {
   const cliLaunchAccount = cliLaunchModal?.target === "account"
     ? accounts.find((entry) => entry.id === cliLaunchModal.accountId)
     : undefined;
+  const activeEnvironmentId = useRemoteEnvironmentStore((s) => s.activeEnvironmentId);
+  const isRemoteEnvironment = activeEnvironmentId !== LOCAL_ENVIRONMENT_ID;
+  const previewTarget = props.launchPreviewEnvironmentId;
+  const remoteLabel = useRemoteEnvironmentStore(state =>
+    previewTarget === LOCAL_ENVIRONMENT_ID || props.launchPreviewCliIntent ? undefined :
+      state.environments.find(env => env.id === previewTarget)?.name || previewTarget,
+  );
+  useEffect(() => {
+    if (activeLaunchPreviewAccount && previewTarget !== activeEnvironmentId) {
+      setLaunchPreviewAccount(null);
+    }
+  }, [activeEnvironmentId, activeLaunchPreviewAccount, previewTarget, setLaunchPreviewAccount]);
+
+  useEffect(() => {
+    if (isRemoteEnvironment && activeTab !== "overview") {
+      setActiveTab("overview");
+    }
+  }, [isRemoteEnvironment, activeTab, setActiveTab]);
+
+  useEffect(() => {
+    if (props.active && hasGuideRequest('codex')) setActiveTab('overview');
+  }, [props.active, setActiveTab]);
+
+  const pendingPreviewId = useCodexPelicanStore(state => state.pendingAccountPreviewId);
+  const { openAccountLaunchPreview, setMessage } = props;
+  useEffect(() => {
+    if (!props.active || !pendingPreviewId) return;
+    const id = useCodexPelicanStore.getState().takeAccountPreview();
+    if (!id) return;
+    setActiveTab('overview');
+    const account = accounts.find(item => item.id === id);
+    if (!account) {
+      setMessage({ text: t('instances.quota.accountMissing'), tone: 'error' });
+      return;
+    }
+    // The regular switch button may immediately switch an SSH target. Only open the preview.
+    openAccountLaunchPreview(account);
+  }, [props.active, pendingPreviewId, accounts, openAccountLaunchPreview, setActiveTab, setMessage, t]);
+
   const cliLaunchPlan = cliLaunchAccount ? buildCodexAccountPresentation(cliLaunchAccount, t) : null;
 
   return (
     <div
       className={`codex-accounts-page codex-accounts-page--${overviewLayoutMode}`}
     >
-      <CodexOverviewTabsHeader
-        pageRegistry={pageRegistry}
-        active={activeTab}
-        onTabChange={setActiveTab}
-        tabs={topLayout.order}
-        tabPlacement={topLayout.placement}
-      />
+      {!isRemoteEnvironment && (
+        <CodexOverviewTabsHeader
+          pageRegistry={pageRegistry}
+          active={activeTab}
+          onTabChange={(tab) => tab === 'proxy' ? openCodexAccountProxies() : setActiveTab(tab)}
+          tabs={topLayout.order}
+          tabPlacement={topLayout.placement}
+        />
+      )}
+
+      {externalImportProgress.visible && (
+        <CodexExternalImportProgress
+          progress={externalImportProgress}
+          maskAccountText={maskAccountText}
+          reloadGroups={props.reloadCodexGroups}
+          key={externalImportProgress.runId}
+          onClose={closeExternalImportProgressModal}
+          onViewAccounts={handleViewExternalImportAccounts}
+        />
+      )}
 
       {activeTab === "overview" && <CodexDeviceRestrictions accounts={accounts} maskAccountText={maskAccountText} />}
 
@@ -257,15 +297,9 @@ export function CodexAccountsView(props: CodexAccountsViewProps) {
         onChange={setTopLayout}
         onBack={() => setActiveTab("overview")}
       />}
-      {activeTab === "proxy" && <CodexEgressProxyPage
-        accounts={accounts}
-        accountId={proxyAccountId}
-        resolveDisplayName={(account) =>
-          maskAccountText(resolveCodexAccountDisplayName(account, t("common.apiKeyAccount")))
-        }
-        onBack={() => setActiveTab("overview")}
-      />}
       {activeTab === "quota-history" && <CodexQuotaHistoryPage
+        poolIds={localAccessCollection?.accountIds}
+        pausedAccountIds={localAccessCollection?.pausedAccountIds}
         accounts={accounts}
         resolveDisplayName={(account) =>
           maskAccountText(resolveCodexAccountDisplayName(account, t("common.apiKeyAccount")))
@@ -275,13 +309,13 @@ export function CodexAccountsView(props: CodexAccountsViewProps) {
       {batchImportOpen &&
         createPortal(
           <div className="modal-overlay codex-batch-import-overlay">
-            <div
+            <DialogSurface onDismiss={() => void handleCloseBatchImport()} aria-labelledby="codex-batch-import-title"
               className="modal-content codex-batch-import-modal"
               onClick={(event) => event.stopPropagation()}
             >
               <div className="modal-header">
                 <div>
-                  <h2>{t("codex.batchImport.title", "Codex 批量导入")}</h2>
+                  <h2 id="codex-batch-import-title">{t("codex.batchImport.title", "Codex 批量导入")}</h2>
                   <p className="codex-batch-import-subtitle">
                     {batchImportResult
                       ? t("codex.batchImport.resultSubtitle", "导入结果")
@@ -329,6 +363,7 @@ export function CodexAccountsView(props: CodexAccountsViewProps) {
                     </button>
                   )}
                   <button
+                    aria-label={t('common.close')}
                     className="modal-close"
                     onClick={() => void handleCloseBatchImport()}
                   >
@@ -791,175 +826,25 @@ export function CodexAccountsView(props: CodexAccountsViewProps) {
                   </>
                 )}
               </div>
-            </div>
+            </DialogSurface>
           </div>,
           document.body,
         )}
-
-      {externalImportProgress.visible && (
-        <div className="modal-overlay codex-external-import-overlay">
-          <div
-            className="modal-content codex-external-import-modal"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="modal-header">
-              <h2>
-                {t("common.shared.externalImport.titleCodex", "Codex 批量导入")}
-              </h2>
-              {!externalImportRunning && (
-                <button
-                  className="modal-close"
-                  onClick={closeExternalImportProgressModal}
-                  aria-label={t("common.close", "关闭")}
-                >
-                  <X />
-                </button>
-              )}
-            </div>
-            <div className="codex-external-import-body">
-              <div className="codex-external-import-main">
-                <div className="codex-external-import-primary">
-                  <div
-                    className={`codex-external-import-status is-${externalImportProgress.status}`}
-                  >
-                    {externalImportRunning ? (
-                      <RefreshCw size={18} className="loading-spinner" />
-                    ) : externalImportProgress.status === "success" ? (
-                      <Check size={18} />
-                    ) : (
-                      <CircleAlert size={18} />
-                    )}
-                    <span>{externalImportProgress.message}</span>
-                  </div>
-
-                  <div className="codex-external-import-progress-card">
-                    <div className="codex-external-import-progress-head">
-                      <span>{externalImportPercent}%</span>
-                      <strong>
-                        {externalImportProgress.current > 0 &&
-                        externalImportProgress.total > 0
-                          ? `${externalImportProgress.current}/${externalImportProgress.total}`
-                          : ""}
-                      </strong>
-                    </div>
-                    <div className="codex-external-import-progress-track">
-                      <div
-                        className="codex-external-import-progress-fill"
-                        style={{ width: `${externalImportPercent}%` }}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="codex-external-import-side">
-                  <div className="codex-external-import-stats">
-                    <div>
-                      <span>
-                        {t("common.shared.externalImport.total", "总数")}
-                      </span>
-                      <strong>{externalImportProgress.total}</strong>
-                    </div>
-                    <div>
-                      <span>
-                        {t("common.shared.externalImport.success", "成功")}
-                      </span>
-                      <strong>{externalImportProgress.success}</strong>
-                    </div>
-                    <div>
-                      <span>
-                        {t("common.shared.externalImport.failed", "失败")}
-                      </span>
-                      <strong>{externalImportProgress.failed}</strong>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="codex-external-import-steps">
-                {externalImportSteps.map((label, index) => {
-                  const isDone = externalImportStepIndex > index;
-                  const isActive = externalImportStepIndex === index;
-                  return (
-                    <div
-                      key={label}
-                      className={`codex-external-import-step ${isDone ? "is-done" : ""} ${isActive ? "is-active" : ""}`}
-                    >
-                      <span>{isDone ? <Check size={13} /> : index + 1}</span>
-                      <strong>{label}</strong>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {externalImportProgress.failures.length > 0 && (
-                <div className="codex-external-import-errors">
-                  <div className="codex-external-import-errors-head">
-                    <strong>
-                      {t("common.shared.externalImport.errorsTitle", "失败项")}
-                    </strong>
-                    <button
-                      className="btn btn-secondary btn-sm"
-                      onClick={handleCopyExternalImportErrors}
-                    >
-                      <Copy size={13} />
-                      {t("common.shared.externalImport.copyErrors", "复制错误")}
-                    </button>
-                  </div>
-                  <div className="codex-external-import-error-list">
-                    {externalImportProgress.failures.map((item) => (
-                      <div
-                        key={`${item.index}-${item.label}`}
-                        className="codex-external-import-error"
-                      >
-                        <span>
-                          {item.index}. {item.label}
-                        </span>
-                        <small>{item.error}</small>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {externalImportSyncError && (
-                <div className="codex-import-api-service-error" role="alert">
-                  <CircleAlert size={16} />
-                  <span>
-                    {t(
-                      "codex.importApiService.syncFailed",
-                      "账号已导入，但加入 API 服务失败：{{error}}",
-                    ).replace("{{error}}", externalImportSyncError)}
-                  </span>
-                </div>
-              )}
-            </div>
-            {!externalImportRunning && (
-              <div className="modal-footer codex-external-import-footer">
-                <button
-                  className="btn btn-secondary"
-                  onClick={closeExternalImportProgressModal}
-                >
-                  {t("common.close", "关闭")}
-                </button>
-                <button
-                  className="btn btn-primary"
-                  onClick={handleViewExternalImportAccounts}
-                >
-                  {t(
-                    "common.shared.externalImport.viewAccounts",
-                    "查看 Codex 账号",
-                  )}
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
 
       {renderCockpitApiServicePanel()}
       {renderApiKeyUsageDetailModal()}
       {renderQuotaErrorDetailModal()}
 
-      {activeTab === "overview" && <CodexAccountsOverviewPanel {...props} />}
+      {activeTab === "overview" && (
+        <CodexAccountsOverviewPanel
+          {...props}
+          isRemoteEnvironment={isRemoteEnvironment}
+          onOpenSessionUsage={() => {
+            setSessionUsageRequested(true);
+            setActiveTab("sessions");
+          }}
+        />
+      )}
 
       {cliLaunchModal && (
         <CodexCliLaunchDialog
@@ -1005,9 +890,13 @@ export function CodexAccountsView(props: CodexAccountsViewProps) {
           showCancelButton
         />
       )}
-      {activeLaunchPreviewAccount && (
+      {activeLaunchPreviewAccount && previewTarget === activeEnvironmentId && (
         <CodexLaunchPreviewModal
+          key={JSON.stringify([previewTarget, props.launchPreviewCliIntent])}
+          remoteLabel={remoteLabel}
+          localCliPreview={props.launchPreviewCliIntent && isRemoteEnvironment}
           account={activeLaunchPreviewAccount}
+          launchBlockedReason={props.getCodexSwitchOrLaunchBlockedReason(activeLaunchPreviewAccount)}
           accountLabel={maskAccountText(
             buildCodexAccountPresentation(activeLaunchPreviewAccount, t)
               .displayName ||
@@ -1031,7 +920,7 @@ export function CodexAccountsView(props: CodexAccountsViewProps) {
           onExecute={handleExecuteLaunchPreview}
         />
       )}
-      {localAccessLaunchPreviewOpen && (
+      {!isRemoteEnvironment && localAccessLaunchPreviewOpen && (
         <CodexLaunchPreviewModal
           accountLabel={t("codex.localAccess.title", "API 服务")}
           accountMetaLabel={t("codex.apiSwitchNotice.type.apiKey", "API 密钥")}
@@ -1042,6 +931,7 @@ export function CodexAccountsView(props: CodexAccountsViewProps) {
           instanceOptions={launchPreviewInstanceOptions}
           onInstanceChange={handleLaunchPreviewInstanceChange}
           mode="apiService"
+          serviceModelScope={serviceModelScope}
           oauthBinding={localAccessLaunchPreviewOAuthBinding}
           onBindOAuth={() => openLocalAccessOAuthBindingModal()}
           onReauthorizeOAuth={
@@ -1064,6 +954,7 @@ export function CodexAccountsView(props: CodexAccountsViewProps) {
       {activeTab === "instances" && (
         <CodexInstancesContent
           accountsForSelect={sortedAccountsForInstances}
+          serviceModelScope={serviceModelScope}
           resolveLaunchPreviewSummary={buildAccountLaunchPreviewSummary}
           resolveLaunchPreviewActions={buildAccountLaunchPreviewActions}
           localAccessLaunchPreviewSummary={
@@ -1079,12 +970,15 @@ export function CodexAccountsView(props: CodexAccountsViewProps) {
         />
       )}
 
-      {activeTab === "sessions" && <CodexSessionManager />}
+      {activeTab === "sessions" && (
+        <CodexSessionManager initialView={sessionUsageRequested ? "usage" : "list"} />
+      )}
 
       {apiKeyEditorRead.status !== 'ready' && <AccountFormReadDialog title={t('common.apiKeyAccount')}
         status={apiKeyEditorRead.status} error={apiKeyEditorReadError} onRetry={apiKeyEditorRead.retry} onClose={closeApiKeyCredentialsModal} />}
       {(activeTab === "providers" || editingApiKeyCredentialsId) && <CodexModelProviderManager
           accounts={accounts}
+          accountUsage={props.apiKeyUsageMap}
           active={activeTab === "providers"}
           initialProviders={managedProviders}
           editingAccountId={editingApiKeyCredentialsId}
@@ -1124,21 +1018,8 @@ export function CodexAccountsView(props: CodexAccountsViewProps) {
         />
       )}
 
-      {proxyPreviewAccount && (
-        <CodexAccountProxyPreview
-          key={`${proxyPreviewAccount.id}:${JSON.stringify(proxyPreviewAccount.egress_proxy)}`}
-          account={proxyPreviewAccount}
-          displayName={proxyPreviewAccount.id === CODEX_API_SERVICE_PROXY_TARGET ? t("codex.localAccess.title") : maskAccountText(
-            resolveCodexAccountDisplayName(proxyPreviewAccount, t("common.apiKeyAccount")),
-          )}
-          onClose={() => setProxyPreviewId(null)}
-          onManage={() => {
-            setProxyAccountId(proxyPreviewAccount.id);
-            setProxyPreviewId(null);
-            setActiveTab("proxy");
-          }}
-        />
-      )}
+      {/* 中转站会回到上次的页签，启动预览也能发起重新授权。 */}
+      <CodexAddAccountDialog {...props} />
     </div>
   );
 }

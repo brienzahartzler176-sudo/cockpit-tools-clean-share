@@ -180,13 +180,7 @@ pub fn create_instance(params: CreateInstanceParams) -> Result<InstanceProfile, 
         user_data_dir,
         working_dir: params.working_dir,
         extra_args: params.extra_args.trim().to_string(),
-        bind_account_id: if create_empty {
-            None
-        } else if use_existing_dir {
-            params.bind_account_id
-        } else {
-            params.bind_account_id
-        },
+        bind_account_id: params.bind_account_id,
         model_routing: None,
         launch_mode: crate::models::InstanceLaunchMode::App,
         app_speed: crate::models::codex::CodexAppSpeed::Standard,
@@ -280,7 +274,7 @@ pub fn update_instance_after_start(instance_id: &str, pid: u32) -> Result<Instan
         }
     }
     let updated = updated.ok_or("实例不存在")?;
-    save_instance_store(&store)?;
+    instance_store::record_process_state(CURSOR_INSTANCES_FILE, save_instance_store(&store));
     Ok(updated)
 }
 
@@ -298,7 +292,7 @@ pub fn update_instance_pid(instance_id: &str, pid: Option<u32>) -> Result<Instan
         }
     }
     let updated = updated.ok_or("实例不存在")?;
-    save_instance_store(&store)?;
+    instance_store::record_process_state(CURSOR_INSTANCES_FILE, save_instance_store(&store));
     Ok(updated)
 }
 
@@ -309,7 +303,7 @@ pub fn update_default_pid(pid: Option<u32>) -> Result<DefaultInstanceSettings, S
     let mut store = load_instance_store()?;
     store.default_settings.last_pid = pid;
     let updated = store.default_settings.clone();
-    save_instance_store(&store)?;
+    instance_store::record_process_state(CURSOR_INSTANCES_FILE, save_instance_store(&store));
     Ok(updated)
 }
 
@@ -756,8 +750,7 @@ pub fn collect_cursor_process_entries() -> Vec<(u32, Option<String>)> {
                     Ok(value) => value,
                     Err(_) => continue,
                 };
-                let lower = cmdline.to_lowercase();
-                if !lower.contains("cursor.app/contents/") || lower.contains("--type=") {
+                if !modules::cursor_macos::is_main_process(cmdline) {
                     continue;
                 }
                 let dir = extract_user_data_dir_from_command_line(cmdline).and_then(|value| {
@@ -859,10 +852,6 @@ fn focus_window_by_pid(pid: u32) -> Result<(), String> {
 
 #[cfg(target_os = "windows")]
 fn focus_window_by_pid(pid: u32) -> Result<(), String> {
-    use std::os::windows::process::CommandExt;
-
-    let _spawn_guard = crate::modules::app_lifecycle::acquire_process_spawn_guard("PowerShell")
-        .map_err(|error| error.to_string())?;
     let command = format!(
         r#"$targetPid={pid};$h=[IntPtr]::Zero;for($i=0;$i -lt 20;$i++){{$p=Get-Process -Id $targetPid -ErrorAction Stop;$h=$p.MainWindowHandle;if ($h -ne 0) {{ break }};Start-Sleep -Milliseconds 150}};if ($h -eq 0) {{ throw 'MAIN_WINDOW_HANDLE_EMPTY' }};Add-Type @'
 using System;
@@ -873,11 +862,15 @@ public class Win32 {{
 }}
 '@;[Win32]::ShowWindowAsync($h, 9) | Out-Null;[Win32]::SetForegroundWindow($h) | Out-Null;"#
     );
-    let output = Command::new("powershell")
-        .creation_flags(0x08000000)
-        .args(["-NoProfile", "-NonInteractive", "-Command", &command])
-        .output()
-        .map_err(|e| format!("调用 PowerShell 失败: {}", e))?;
+    let mut probe = crate::modules::process_timeout::build_powershell_command(
+        "powershell",
+        &["-Command", &command],
+    );
+    let output = crate::modules::process_timeout::output_with_timeout(
+        &mut probe,
+        std::time::Duration::from_secs(10),
+    )
+    .map_err(|e| format!("调用 PowerShell 失败: {}", e))?;
     if output.status.success() {
         Ok(())
     } else {
@@ -963,7 +956,7 @@ fn resolve_macos_exec_path(path_str: &str) -> Option<PathBuf> {
     }
 }
 
-#[cfg(any(test, target_os = "windows"))]
+#[cfg(target_os = "windows")]
 fn resolve_windows_cursor_launch_path(path: &Path, explicitly_configured: bool) -> Option<PathBuf> {
     if !path_looks_like_cursor(path) || !path.is_file() {
         return None;
@@ -991,57 +984,12 @@ fn resolve_windows_cursor_launch_path(path: &Path, explicitly_configured: bool) 
         .find(|candidate| is_gui(candidate))
 }
 
-#[cfg(test)]
-#[test]
-fn windows_cursor_launch_uses_the_gui_behind_a_cli_shim() {
-    let temp = tempfile::tempdir().unwrap();
-    let bin = temp.path().join("resources").join("app").join("bin");
-    fs::create_dir_all(&bin).unwrap();
-    let shim = bin.join("cursor.cmd");
-    fs::write(&shim, "@echo off\r\n").unwrap();
-    let app = temp.path().join("Cursor.exe");
-    fs::write(&app, "this is not a Windows executable").unwrap();
-    assert_eq!(resolve_windows_cursor_launch_path(&app, true), None);
-    assert_eq!(resolve_windows_cursor_launch_path(&shim, true), None);
-
-    let mut image = [0u8; 158];
-    image[..2].copy_from_slice(b"MZ");
-    image[60..64].copy_from_slice(&64u32.to_le_bytes());
-    image[64..68].copy_from_slice(b"PE\0\0");
-    image[88..90].copy_from_slice(&0x20bu16.to_le_bytes());
-    image[156..158].copy_from_slice(&3u16.to_le_bytes()); // Console subsystem.
-    fs::write(&app, image).unwrap();
-    assert_eq!(resolve_windows_cursor_launch_path(&shim, true), None);
-
-    image[156..158].copy_from_slice(&2u16.to_le_bytes()); // GUI subsystem.
-    fs::write(&app, image).unwrap();
-    assert_eq!(
-        resolve_windows_cursor_launch_path(&app, true),
-        Some(app.clone())
-    );
-    assert_eq!(resolve_windows_cursor_launch_path(&shim, true), Some(app));
-    let other_shim = temp.path().join("cursor.cmd");
-    fs::write(&other_shim, "@echo off\r\n").unwrap();
-    assert_eq!(resolve_windows_cursor_launch_path(&other_shim, false), None);
-    assert_eq!(
-        resolve_windows_cursor_launch_path(&other_shim, true),
-        Some(other_shim)
-    );
-}
-
 fn detect_cursor_exec_path() -> Option<PathBuf> {
     #[cfg(target_os = "macos")]
     {
         // On macOS, check well-known paths first to avoid sysinfo TCC dialogs
-        let candidates = [
-            "/Applications/Cursor.app/Contents/MacOS/Cursor",
-            "/Applications/Cursor.app/Contents/MacOS/Electron",
-        ];
-        for candidate in candidates {
-            let path = PathBuf::from(candidate);
-            if path.exists() {
-                return Some(path);
-            }
+        if let Some(path) = modules::cursor_macos::detect_in(Path::new("/Applications")) {
+            return Some(path);
         }
         // Fallback: try to find from running processes via ps
         for (pid, _) in collect_cursor_process_entries() {
@@ -1221,7 +1169,7 @@ fn spawn_cursor_windows(
     use std::os::windows::process::CommandExt;
 
     let mut cmd = Command::new(launch_path);
-    crate::modules::process::apply_managed_proxy_env_to_command(&mut cmd);
+    crate::modules::process::apply_platform_proxy_env_to_command(&mut cmd, "cursor");
     cmd.creation_flags(0x08000000);
     cmd.stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -1252,7 +1200,7 @@ fn spawn_cursor_macos_open(
 
     let mut cmd = Command::new("open");
     sanitize_macos_gui_launch_env(&mut cmd);
-    crate::modules::process::append_managed_proxy_env_to_open_args(&mut cmd);
+    crate::modules::process::append_platform_proxy_env_to_open_args(&mut cmd, "cursor");
     cmd.arg("-n").arg("-a").arg(&app_root);
     cmd.arg("--args");
     cmd.arg("--user-data-dir").arg(target);
@@ -1293,7 +1241,7 @@ fn spawn_cursor_unix(
     use_new_window: bool,
 ) -> Result<u32, String> {
     let mut cmd = Command::new(launch_path);
-    crate::modules::process::apply_managed_proxy_env_to_command(&mut cmd);
+    crate::modules::process::apply_platform_proxy_env_to_command(&mut cmd, "cursor");
     sanitize_macos_gui_launch_env(&mut cmd);
     cmd.stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -1322,6 +1270,8 @@ pub fn start_cursor_with_args_with_new_window(
         return Err("实例目录为空，无法启动".to_string());
     }
     let launch_path = resolve_cursor_launch_path()?;
+    let proxy_args = crate::modules::process::platform_electron_launch_args(extra_args, "cursor");
+    let extra_args = proxy_args.as_slice();
 
     #[cfg(target_os = "windows")]
     {

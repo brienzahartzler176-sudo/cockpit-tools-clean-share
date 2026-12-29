@@ -32,13 +32,10 @@ import "./CodexOAuthBindingModal.css";
  */
 export function CodexOAuthBindingModal(props: CodexAccountsViewProps) {
   const {
-    clearFilterTypes,
-    clearTagFilter,
     closeOAuthBindingModal,
     closeOAuthBindingQuotaReserveEditor,
     codexAccountSortOptions,
     confirmOAuthBindingQuotaReserveEditor,
-    filterTypes,
     handleClearOAuthBinding,
     handleOAuthBindingQuotaReserveToggle,
     handleReauthorizeOAuthBinding,
@@ -52,6 +49,7 @@ export function CodexOAuthBindingModal(props: CodexAccountsViewProps) {
     oauthBindingError,
     oauthBindingErrorScrollKey,
     oauthBindingFilteredAccounts,
+    oauthBindingFilters,
     oauthBindingHasExistingBinding,
     oauthBindingHourlyReserveDraft,
     oauthBindingHourlyReserveInputRef,
@@ -71,25 +69,30 @@ export function CodexOAuthBindingModal(props: CodexAccountsViewProps) {
     openOAuthBindingQuotaReserveEditor,
     resolvePresentation,
     resolveSubscriptionPresentation,
-    searchQuery,
     selectedOAuthBindingAccount,
     setOauthBindingError,
+    setOauthBindingFilters,
     setOauthBindingHourlyReserveDraft,
     setOauthBindingQuotaReserveFieldErrors,
     setOauthBindingSelectedAccountId,
     setOauthBindingWeeklyReserveDraft,
-    setSearchQuery,
     setSortBy,
     setSortDirection,
     sortBy,
     sortDirection,
     t,
-    tagFilter,
-    toggleFilterTypeValue,
-    toggleTagFilterValue,
     validateOAuthBindingQuotaReserveField,
   } = props;
 
+  const { searchQuery, filterTypes, tagFilter } = oauthBindingFilters;
+  const toggleFilter = (field: "filterTypes" | "tagFilter", value: string) => {
+    setOauthBindingFilters((current) => ({
+      ...current,
+      [field]: current[field].includes(value)
+        ? current[field].filter((item) => item !== value)
+        : [...current[field], value],
+    }));
+  };
   const bindingDialogRef = useRef<HTMLDivElement>(null);
   const reserveDialogRef = useRef<HTMLDivElement>(null);
   const bindingOpen = Boolean(oauthBindingTargetActive);
@@ -129,7 +132,7 @@ export function CodexOAuthBindingModal(props: CodexAccountsViewProps) {
       {oauthBindingTargetActive && (
         <div className="modal-overlay">
           <div
-            className="modal-content codex-add-modal codex-oauth-binding-modal"
+            className="modal-content codex-account-dialog codex-oauth-binding-modal"
             ref={bindingDialogRef}
             role="dialog"
             aria-modal={!reserveOpen}
@@ -224,10 +227,6 @@ export function CodexOAuthBindingModal(props: CodexAccountsViewProps) {
                               }
                               disabled={oauthBindingSaving}
                             />
-                            <span
-                              className="codex-oauth-binding-checkbox-ui"
-                              aria-hidden="true"
-                            />
                             <span>
                               {t(
                                 "codex.localAccess.oauthBinding.quotaReserveToggle",
@@ -301,9 +300,10 @@ export function CodexOAuthBindingModal(props: CodexAccountsViewProps) {
                               "搜索账号...",
                             )}
                             value={searchQuery}
-                            onChange={(event) =>
-                              setSearchQuery(event.target.value)
-                            }
+                            onChange={(event) => {
+                              const searchQuery = event.target.value;
+                              setOauthBindingFilters((current) => ({ ...current, searchQuery }));
+                            }}
                             disabled={oauthBindingSaving}
                           />
                         </div>
@@ -317,14 +317,14 @@ export function CodexOAuthBindingModal(props: CodexAccountsViewProps) {
                           clearLabel={t("accounts.clearFilter", "清空筛选")}
                           emptyLabel={t("common.none", "暂无")}
                           ariaLabel={t("common.shared.filterLabel", "筛选")}
-                          onToggleValue={toggleFilterTypeValue}
-                          onClear={clearFilterTypes}
+                          onToggleValue={(value) => toggleFilter("filterTypes", value)}
+                          onClear={() => setOauthBindingFilters((current) => ({ ...current, filterTypes: [] }))}
                         />
                         <AccountTagFilterDropdown
                           availableTags={oauthBindingAvailableTags}
                           selectedTags={tagFilter}
-                          onToggleTag={toggleTagFilterValue}
-                          onClear={clearTagFilter}
+                          onToggleTag={(value) => toggleFilter("tagFilter", value)}
+                          onClear={() => setOauthBindingFilters((current) => ({ ...current, tagFilter: [] }))}
                         />
                         <SingleSelectFilterDropdown
                           value={sortBy}
@@ -444,7 +444,7 @@ export function CodexOAuthBindingModal(props: CodexAccountsViewProps) {
                                     {emailText}
                                   </span>
                                   <span
-                                    className={`tier-badge codex-oauth-binding-row-plan ${presentation.planClass || "unknown"}`}
+                                    className={`tier-badge codex-account-plan-badge codex-oauth-binding-row-plan ${presentation.planClass || "unknown"}`}
                                     title={presentation.planLabel}
                                   >
                                     {presentation.planLabel}
@@ -460,7 +460,7 @@ export function CodexOAuthBindingModal(props: CodexAccountsViewProps) {
                                     <strong>
                                       {subscriptionInfo.valueText}
                                     </strong>
-                                    <span>{subscriptionInfo.detailText}</span>
+                                    {subscriptionInfo.detailText !== subscriptionInfo.valueText && <span>{subscriptionInfo.detailText}</span>}
                                   </span>
                                 </div>
                               </label>
@@ -485,50 +485,50 @@ export function CodexOAuthBindingModal(props: CodexAccountsViewProps) {
                     </>
                   )}
                 </div>
-                <div className="api-key-edit-actions">
-                  {oauthAccounts.length === 0 && (
-                    <button
-                      className="btn btn-secondary"
-                      onClick={() => {
-                        closeOAuthBindingModal();
-                        openCodexAddModal("oauth");
-                      }}
-                      disabled={oauthBindingSaving}
-                    >
-                      {t("codex.addModal.oauth", "OAuth 授权")}
-                    </button>
-                  )}
-                  {oauthBindingHasExistingBinding && (
-                    <button
-                      className="btn btn-secondary codex-oauth-binding-clear"
-                      onClick={() => void handleClearOAuthBinding()}
-                      disabled={oauthBindingSaving}
-                    >
-                      {t("codex.api.oauthBinding.clearAction", "解除绑定")}
-                    </button>
-                  )}
-                  <button
-                    className="btn btn-secondary"
-                    onClick={closeOAuthBindingModal}
-                    disabled={oauthBindingSaving}
-                  >
-                    {t("common.cancel")}
-                  </button>
-                  <button
-                    className="btn btn-primary"
-                    onClick={() => void handleSubmitOAuthBinding()}
-                    disabled={
-                      oauthBindingSaving ||
-                      !selectedOAuthBindingAccount ||
-                      oauthBindingEligibleAccounts.length === 0
-                    }
-                  >
-                    {oauthBindingSaving
-                      ? t("common.saving", "保存中...")
-                      : t("common.save")}
-                  </button>
-                </div>
               </div>
+            </div>
+            <div className="modal-footer">
+              {oauthAccounts.length === 0 && (
+                <button
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    closeOAuthBindingModal();
+                    openCodexAddModal("oauth");
+                  }}
+                  disabled={oauthBindingSaving}
+                >
+                  {t("codex.addModal.oauth", "OAuth 授权")}
+                </button>
+              )}
+              {oauthBindingHasExistingBinding && (
+                <button
+                  className="btn btn-secondary codex-oauth-binding-clear"
+                  onClick={() => void handleClearOAuthBinding()}
+                  disabled={oauthBindingSaving}
+                >
+                  {t("codex.api.oauthBinding.clearAction", "解除绑定")}
+                </button>
+              )}
+              <button
+                className="btn btn-secondary"
+                onClick={closeOAuthBindingModal}
+                disabled={oauthBindingSaving}
+              >
+                {t("common.cancel")}
+              </button>
+              <button
+                className="btn btn-primary"
+                onClick={() => void handleSubmitOAuthBinding()}
+                disabled={
+                  oauthBindingSaving ||
+                  !selectedOAuthBindingAccount ||
+                  oauthBindingEligibleAccounts.length === 0
+                }
+              >
+                {oauthBindingSaving
+                  ? t("common.saving", "保存中...")
+                  : t("common.save")}
+              </button>
             </div>
           </div>
         </div>
@@ -670,23 +670,23 @@ export function CodexOAuthBindingModal(props: CodexAccountsViewProps) {
                     {marginError && <span className="codex-account-note-field-error">{marginError}</span>}
                   </label>
                 </div>
-                <div className="api-key-edit-actions">
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={closeOAuthBindingQuotaReserveEditor}
-                  >
-                    {t("common.cancel", "取消")}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={confirmReserve}
-                  >
-                    {t("common.confirm", "确认")}
-                  </button>
-                </div>
               </div>
+            </div>
+            <div className="modal-footer">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={closeOAuthBindingQuotaReserveEditor}
+              >
+                {t("common.cancel", "取消")}
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={confirmReserve}
+              >
+                {t("common.confirm", "确认")}
+              </button>
             </div>
           </div>
         </div>

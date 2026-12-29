@@ -1,8 +1,22 @@
+import { containsWithScrollbar } from '../utils/scrollbarContainment';
 import { useEffect, type RefObject } from 'react';
 import { registerModal, topModal, unregisterModal } from './modalStack';
 
 function topFocusTrap(exclude?: HTMLElement | null, closingNode?: HTMLElement | null) {
   return topModal(window, { focusOnly: true, exclude, closingNode });
+}
+
+// Hidden file inputs, collapsed panels and arrow-key-only options cannot end a Tab cycle.
+function edgeControl(dialog: HTMLElement, last: boolean) {
+  const controls = dialog.querySelectorAll<HTMLElement>(
+    'button, a[href], input, select, textarea, summary, [tabindex], [contenteditable="true"]',
+  );
+  for (let i = last ? controls.length - 1 : 0; i >= 0 && i < controls.length; i += last ? -1 : 1) {
+    const el = controls[i];
+    if (el.tabIndex < 0 || el.matches(':disabled') || el.closest('[inert]') || !el.getClientRects().length) continue;
+    if (getComputedStyle(el).visibility === 'visible') return el;
+  }
+  return null;
 }
 
 /**
@@ -25,7 +39,7 @@ export function useModalFocusTrap(
       // for its own closing priority, while ignoring other detached registry entries.
       const closingWasTop = topFocusTrap(undefined, node)?.node() === node;
       if (restoreFocus && previous instanceof HTMLElement && previous.isConnected
-        && (!remaining || remaining.node()?.contains(previous))) previous.focus();
+        && (!remaining || containsWithScrollbar(remaining.node(), previous))) previous.focus();
       else if (restoreFocus && closingWasTop && remaining) remaining.node()?.focus();
     };
   }, [dialog, open, restoreFocus]);
@@ -36,22 +50,13 @@ export function useModalFocusTrap(
     const node = dialog.current;
     if (!node) return;
     const entry = registerModal({ node: () => node, focus: true });
-    if (topFocusTrap() === entry && !node.contains(document.activeElement)) node.focus();
+    if (topFocusTrap() === entry && !containsWithScrollbar(node, document.activeElement)) node.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Tab' || topFocusTrap() !== entry) return;
-      const controls = node.querySelectorAll<HTMLElement>('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]');
-      if (!controls.length) {
+      const from = edgeControl(node, !event.shiftKey);
+      if (!from || document.activeElement === from || document.activeElement === node) {
         event.preventDefault();
-        return;
-      }
-      const first = controls[0];
-      const last = controls[controls.length - 1];
-      if (event.shiftKey && (document.activeElement === first || document.activeElement === node)) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && (document.activeElement === last || document.activeElement === node)) {
-        event.preventDefault();
-        first.focus();
+        (edgeControl(node, event.shiftKey) ?? node).focus();
       }
     };
     // Clicking a backdrop can move focus to body in WebKit. Recover the next Tab
@@ -61,10 +66,8 @@ export function useModalFocusTrap(
       if (event.key !== 'Tab' || topFocusTrap() !== entry) return;
       const focused = document.activeElement;
       if (focused && focused !== document.body && focused !== document.documentElement) return;
-      const controls = node.querySelectorAll<HTMLElement>('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]');
       event.preventDefault();
-      (event.shiftKey ? controls[controls.length - 1] : controls[0])?.focus();
-      if (!controls.length) node.focus();
+      (edgeControl(node, event.shiftKey) ?? node).focus();
     };
     node.addEventListener('keydown', onKeyDown);
     document.addEventListener('keydown', onDocumentKeyDown, true);

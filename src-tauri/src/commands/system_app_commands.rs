@@ -79,10 +79,43 @@ async fn run_codex_path_validation(
 pub async fn set_app_path(app: String, path: String, validate: Option<bool>) -> Result<(), String> {
     let normalized_path = modules::process::normalize_windows_user_facing_path(path.trim());
     tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "windows")]
+        if app == "workbuddy" {
+            modules::process::validate_workbuddy_app_path(std::path::Path::new(&normalized_path))
+                .map_err(|error| {
+                    modules::process::format_workbuddy_app_path_error(
+                        error,
+                        &config::get_user_config().language,
+                    )
+                })?;
+        }
         if app == "workbuddy_ai" && !normalized_path.is_empty()
             && modules::workbuddy_ai_account::executable_at(std::path::Path::new(&normalized_path)).is_none()
         {
             return Err(modules::workbuddy_ai_account::MISSING_APP_PATH.to_string());
+        }
+        if app == "qoder_cn_ide" && !normalized_path.is_empty()
+            && modules::qoder_cn_clients::resolve_ide(Some(&normalized_path)).is_none()
+        {
+            return Err(format!("APP_PATH_NOT_FOUND:{app}"));
+        }
+        if app == "qoder" && !normalized_path.is_empty() && validate.unwrap_or(false)
+            && modules::process::qoder_ide_launch_candidate(Some(&normalized_path)).is_none()
+        {
+            return Err(format!("APP_PATH_NOT_FOUND:{app}"));
+        }
+        if app == "qoder_desktop" && !normalized_path.is_empty()
+            && modules::qoder_cn_clients::resolve_global_desktop(Some(&normalized_path)).is_none()
+        {
+            return Err(format!("APP_PATH_NOT_FOUND:{app}"));
+        }
+        #[cfg(target_os = "macos")]
+        if app == "qoder_cn" && !normalized_path.is_empty()
+            && modules::qoder_cn_clients::mac_executable(
+                std::path::Path::new(&normalized_path), modules::qoder_cn_clients::Client::Desktop,
+            ).is_none()
+        {
+            return Err(format!("APP_PATH_NOT_FOUND:{app}"));
         }
         if validate.unwrap_or(false) && !normalized_path.is_empty()
             && !(cfg!(windows) && app == "claude" && normalized_path.starts_with("shell:AppsFolder\\"))
@@ -111,7 +144,12 @@ pub async fn set_app_path(app: String, path: String, validate: Option<bool>) -> 
                 "codebuddy" => current.codebuddy_app_path = normalized_path,
                 "codebuddy_cn" => current.codebuddy_cn_app_path = normalized_path,
                 "qoder" => current.qoder_app_path = normalized_path,
+                "qoder_desktop" => current.qoder_desktop_app_path = normalized_path,
+                "qoder_cn" => current.qoder_cn_app_path = normalized_path,
+                "qoder_cn_ide" => current.qoder_cn_ide_path = normalized_path,
                 "zcode" => current.zcode_app_path = normalized_path,
+                "t3code" => current.t3code_app_path = normalized_path,
+                "orca" => current.orca_app_path = normalized_path,
                 "trae" => current.trae_app_path = normalized_path,
                 "trae_solo" => current.trae_solo_app_path = normalized_path,
                 "trae_cn" => current.trae_cn_app_path = normalized_path,
@@ -192,11 +230,13 @@ pub fn detect_app_path(app: String, force: Option<bool>) -> Result<Option<String
         )),
         "cursor" => Ok(modules::cursor_instance::detect_and_save_cursor_launch_path(force)),
         "claude" => Ok(modules::claude_instance::detect_and_save_claude_launch_path(force)),
+        "t3code" => Ok(modules::t3code_instance::detect_and_save_t3code_launch_path(force)),
+        "orca" => Ok(modules::orca::detect_and_save_orca_launch_path(force)),
         "antigravity" | "antigravity_ide" | "antigravity_legacy" | "codex" | "zed" | "vscode"
-        | "codebuddy" | "codebuddy_cn" | "qoder" | "zcode" | "trae" | "trae_solo" | "trae_cn"
-        | "trae_solo_cn" | "opencode" | "workbuddy" | "minimaxcode" | "minimax_code" => Ok(
-            modules::process::detect_and_save_app_path(app.as_str(), force),
-        ),
+        | "codebuddy" | "codebuddy_cn" | "qoder" | "qoder_cn" | "zcode" | "trae" | "trae_solo"
+        | "trae_cn" | "trae_solo_cn" | "opencode" | "workbuddy" | "minimaxcode" | "minimax_code" => {
+            Ok(modules::process::detect_and_save_app_path(app.as_str(), force))
+        }
         _ => Err("未知应用类型".to_string()),
     }
 }
@@ -258,8 +298,9 @@ pub async fn scan_app_launch_targets(
     match app.as_str() {
         "antigravity" | "antigravity_ide" | "antigravity_legacy" | "codex" | "claude"
         | "vscode" | "windsurf" | "kiro" | "cursor" | "codebuddy" | "codebuddy_cn" | "qoder"
-        | "zcode" | "trae" | "trae_solo" | "trae_cn" | "trae_solo_cn" | "workbuddy" | "zed"
-        | "opencode" | "minimaxcode" | "minimax_code" | "workbuddy_ai" => {}
+        | "qoder_cn" | "zcode" | "trae" | "trae_solo"
+        | "trae_cn" | "trae_solo_cn" | "workbuddy" | "zed"
+        | "opencode" | "minimaxcode" | "minimax_code" | "workbuddy_ai" | "t3code" | "orca" => {}
         _ => return Err("未知应用类型".to_string()),
     }
     let _ = scan_roots;
@@ -340,15 +381,8 @@ pub fn handle_window_close(
     // 执行操作
     match action.as_str() {
         "minimize" => {
-            if !config::get_user_config().show_tray_icon {
-                return window.minimize().map_err(|err| err.to_string());
-            }
-            if let Err(err) = modules::floating_card_window::destroy_main_window_to_tray(&window) {
-                modules::logger::log_warn(&format!("[Window] 销毁主窗口失败，回退隐藏: {}", err));
-                let _ = window.hide();
-                modules::process_memory::trim_idle_process_memory();
-            }
-            modules::logger::log_info("[Window] 窗口已关闭到托盘");
+            let config = config::get_user_config();
+            crate::minimize_or_hide_main_window_on_close(&window, &config)?;
         }
         "quit" => {
             modules::floating_card_window::request_app_exit();
@@ -496,8 +530,6 @@ pub fn external_import_take_pending(
 
 #[tauri::command]
 pub async fn external_import_fetch_import_url(import_url: String) -> Result<String, String> {
-    const MAX_IMPORT_BUNDLE_BYTES: usize = 8 * 1024 * 1024;
-
     let import_url = import_url.trim();
     if import_url.is_empty() {
         return Err("导入包地址为空".to_string());
@@ -516,87 +548,72 @@ pub async fn external_import_fetch_import_url(import_url: String) -> Result<Stri
         .header(reqwest::header::ACCEPT, "application/json")
         .send()
         .await
-        .map_err(|err| format!("拉取导入包失败: {}", err))?;
+        .map_err(|err| format!("拉取导入包失败: {}", err.without_url()))?;
 
+    read_import_bundle(response).await
+}
+
+const MAX_IMPORT_BUNDLE_BYTES: usize = 8 * 1024 * 1024;
+
+async fn read_import_bundle(mut response: reqwest::Response) -> Result<String, String> {
     let status = response.status();
     if !status.is_success() {
         return Err(format!("拉取导入包失败: HTTP {}", status.as_u16()));
     }
 
-    let bytes = response
-        .bytes()
+    // Enforce the existing limit on decoded bytes as they arrive, including
+    // compressed and chunked responses without a trustworthy Content-Length.
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
         .await
-        .map_err(|err| format!("读取导入包失败: {}", err))?;
-    if bytes.len() > MAX_IMPORT_BUNDLE_BYTES {
-        return Err("导入包过大".to_string());
+        .map_err(|err| format!("读取导入包失败: {}", err.without_url()))?
+    {
+        if chunk.len() > MAX_IMPORT_BUNDLE_BYTES - bytes.len() {
+            return Err("导入包过大".to_string());
+        }
+        bytes.extend_from_slice(&chunk);
     }
-
-    String::from_utf8(bytes.to_vec()).map_err(|_| "导入包不是有效 UTF-8 文本".to_string())
+    String::from_utf8(bytes).map_err(|_| "导入包不是有效 UTF-8 文本".to_string())
 }
 
-/// 打开指定文件夹（如不存在则创建）
-#[tauri::command]
-pub async fn open_folder(path: String) -> Result<(), String> {
-    let folder_path = std::path::Path::new(&path);
+#[cfg(test)]
+mod import_bundle_tests {
+    use super::{read_import_bundle, MAX_IMPORT_BUNDLE_BYTES};
+    use futures::stream;
 
-    // 如果目录不存在则创建
-    if !folder_path.exists() {
-        std::fs::create_dir_all(folder_path).map_err(|e| format!("创建文件夹失败: {}", e))?;
+    #[tokio::test]
+    async fn accepts_the_exact_limit_and_utf8_split_between_chunks() {
+        let body = reqwest::Body::wrap_stream(stream::iter([
+            Ok::<_, std::io::Error>(vec![b'a'; MAX_IMPORT_BUNDLE_BYTES - 3]),
+            Ok(vec![0xe4]),
+            Ok(vec![0xb8, 0xad]),
+        ]));
+        let data = read_import_bundle(axum::http::Response::new(body).into())
+            .await
+            .unwrap();
+        assert_eq!(data.len(), MAX_IMPORT_BUNDLE_BYTES);
+        assert!(data.ends_with('中'));
     }
 
-    #[cfg(target_os = "macos")]
-    {
-        std::process::Command::new("open")
-            .arg(&path)
-            .spawn()
-            .map(crate::modules::process::background_child_pid)
-            .map_err(|e| format!("打开文件夹失败: {}", e))?;
+    #[tokio::test]
+    async fn stops_at_the_first_excess_byte_without_waiting_for_the_rest() {
+        use futures::StreamExt;
+        let prefix = stream::iter([
+            Ok::<_, std::io::Error>(vec![b'a'; MAX_IMPORT_BUNDLE_BYTES]),
+            Ok(vec![b'b']),
+        ]);
+        let body = reqwest::Body::wrap_stream(prefix.chain(stream::once(async {
+            panic!("oversized response was read past the limit")
+        })));
+        let result = read_import_bundle(axum::http::Response::new(body).into()).await;
+        assert_eq!(result.unwrap_err(), "导入包过大");
+        let bad = axum::http::Response::new(reqwest::Body::from(vec![0xff]));
+        assert!(read_import_bundle(bad.into())
+            .await
+            .unwrap_err()
+            .contains("UTF-8"));
     }
-
-    #[cfg(target_os = "windows")]
-    {
-        std::process::Command::new("explorer")
-            .arg(&path)
-            .spawn()
-            .map(crate::modules::process::background_child_pid)
-            .map_err(|e| format!("打开文件夹失败: {}", e))?;
-    }
-
-    #[cfg(target_os = "linux")]
-    {
-        std::process::Command::new("xdg-open")
-            .arg(&path)
-            .spawn()
-            .map(crate::modules::process::background_child_pid)
-            .map_err(|e| format!("打开文件夹失败: {}", e))?;
-    }
-
-    Ok(())
-}
-
-/// 删除损坏的文件（会先备份）
-#[tauri::command]
-pub async fn delete_corrupted_file(path: String) -> Result<(), String> {
-    let file_path = std::path::Path::new(&path);
-
-    if !file_path.exists() {
-        // 文件不存在，直接返回成功
-        return Ok(());
-    }
-
-    // 创建备份文件名
-    let timestamp = chrono::Utc::now().timestamp();
-    let backup_name = format!("{}.corrupted.{}", path, timestamp);
-
-    // 备份文件
-    std::fs::rename(&path, &backup_name).map_err(|e| format!("备份损坏文件失败: {}", e))?;
-
-    modules::logger::log_info(&format!(
-        "已备份并删除损坏文件: {} -> {}",
-        path, backup_name
-    ));
-
-    Ok(())
 }
 
 #[tauri::command]
@@ -636,4 +653,30 @@ pub async fn save_user_memory_list(
 #[tauri::command]
 pub fn get_local_timezone() -> i64 {
     chrono::Local::now().offset().local_minus_utc() as i64 / 60
+}
+
+#[tauri::command]
+pub async fn sync_main_window_theme(
+    app: tauri::AppHandle,
+    is_dark: bool,
+    background_color: Option<String>,
+) -> Result<(), String> {
+    let appearance =
+        modules::main_window_theme::update_saved_appearance(is_dark, background_color.as_deref());
+    #[cfg(target_os = "windows")]
+    {
+        use tauri::Manager;
+        let app_for_task = app.clone();
+        app.run_on_main_thread(move || {
+            if let Some(main) = app_for_task.get_webview_window("main") {
+                modules::main_window_theme::apply_appearance_to_window(&main, appearance);
+            }
+        })
+        .map_err(|err| format!("同步主窗口主题失败: {}", err))?;
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (app, appearance);
+    }
+    Ok(())
 }

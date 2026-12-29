@@ -5,10 +5,7 @@ use crate::models::codex::{
     CodexApiProviderMode, CodexAppSpeed, CodexAuthFile, CodexAuthMode, CodexAuthTokens,
     CodexExperimentalModelDefinition, CodexJwtPayload, CodexQuickConfig, CodexTokens,
 };
-use crate::modules::apikey_fun_links::{
-    normalize_legacy_apikey_fun_url, APIKEY_FUN_LEGACY_PROVIDER_BASE_URL,
-    APIKEY_FUN_PROVIDER_BASE_URL,
-};
+use crate::modules::apikey_fun_links::normalize_legacy_apikey_fun_url;
 use crate::modules::{account, codex_oauth, logger};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use ed25519_dalek::pkcs8::DecodePrivateKey;
@@ -43,8 +40,6 @@ const COCKPIT_API_LOGIN_PLAN_TYPE: &str = "Cockpit Api";
 const COCKPIT_API_DEFAULT_ACCOUNT_NAME: &str = "Codex API";
 const API_KEY_EMAIL_PREFIX: &str = "api-key";
 const API_KEY_AUTH_MODE: &str = "apikey";
-/// OAuth 账号 auth.json 的 auth_mode 取值，与官方 codex `AuthMode::Chatgpt` 序列化结果一致。
-const CODEX_AUTH_MODE_CHATGPT: &str = "chatgpt";
 const CODEX_ACCOUNT_TOMBSTONES_DIR: &str = "codex_account_tombstones";
 const CODEX_CONFIG_FILE_NAME: &str = "config.toml";
 const CODEX_CONFIG_CLI_AUTH_CREDENTIALS_STORE_KEY: &str = "cli_auth_credentials_store";
@@ -152,7 +147,7 @@ const DEEPSEEK_CODEX_MODELS_JSON: &str = include_str!(concat!(
 const CODEX_CONTEXT_WINDOW_1M_VALUE: i64 = 1_000_000;
 const CODEX_AUTO_COMPACT_DEFAULT_LIMIT: i64 = 900_000;
 #[cfg(target_os = "macos")]
-#[cfg(all(target_os = "macos", not(test)))]
+#[cfg(target_os = "macos")]
 const CODEX_KEYCHAIN_SERVICE: &str = "Codex Auth";
 const CODEX_AUTO_SWITCH_ACCOUNT_SCOPE_ALL: &str = "all_accounts";
 const CODEX_AUTO_SWITCH_ACCOUNT_SCOPE_SELECTED: &str = "selected_accounts";
@@ -236,7 +231,7 @@ fn normalize_api_base_url_for_match(raw: Option<&str>) -> Option<String> {
     Some(format!("{}://{}{}{}", parsed.scheme(), host, port, path).to_ascii_lowercase())
 }
 
-fn is_cockpit_api_base_url(raw: Option<&str>) -> bool {
+pub(super) fn is_cockpit_api_base_url(raw: Option<&str>) -> bool {
     let Some(actual) = normalize_api_base_url_for_match(raw) else {
         return false;
     };
@@ -336,6 +331,10 @@ fn derive_api_provider_id(
         })
 }
 
+pub(crate) fn is_saved_codex_model_provider_id(id: &str) -> bool {
+    id.starts_with("cmp_") || id.starts_with("preset_")
+}
+
 fn resolve_api_provider_config(
     api_base_url: Option<&str>,
     api_provider_mode: Option<CodexApiProviderMode>,
@@ -352,12 +351,18 @@ fn resolve_api_provider_config(
     });
 
     match mode {
-        CodexApiProviderMode::OpenaiBuiltin => Ok(ApiProviderConfig {
-            mode,
-            base_url: normalized_base_url.filter(|base_url| !is_default_openai_base_url(base_url)),
-            provider_id: None,
-            provider_name: None,
-        }),
+        CodexApiProviderMode::OpenaiBuiltin => {
+            let provider_id = api_provider_id
+                .and_then(sanitize_api_provider_id)
+                .filter(|id| is_saved_codex_model_provider_id(id));
+            let provider_name = provider_id.as_ref().and_then(|_| normalize_api_provider_name(api_provider_name));
+            Ok(ApiProviderConfig {
+                mode,
+                base_url: normalized_base_url.filter(|base_url| !is_default_openai_base_url(base_url)),
+                provider_id,
+                provider_name,
+            })
+        }
         CodexApiProviderMode::Custom => {
             let base_url = normalized_base_url.ok_or("自定义供应商缺少 Base URL")?;
             let provider_name = normalize_api_provider_name(api_provider_name)
@@ -408,6 +413,14 @@ fn should_preserve_account_provider_identity(
     if config_provider.provider_id.as_deref() == Some(CODEX_RUNTIME_MODEL_PROVIDER_ID) {
         return true;
     }
+    if account_provider.mode == CodexApiProviderMode::OpenaiBuiltin
+        && config_provider.mode == CodexApiProviderMode::OpenaiBuiltin
+        && account_provider.provider_id.as_deref().is_some_and(is_saved_codex_model_provider_id)
+        && canonical_openai_base_url_for_match(local_base_url)
+            == canonical_openai_base_url_for_match(account_provider.base_url.as_deref())
+    {
+        return true;
+    }
     if config_provider.provider_id.is_some()
         && config_provider.provider_id.as_deref() != Some(CODEX_OPENAI_PROVIDER_ID)
     {
@@ -433,6 +446,38 @@ fn is_http_like_url(raw: &str) -> bool {
     }
     let lower = trimmed.to_ascii_lowercase();
     lower.starts_with("http://") || lower.starts_with("https://")
+}
+
+#[cfg(test)]
+mod managed_model_provider_tests {
+    use super::*;
+
+    #[test]
+    fn openai_managed_model_provider_binding_survives_builtin_profile_sync() {
+        let provider = resolve_api_provider_config(
+            Some("https://api.openai.com/v1"),
+            Some(CodexApiProviderMode::OpenaiBuiltin),
+            Some("cmp_1_2"),
+            Some("Selected OpenAI Key"),
+        ).unwrap();
+        let official = resolve_api_provider_config(None, Some(CodexApiProviderMode::OpenaiBuiltin), None, None).unwrap();
+        assert_eq!(provider.provider_id.as_deref(), Some("cmp_1_2"));
+        assert_eq!(provider.provider_name.as_deref(), Some("Selected OpenAI Key"));
+        assert!(should_preserve_account_provider_identity(&provider, &official, None));
+        assert!(!should_preserve_account_provider_identity(&provider, &official, Some("https://relay.example.test/v1")));
+    }
+
+    #[test]
+    fn deepseek_normalization_keeps_the_selected_managed_model_provider() {
+        let mut account = CodexAccount::new_api_key(
+            "account".into(), "fixture@example.test".into(), "fixture-key".into(),
+            CodexApiProviderMode::Custom, Some(DEEPSEEK_API_BASE_URL.into()),
+            Some("cmp_1_3".into()), Some("Selected DeepSeek Key".into()), vec![],
+        );
+        normalize_deepseek_account(&mut account);
+        assert_eq!(account.api_provider_id.as_deref(), Some("cmp_1_3"));
+        assert_eq!(account.api_provider_name.as_deref(), Some("Selected DeepSeek Key"));
+    }
 }
 
 fn validate_api_key_credentials(
@@ -612,20 +657,7 @@ fn normalize_api_wire_api(value: Option<String>) -> Option<String> {
         .filter(|item| item == "responses" || item == "chat_completions" || item == "anthropic")
 }
 
-fn is_apikey_fun_base_url(raw: Option<&str>) -> bool {
-    let Some(actual) = normalize_api_base_url_for_match(raw) else {
-        return false;
-    };
-    [
-        APIKEY_FUN_PROVIDER_BASE_URL,
-        APIKEY_FUN_LEGACY_PROVIDER_BASE_URL,
-    ]
-    .iter()
-    .filter_map(|candidate| normalize_api_base_url_for_match(Some(*candidate)))
-    .any(|expected| actual == expected)
-}
-
-fn migrate_apikey_fun_base_url(account: &mut CodexAccount) -> bool {
+fn migrate_apikey_fun_account(account: &mut CodexAccount) -> bool {
     if !account.is_api_key_auth() {
         return false;
     }
@@ -640,23 +672,6 @@ fn migrate_apikey_fun_base_url(account: &mut CodexAccount) -> bool {
     }
     account.api_base_url = Some(next);
     true
-}
-
-fn migrate_apikey_fun_wire_api(account: &mut CodexAccount) -> bool {
-    if !account.is_api_key_auth() || !is_apikey_fun_base_url(account.api_base_url.as_deref()) {
-        return false;
-    }
-    if account.api_wire_api.as_deref() != Some("chat_completions") {
-        return false;
-    }
-    account.api_wire_api = Some("responses".to_string());
-    true
-}
-
-fn migrate_apikey_fun_account(account: &mut CodexAccount) -> bool {
-    let migrated_base_url = migrate_apikey_fun_base_url(account);
-    let migrated_wire_api = migrate_apikey_fun_wire_api(account);
-    migrated_base_url || migrated_wire_api
 }
 
 pub(crate) fn sync_sponsor_base_urls(
@@ -747,13 +762,15 @@ fn normalize_deepseek_account(account: &mut CodexAccount) -> bool {
         account.api_provider_mode = CodexApiProviderMode::Custom;
         changed = true;
     }
-    if account.api_provider_id.as_deref() != Some(DEEPSEEK_PROVIDER_ID) {
-        account.api_provider_id = Some(DEEPSEEK_PROVIDER_ID.to_string());
-        changed = true;
-    }
-    if account.api_provider_name.as_deref() != Some("DeepSeek") {
-        account.api_provider_name = Some("DeepSeek".to_string());
-        changed = true;
+    if !account.api_provider_id.as_deref().is_some_and(is_saved_codex_model_provider_id) {
+        if account.api_provider_id.as_deref() != Some(DEEPSEEK_PROVIDER_ID) {
+            account.api_provider_id = Some(DEEPSEEK_PROVIDER_ID.to_string());
+            changed = true;
+        }
+        if account.api_provider_name.as_deref() != Some("DeepSeek") {
+            account.api_provider_name = Some("DeepSeek".to_string());
+            changed = true;
+        }
     }
 
     if account.api_wire_api.as_deref() != Some(CODEX_PROVIDER_WIRE_API) {
@@ -1989,6 +2006,16 @@ pub(crate) fn deepseek_injection_model_payload(account: &CodexAccount) -> serde_
     })
 }
 
+pub(crate) fn provider_audio_input(account: &CodexAccount, upstream: &str) -> Option<bool> {
+    if !account.is_api_key_auth() || !account_wire_api_is_responses(account)
+        || is_grok_upstream_provider(account) || is_chatgpt_plan_account(account)
+        || is_deepseek_account(account) || crate::modules::codex_remote_service::is_known_account(account)
+    {
+        return None;
+    }
+    account.api_model_audio_support.get(&upstream.trim().to_lowercase()).copied()
+}
+
 /// CDP 注入用的模型清单（通用版）。
 ///
 /// 官方 DeepSeek 沿用官方模板；其它供应商按上游真实模型 ID 注入，逐模型识图取
@@ -2014,6 +2041,7 @@ pub(crate) fn provider_injection_model_payload(account: &CodexAccount) -> serde_
                 "id": model,
                 "name": model,
                 "vision": vision,
+                "audio": provider_audio_input(account, model),
             })
         })
         .collect::<Vec<_>>();
@@ -2265,6 +2293,10 @@ pub(crate) fn normalize_api_model_context_windows(
     next
 }
 
+fn normalize_responses_tools(value: Option<String>) -> Option<String> {
+    value.filter(|s| matches!(s.as_str(), "search" | "code_mode_only"))
+}
+
 fn apply_api_key_fields(
     account: &mut CodexAccount,
     api_key: &str,
@@ -2278,6 +2310,8 @@ fn apply_api_key_fields(
     api_vision_routing_model: Option<String>,
     api_model_context_windows: Option<HashMap<String, i64>>,
     api_auth_scheme: Option<String>,
+    api_responses_tools: Option<String>,
+    api_model_audio_support: Option<std::collections::HashMap<String, bool>>,
 ) {
     let is_cockpit_api = provider_config
         .provider_id
@@ -2291,6 +2325,15 @@ fn apply_api_key_fields(
         API_KEY_LOGIN_PLAN_TYPE
     };
 
+    let credential_changed = account.openai_api_key.as_deref() != Some(api_key)
+        || account.api_base_url != provider_config.base_url;
+    if api_model_audio_support.is_some() || credential_changed {
+        account.api_model_audio_support =
+            normalize_api_model_input_support(api_model_audio_support.unwrap_or_default());
+    }
+    if api_responses_tools.is_some() || credential_changed {
+        account.api_responses_tools = normalize_responses_tools(api_responses_tools);
+    }
     account.auth_mode = CodexAuthMode::Apikey;
     account.agent_identity = None;
     account.openai_api_key = Some(api_key.to_string());
@@ -2310,7 +2353,7 @@ fn apply_api_key_fields(
     account.api_supports_websockets = api_supports_websockets;
     let _ = normalize_api_key_websocket_capability(account);
     account.api_supports_vision = api_supports_vision;
-    account.api_model_vision_support = normalize_api_model_vision_support(api_model_vision_support);
+    account.api_model_vision_support = normalize_api_model_input_support(api_model_vision_support);
     account.api_vision_routing_model = normalize_optional_value(api_vision_routing_model);
     let _ = upgrade_opencode_go_model_catalog(account);
     account.email = build_api_key_email(api_key);
@@ -2332,7 +2375,7 @@ fn apply_api_key_fields(
     account.quota_error = None;
 }
 
-fn normalize_api_model_vision_support(
+fn normalize_api_model_input_support(
     values: std::collections::HashMap<String, bool>,
 ) -> std::collections::HashMap<String, bool> {
     values

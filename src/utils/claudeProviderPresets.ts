@@ -28,7 +28,7 @@ export interface ClaudeApiProviderPreset {
 
 export const CLAUDE_API_PROVIDER_CUSTOM_ID = 'custom';
 export const CLAUDE_APIKEY_FUN_PROVIDER_ID = 'apikey_fun';
-export const CLAUDE_APIKEY_FUN_BASE_URL = APIKEY_FUN_GLOBAL_ENDPOINT;
+export { APIKEY_FUN_GLOBAL_ENDPOINT as CLAUDE_APIKEY_FUN_BASE_URL };
 
 const CLAUDE_MODEL_ENV_KEYS = [
   'ANTHROPIC_MODEL',
@@ -84,7 +84,6 @@ const CC_SWITCH_DIRECT_CLAUDE_PROVIDER_PRESETS: readonly ClaudeApiProviderPreset
       'https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey?apikey=%7B%7D',
     apiKeyUrl:
       'https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey?apikey=%7B%7D',
-    isPartner: true,
     extraEnv: modelEnv('doubao-seed-2-0-code-preview-latest', {}, { API_TIMEOUT_MS: '3000000' }),
   }),
   createClaudeApiProviderPreset({
@@ -93,22 +92,20 @@ const CC_SWITCH_DIRECT_CLAUDE_PROVIDER_PRESETS: readonly ClaudeApiProviderPreset
     baseUrl: 'https://www.ccsub.net',
     website: 'https://www.ccsub.net',
     apiKeyUrl: 'https://www.ccsub.net/register',
-    isPartner: true,
   }),
   createClaudeApiProviderPreset({
     id: 'unity2_ai',
     name: 'Unity2.ai',
     baseUrl: 'https://api.unity2.ai',
     website: 'https://unity2.ai',
-    apiKeyUrl: 'https://unity2.ai/register?source=ccs',
-    isPartner: true,
+    apiKeyUrl: 'https://unity2.ai/register',
   }),
   createClaudeApiProviderPreset({
     id: 'zhipu_glm',
     name: 'Zhipu GLM',
     baseUrl: 'https://open.bigmodel.cn/api/anthropic',
     website: 'https://open.bigmodel.cn',
-    apiKeyUrl: 'https://www.bigmodel.cn/claude-code?ic=RRVJPB5SII',
+    apiKeyUrl: 'https://www.bigmodel.cn/claude-code',
     extraEnv: modelEnv('glm-5.1'),
   }),
   createClaudeApiProviderPreset({
@@ -116,7 +113,7 @@ const CC_SWITCH_DIRECT_CLAUDE_PROVIDER_PRESETS: readonly ClaudeApiProviderPreset
     name: 'Zhipu GLM en',
     baseUrl: 'https://api.z.ai/api/anthropic',
     website: 'https://z.ai',
-    apiKeyUrl: 'https://z.ai/subscribe?ic=8JVLJQFSKB',
+    apiKeyUrl: 'https://z.ai/subscribe',
     extraEnv: modelEnv('glm-5.1'),
   }),
   createClaudeApiProviderPreset({
@@ -210,7 +207,7 @@ const CC_SWITCH_DIRECT_CLAUDE_PROVIDER_PRESETS: readonly ClaudeApiProviderPreset
     baseUrl: 'https://api.minimaxi.com/anthropic',
     website: 'https://platform.minimaxi.com/docs',
     apiKeyUrl: 'https://platform.minimaxi.com/subscribe/coding-plan',
-    modelCatalog: ['MiniMax-M3', 'MiniMax-M3.1-Flash', 'MiniMax-M2.7'],
+    modelCatalog: ['MiniMax-M3', 'MiniMax-M3.1-Flash', 'MiniMax-M4', 'MiniMax-M2.7'],
     extraEnv: modelEnv('MiniMax-M3', {}, {
       API_TIMEOUT_MS: '3000000',
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
@@ -222,7 +219,7 @@ const CC_SWITCH_DIRECT_CLAUDE_PROVIDER_PRESETS: readonly ClaudeApiProviderPreset
     baseUrl: 'https://api.minimax.io/anthropic',
     website: 'https://platform.minimax.io/docs',
     apiKeyUrl: 'https://platform.minimax.io/subscribe/coding-plan',
-    modelCatalog: ['MiniMax-M3', 'MiniMax-M3.1-Flash', 'MiniMax-M2.7'],
+    modelCatalog: ['MiniMax-M3', 'MiniMax-M3.1-Flash', 'MiniMax-M4', 'MiniMax-M2.7'],
     extraEnv: modelEnv('MiniMax-M3', {}, {
       API_TIMEOUT_MS: '3000000',
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
@@ -259,8 +256,7 @@ const CC_SWITCH_DIRECT_CLAUDE_PROVIDER_PRESETS: readonly ClaudeApiProviderPreset
     name: 'SiliconFlow',
     baseUrl: 'https://api.siliconflow.cn',
     website: 'https://siliconflow.cn',
-    apiKeyUrl: 'https://cloud.siliconflow.cn/i/drGuwc9k',
-    isPartner: true,
+    apiKeyUrl: 'https://cloud.siliconflow.cn/',
     extraEnv: modelEnv('Pro/MiniMaxAI/MiniMax-M2.7'),
   }),
   createClaudeApiProviderPreset({
@@ -268,8 +264,7 @@ const CC_SWITCH_DIRECT_CLAUDE_PROVIDER_PRESETS: readonly ClaudeApiProviderPreset
     name: 'SiliconFlow en',
     baseUrl: 'https://api.siliconflow.com',
     website: 'https://siliconflow.com',
-    apiKeyUrl: 'https://cloud.siliconflow.cn/i/drGuwc9k',
-    isPartner: true,
+    apiKeyUrl: 'https://cloud.siliconflow.cn/',
     extraEnv: modelEnv('MiniMaxAI/MiniMax-M2.7'),
   }),
   createClaudeApiProviderPreset({
@@ -278,7 +273,6 @@ const CC_SWITCH_DIRECT_CLAUDE_PROVIDER_PRESETS: readonly ClaudeApiProviderPreset
     baseUrls: ['https://www.dmxapi.cn', 'https://api.dmxapi.cn'],
     website: 'https://www.dmxapi.cn',
     apiKeyUrl: 'https://www.dmxapi.cn',
-    isPartner: true,
   }),
   createClaudeApiProviderPreset({
     id: 'packycode',
@@ -286,7 +280,6 @@ const CC_SWITCH_DIRECT_CLAUDE_PROVIDER_PRESETS: readonly ClaudeApiProviderPreset
     baseUrls: ['https://www.packyapi.com', 'https://api-slb.packyapi.com'],
     website: 'https://www.packyapi.com',
     apiKeyUrl: 'https://www.packyapi.com/register',
-    isPartner: true,
   }),
   createClaudeApiProviderPreset({
     id: 'apinebula',
@@ -294,7 +287,6 @@ const CC_SWITCH_DIRECT_CLAUDE_PROVIDER_PRESETS: readonly ClaudeApiProviderPreset
     baseUrl: 'https://apinebula.com',
     website: 'https://apinebula.com',
     apiKeyUrl: 'https://apinebula.com/02rw5X',
-    isPartner: true,
     extraEnv: {
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
     },
@@ -305,7 +297,6 @@ const CC_SWITCH_DIRECT_CLAUDE_PROVIDER_PRESETS: readonly ClaudeApiProviderPreset
     baseUrl: 'https://api.atlascloud.ai',
     website: 'https://www.atlascloud.ai/console/coding-plan',
     apiKeyUrl: 'https://www.atlascloud.ai/console/coding-plan',
-    isPartner: true,
     extraEnv: modelEnv('zai-org/glm-5.1', {}, {
       CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: '1',
     }),
@@ -326,7 +317,6 @@ const CC_SWITCH_DIRECT_CLAUDE_PROVIDER_PRESETS: readonly ClaudeApiProviderPreset
     baseUrl: 'https://gw.claudeapi.com',
     website: 'https://claudeapi.com',
     apiKeyUrl: 'https://console.claudeapi.com/register',
-    isPartner: true,
   }),
   createClaudeApiProviderPreset({
     id: 'claudecn',
@@ -334,7 +324,6 @@ const CC_SWITCH_DIRECT_CLAUDE_PROVIDER_PRESETS: readonly ClaudeApiProviderPreset
     baseUrl: 'https://claudecn.top',
     website: 'https://claudecn.top',
     apiKeyUrl: 'https://claudecn.top/register',
-    isPartner: true,
   }),
   createClaudeApiProviderPreset({
     id: 'runapi',
@@ -342,7 +331,6 @@ const CC_SWITCH_DIRECT_CLAUDE_PROVIDER_PRESETS: readonly ClaudeApiProviderPreset
     baseUrl: 'https://runapi.co',
     website: 'https://runapi.co',
     apiKeyUrl: 'https://runapi.co',
-    isPartner: true,
   }),
   createClaudeApiProviderPreset({
     id: 'relaxycode',
@@ -361,16 +349,14 @@ const CC_SWITCH_DIRECT_CLAUDE_PROVIDER_PRESETS: readonly ClaudeApiProviderPreset
       'https://api-bwg.cubence.com',
     ],
     website: 'https://cubence.com',
-    apiKeyUrl: 'https://cubence.com/signup?code=CCSWITCH&source=ccs',
-    isPartner: true,
+    apiKeyUrl: 'https://cubence.com/signup',
   }),
   createClaudeApiProviderPreset({
     id: 'aigocode',
     name: 'AIGoCode',
     baseUrl: 'https://api.aigocode.com',
     website: 'https://aigocode.com',
-    apiKeyUrl: 'https://aigocode.com/invite/CC-SWITCH',
-    isPartner: true,
+    apiKeyUrl: 'https://aigocode.com/',
   }),
   createClaudeApiProviderPreset({
     id: 'rightcode',
@@ -378,7 +364,6 @@ const CC_SWITCH_DIRECT_CLAUDE_PROVIDER_PRESETS: readonly ClaudeApiProviderPreset
     baseUrl: 'https://www.right.codes/claude',
     website: 'https://www.right.codes',
     apiKeyUrl: 'https://www.right.codes/register',
-    isPartner: true,
   }),
   createClaudeApiProviderPreset({
     id: 'aicodemirror',
@@ -389,7 +374,6 @@ const CC_SWITCH_DIRECT_CLAUDE_PROVIDER_PRESETS: readonly ClaudeApiProviderPreset
     ],
     website: 'https://www.aicodemirror.com',
     apiKeyUrl: 'https://www.aicodemirror.com/register',
-    isPartner: true,
   }),
   createClaudeApiProviderPreset({
     id: 'crazyrouter',
@@ -397,7 +381,6 @@ const CC_SWITCH_DIRECT_CLAUDE_PROVIDER_PRESETS: readonly ClaudeApiProviderPreset
     baseUrl: 'https://cn.crazyrouter.com',
     website: 'https://www.crazyrouter.com',
     apiKeyUrl: 'https://www.crazyrouter.com/register',
-    isPartner: true,
   }),
   createClaudeApiProviderPreset({
     id: 'sssaicode',
@@ -409,23 +392,20 @@ const CC_SWITCH_DIRECT_CLAUDE_PROVIDER_PRESETS: readonly ClaudeApiProviderPreset
     ],
     website: 'https://sssaicodeapi.com',
     apiKeyUrl: 'https://sssaicodeapi.com/register',
-    isPartner: true,
   }),
   createClaudeApiProviderPreset({
     id: 'compshare',
     name: 'Compshare',
     baseUrl: 'https://api.modelverse.cn',
     website: 'https://www.compshare.cn',
-    apiKeyUrl: 'https://www.compshare.cn/coding-plan?ytag=GPU_YY_YX_git_cc-switch',
-    isPartner: true,
+    apiKeyUrl: 'https://www.compshare.cn/coding-plan',
   }),
   createClaudeApiProviderPreset({
     id: 'compshare_coding_plan',
     name: 'Compshare Coding Plan',
     baseUrl: 'https://cp.compshare.cn',
     website: 'https://www.compshare.cn',
-    apiKeyUrl: 'https://www.compshare.cn/coding-plan?ytag=GPU_YY_YX_git_cc-switch',
-    isPartner: true,
+    apiKeyUrl: 'https://www.compshare.cn/coding-plan',
   }),
   createClaudeApiProviderPreset({
     id: 'micu',
@@ -433,7 +413,6 @@ const CC_SWITCH_DIRECT_CLAUDE_PROVIDER_PRESETS: readonly ClaudeApiProviderPreset
     baseUrl: 'https://www.micuapi.ai',
     website: 'https://www.micuapi.ai',
     apiKeyUrl: 'https://www.micuapi.ai/register',
-    isPartner: true,
   }),
   createClaudeApiProviderPreset({
     id: 'ctok_ai',
@@ -441,7 +420,6 @@ const CC_SWITCH_DIRECT_CLAUDE_PROVIDER_PRESETS: readonly ClaudeApiProviderPreset
     baseUrl: 'https://api.ctok.ai',
     website: 'https://ctok.ai',
     apiKeyUrl: 'https://ctok.ai',
-    isPartner: true,
   }),
   createClaudeApiProviderPreset({
     id: 'e_flowcode',
@@ -490,6 +468,17 @@ const CC_SWITCH_DIRECT_CLAUDE_PROVIDER_PRESETS: readonly ClaudeApiProviderPreset
     extraEnv: modelEnv('anthropic/claude-sonnet-5-5', {
       ANTHROPIC_DEFAULT_HAIKU_MODEL: 'anthropic/claude-haiku-5-5',
       ANTHROPIC_DEFAULT_OPUS_MODEL: 'anthropic/claude-opus-5-5',
+    }),
+  }),
+  createClaudeApiProviderPreset({
+    id: 'teamorouter',
+    name: 'TeamoRouter',
+    baseUrl: 'https://api.teamorouter.com',
+    website: 'https://teamorouter.com',
+    apiKeyUrl: 'https://teamorouter.com/dashboard?tab=api-keys',
+    extraEnv: modelEnv('claude-sonnet-5-5', {
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: 'claude-haiku-5-5',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-opus-5-5',
     }),
   }),
   createClaudeApiProviderPreset({
@@ -555,6 +544,140 @@ const CC_SWITCH_DIRECT_CLAUDE_PROVIDER_PRESETS: readonly ClaudeApiProviderPreset
       AWS_REGION: { label: 'AWS Region', placeholder: 'us-west-2', editorValue: 'us-west-2' },
     },
   }),
+  createClaudeApiProviderPreset({
+    id: 'aigrow',
+    name: 'AIGROW',
+    baseUrl: 'https://aigrow.gg',
+    website: 'https://aigrow.gg/ai-api',
+    apiKeyUrl: 'https://aigrow.gg/dashboard/api',
+    modelCatalog: [
+      'claude-haiku-5.5',
+      'claude-sonnet-5.6',
+      'claude-sonnet-5.5',
+      'claude-opus-5.6',
+      'claude-opus-5.5',
+    ],
+    extraEnv: modelEnv('claude-haiku-5.5', {
+      ANTHROPIC_DEFAULT_SONNET_MODEL: 'claude-sonnet-5.5',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-opus-5.5',
+    }),
+  }),
+  createClaudeApiProviderPreset({
+    id: 'lazu',
+    name: 'Lazu',
+    baseUrl: 'https://api.lazu.ai',
+    website: 'https://lazu.ai',
+    apiKeyUrl: 'https://lazu.ai/console/token',
+    extraEnv: modelEnv('claude-sonnet-5-5', {
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: 'claude-haiku-5-5',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-opus-5-5',
+    }),
+  }),
+  createClaudeApiProviderPreset({
+    id: 'worldrouter',
+    name: 'WorldRouter',
+    baseUrl: 'https://inference-api.worldrouter.ai',
+    website: 'https://www.worldrouter.ai',
+    apiKeyUrl: 'https://www.worldrouter.ai/dashboard/api-keys',
+    extraEnv: modelEnv('claude-sonnet-5-5', {
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: 'claude-haiku-5-5',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-opus-5-5',
+    }),
+  }),
+  createClaudeApiProviderPreset({
+    id: 'onomeo',
+    name: 'onomeo',
+    baseUrl: 'https://onomeo.com',
+    website: 'https://onomeo.com',
+    apiKeyUrl: 'https://onomeo.com/dashboard',
+    extraEnv: modelEnv('claude-sonnet-5.5', {
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: 'claude-haiku-5.5',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-opus-5.5',
+    }),
+  }),
+  createClaudeApiProviderPreset({
+    id: 'llmtr',
+    name: 'LLMTR',
+    baseUrl: 'https://llmtr.com',
+    website: 'https://llmtr.com',
+    apiKeyUrl: 'https://llmtr.com/dashboard/keys',
+    extraEnv: modelEnv('anthropic/claude-sonnet-5.5', {
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: 'anthropic/claude-haiku-5.5',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'anthropic/claude-opus-5.5',
+    }),
+  }),
+  createClaudeApiProviderPreset({
+    id: 'morse',
+    name: 'Morse',
+    baseUrl: 'https://inference.trymorse.ai',
+    website: 'https://trymorse.ai/inference',
+    apiKeyUrl: 'https://console.trymorse.ai',
+    modelCatalog: [
+      'deepseek/deepseek-v4.1-flash',
+      'z-ai/glm-5.3-uncensored',
+      'deepseek/deepseek-v4-pro-0813',
+      'z-ai/glm-5.3',
+    ],
+    extraEnv: modelEnv('deepseek/deepseek-v4.1-flash', {
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'deepseek/deepseek-v4-pro-0813',
+    }),
+  }),
+  createClaudeApiProviderPreset({
+    id: 'impact-relay',
+    name: 'Impact Relay',
+    baseUrl: 'https://api.impact-relay.com',
+    website: 'https://impact-relay.com',
+    apiKeyUrl: 'https://impact-relay.com/api-keys',
+    extraEnv: modelEnv('claude-sonnet-5-5', {
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: 'claude-haiku-5-5',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-opus-5-5',
+    }),
+  }),
+  createClaudeApiProviderPreset({
+    id: 'topxai',
+    name: 'TopxAI',
+    baseUrl: 'https://api.topxai.xyz',
+    website: 'https://api.topxai.xyz',
+    apiKeyUrl: 'https://api.topxai.xyz/keys',
+    extraEnv: modelEnv('topx-arc', {
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: 'topx-pip',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'topx-orb',
+    }),
+  }),
+  createClaudeApiProviderPreset({
+    id: 'ruapi',
+    name: 'RuAPI',
+    baseUrl: 'https://www.ruapi.ai',
+    website: 'https://www.ruapi.ai',
+    apiKeyUrl: 'https://www.ruapi.ai/register?lng=en',
+    extraEnv: modelEnv('claude-sonnet-5-5', {
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: 'claude-haiku-5-5',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-opus-5-5',
+    }),
+  }),
+  createClaudeApiProviderPreset({
+    id: 'infer',
+    name: 'Infer by Flow7',
+    baseUrl: 'https://infer.flow7.org',
+    website: 'https://infer.flow7.org',
+    apiKeyUrl: 'https://infer.flow7.org/app#/keys',
+    extraEnv: modelEnv('infer/claude-sonnet-5-5:low-cost', {
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'infer/claude-opus-5-5:low-cost',
+    }, {
+      CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: '1',
+    }),
+  }),
+  createClaudeApiProviderPreset({
+    id: 'brocoding',
+    name: 'Brocoding',
+    baseUrl: 'https://brocod.ing',
+    website: 'https://brocod.ing',
+    apiKeyUrl: 'https://brocod.ing/keys',
+    extraEnv: modelEnv('claude-sonnet-5.5', {
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: 'claude-haiku-5.5',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-opus-5.5',
+    }),
+  }),
 ];
 
 export const CLAUDE_API_PROVIDER_PRESETS: readonly ClaudeApiProviderPreset[] = [
@@ -574,7 +697,6 @@ export const CLAUDE_API_PROVIDER_PRESETS: readonly ClaudeApiProviderPreset[] = [
     apiKeyField: 'ANTHROPIC_AUTH_TOKEN',
     website: 'https://www.shengsuanyun.com/',
     apiKeyUrl: 'https://www.shengsuanyun.com/',
-    isPartner: true,
     modelCatalog: [
       'anthropic/claude-sonnet-4.6',
       'anthropic/claude-haiku-4.5',
@@ -594,15 +716,27 @@ export const CLAUDE_API_PROVIDER_PRESETS: readonly ClaudeApiProviderPreset[] = [
     apiKeyField: 'ANTHROPIC_API_KEY',
     website: 'https://pateway.ai',
     apiKeyUrl: 'https://pateway.ai/#/',
-    isPartner: true,
   },
   {
     id: 'volcengine_agentplan',
-    name: '火山Agentplan',
+    name: '火山 Agent Plan',
+    baseUrls: ['https://ark.cn-beijing.volces.com/api/plan'],
+    apiKeyField: 'ANTHROPIC_AUTH_TOKEN',
+    website: 'https://ark.volcengine.com/region:cn-beijing/subscription/agent-plan',
+    modelCatalog: ['ark-code-latest'],
+    extraEnv: {
+      ANTHROPIC_MODEL: 'ark-code-latest',
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: 'ark-code-latest',
+      ANTHROPIC_DEFAULT_SONNET_MODEL: 'ark-code-latest',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'ark-code-latest',
+    },
+  },
+  {
+    id: 'volcengine_codingplan',
+    name: '火山 Coding Plan',
     baseUrls: ['https://ark.cn-beijing.volces.com/api/coding'],
     apiKeyField: 'ANTHROPIC_AUTH_TOKEN',
     website: 'https://www.volcengine.com/product/ark',
-    isPartner: true,
     modelCatalog: ['ark-code-latest'],
     extraEnv: {
       ANTHROPIC_MODEL: 'ark-code-latest',
@@ -617,7 +751,6 @@ export const CLAUDE_API_PROVIDER_PRESETS: readonly ClaudeApiProviderPreset[] = [
     baseUrls: ['https://ark.ap-southeast.bytepluses.com/api/coding'],
     apiKeyField: 'ANTHROPIC_AUTH_TOKEN',
     website: 'https://www.byteplus.com/en/product/modelark',
-    isPartner: true,
     modelCatalog: ['ark-code-latest'],
     extraEnv: {
       ANTHROPIC_MODEL: 'ark-code-latest',

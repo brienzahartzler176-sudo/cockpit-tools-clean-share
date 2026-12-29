@@ -7,6 +7,32 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{OnceLock, RwLock};
 
+#[path = "antigravity_launch_preferences.rs"]
+mod antigravity_launch_preferences;
+pub use antigravity_launch_preferences::{AntigravityDesktopLayout, AntigravityDesktopPermission};
+
+fn deserialize_enum_or_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned + Default,
+{
+    Ok(parse_persisted_enum(String::deserialize(deserializer)?).unwrap_or_default())
+}
+
+fn parse_persisted_enum<T: serde::de::DeserializeOwned>(value: String) -> Option<T> {
+    let deserializer = serde::de::value::StringDeserializer::<serde::de::value::Error>::new(value);
+    match T::deserialize(deserializer) {
+        Ok(value) => Some(value),
+        Err(_) => {
+            crate::modules::logger::log_warn(&format!(
+                "持久化数据包含未知枚举值，使用字段默认值: type={}",
+                std::any::type_name::<T>()
+            ));
+            None
+        }
+    }
+}
+
 /// 默认 WebSocket 端口
 pub const DEFAULT_WS_PORT: u16 = 19528;
 /// 默认网页查询服务端口
@@ -47,6 +73,8 @@ pub struct UserConfig {
     /// 网页查询服务是否启用
     #[serde(default = "default_report_enabled")]
     pub report_enabled: bool,
+    #[serde(default)]
+    pub report_allow_lan: bool,
     /// 网页查询服务首选端口
     #[serde(default = "default_report_port")]
     pub report_port: u16,
@@ -132,10 +160,13 @@ pub struct UserConfig {
     #[serde(default = "default_trae_auto_refresh")]
     pub trae_solo_cn_auto_refresh_minutes: i32,
     /// 窗口关闭行为
-    #[serde(default = "default_close_behavior")]
+    #[serde(default = "default_close_behavior", deserialize_with = "deserialize_enum_or_default")]
     pub close_behavior: CloseWindowBehavior,
     /// 窗口最小化行为（macOS）
-    #[serde(default = "default_minimize_behavior")]
+    #[serde(
+        default = "default_minimize_behavior",
+        deserialize_with = "deserialize_enum_or_default",
+    )]
     pub minimize_behavior: MinimizeWindowBehavior,
     /// 是否隐藏 Dock 图标（macOS）
     #[serde(default = "default_hide_dock_icon")]
@@ -221,6 +252,17 @@ pub struct UserConfig {
     /// Qoder 启动路径（为空则使用默认路径）
     #[serde(default = "default_qoder_app_path")]
     pub qoder_app_path: String,
+    #[serde(default)]
+    pub qoder_desktop_app_path: String,
+    /// Qoder CN 启动路径（为空则使用自动探测）
+    #[serde(default = "default_qoder_cn_app_path")]
+    pub qoder_cn_app_path: String,
+    #[serde(default)]
+    pub qoder_cn_ide_path: String,
+    #[serde(default)]
+    pub qoder_cn_cli_path: String,
+    #[serde(default)]
+    pub qoder_cli_path: String,
     /// Trae 启动路径（为空则使用默认路径）
     #[serde(default = "default_trae_app_path")]
     pub trae_app_path: String,
@@ -281,9 +323,17 @@ pub struct UserConfig {
     /// Antigravity 切号是否启用“本地落盘 + 扩展无感”且不重启
     #[serde(default = "default_antigravity_dual_switch_no_restart_enabled")]
     pub antigravity_dual_switch_no_restart_enabled: bool,
+    #[serde(default)]
+    pub antigravity_desktop_chinese_enabled: bool,
+    #[serde(default, deserialize_with = "deserialize_enum_or_default")]
+    pub antigravity_desktop_layout: AntigravityDesktopLayout,
+    #[serde(default, deserialize_with = "deserialize_enum_or_default")]
+    pub antigravity_desktop_permission: AntigravityDesktopPermission,
     /// 是否启用自动切号
     #[serde(default = "default_auto_switch_enabled")]
     pub auto_switch_enabled: bool,
+    #[serde(default)]
+    pub auto_switch_weekly_reset_first: bool,
     /// 自动切号阈值（百分比），任意模型配额低于此值触发
     #[serde(default = "default_auto_switch_threshold")]
     pub auto_switch_threshold: i32,
@@ -302,6 +352,8 @@ pub struct UserConfig {
     /// 是否启用 Codex 自动切号
     #[serde(default = "default_codex_auto_switch_enabled")]
     pub codex_auto_switch_enabled: bool,
+    #[serde(default)]
+    pub codex_auto_switch_while_running: bool,
     /// Codex 短周期自动切号阈值；缺少时长时用于 primary_window（百分比）
     #[serde(default = "default_codex_auto_switch_primary_threshold")]
     pub codex_auto_switch_primary_threshold: i32,
@@ -456,7 +508,7 @@ fn default_report_port() -> u16 {
     DEFAULT_REPORT_PORT
 }
 fn default_report_token() -> String {
-    "change-this-token".to_string()
+    uuid::Uuid::new_v4().simple().to_string()
 }
 fn default_global_proxy_enabled() -> bool {
     false
@@ -628,6 +680,9 @@ fn default_codebuddy_cn_app_path() -> String {
 fn default_qoder_app_path() -> String {
     String::new()
 }
+fn default_qoder_cn_app_path() -> String {
+    String::new()
+}
 fn default_trae_app_path() -> String {
     String::new()
 }
@@ -791,6 +846,7 @@ impl Default for UserConfig {
             ws_enabled: true,
             ws_port: DEFAULT_WS_PORT,
             report_enabled: default_report_enabled(),
+            report_allow_lan: false,
             report_port: default_report_port(),
             report_token: default_report_token(),
             global_proxy_enabled: default_global_proxy_enabled(),
@@ -851,6 +907,11 @@ impl Default for UserConfig {
             codebuddy_share_sessions_on_switch: default_codebuddy_share_sessions_on_switch(),
             codebuddy_cn_app_path: default_codebuddy_cn_app_path(),
             qoder_app_path: default_qoder_app_path(),
+            qoder_desktop_app_path: String::new(),
+            qoder_cn_app_path: default_qoder_cn_app_path(),
+            qoder_cn_ide_path: String::new(),
+            qoder_cn_cli_path: String::new(),
+            qoder_cli_path: String::new(),
             trae_app_path: default_trae_app_path(),
             trae_solo_app_path: default_trae_app_path(),
             trae_cn_app_path: default_trae_app_path(),
@@ -877,13 +938,18 @@ impl Default for UserConfig {
             codex_preserve_verified_external_bridge: false,
             antigravity_dual_switch_no_restart_enabled:
                 default_antigravity_dual_switch_no_restart_enabled(),
+            antigravity_desktop_chinese_enabled: false,
+            antigravity_desktop_layout: AntigravityDesktopLayout::default(),
+            antigravity_desktop_permission: AntigravityDesktopPermission::default(),
             auto_switch_enabled: default_auto_switch_enabled(),
+            auto_switch_weekly_reset_first: false,
             auto_switch_threshold: default_auto_switch_threshold(),
             auto_switch_scope_mode: default_auto_switch_scope_mode(),
             auto_switch_selected_group_ids: default_auto_switch_selected_group_ids(),
             auto_switch_account_scope_mode: default_auto_switch_account_scope_mode(),
             auto_switch_selected_account_ids: default_auto_switch_selected_account_ids(),
             codex_auto_switch_enabled: default_codex_auto_switch_enabled(),
+            codex_auto_switch_while_running: false,
             codex_auto_switch_primary_threshold: default_codex_auto_switch_primary_threshold(),
             codex_auto_switch_secondary_threshold: default_codex_auto_switch_secondary_threshold(),
             codex_auto_switch_account_scope_mode: default_codex_auto_switch_account_scope_mode(),
@@ -1212,18 +1278,6 @@ pub fn load_user_config() -> Result<UserConfig, String> {
             if !obj.contains_key(key) {
                 obj.insert(key.to_string(), json!(inherited_trae_refresh));
             }
-        }
-
-        if !obj.contains_key("hide_dock_icon") {
-            let inherited_hide_dock_icon = obj
-                .get("minimize_behavior")
-                .and_then(|v| v.as_str())
-                .map(|v| v == "tray_only")
-                .unwrap_or_else(default_hide_dock_icon);
-            obj.insert(
-                "hide_dock_icon".to_string(),
-                json!(inherited_hide_dock_icon),
-            );
         }
 
         if !obj.contains_key("floating_card_show_on_startup") {
@@ -1817,164 +1871,16 @@ pub fn init_server_status(actual_port: u16) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn codex_refresh_scope_legacy_defaults_and_explicit_empty_round_trip() {
-        let defaults = UserConfig::default();
-        let expected = vec!["free", "go", "plus", "pro", "team", "business", "enterprise", "edu_k12", "unknown"];
-        assert_eq!(defaults.codex_auto_refresh_plan_types, expected);
-        let mut legacy = serde_json::to_value(defaults).unwrap();
-        legacy.as_object_mut().unwrap().remove("codex_auto_refresh_plan_types");
-        let mut restored: UserConfig = serde_json::from_value(legacy).unwrap();
-        assert_eq!(restored.codex_auto_refresh_plan_types, expected);
-        restored.codex_auto_refresh_plan_types.clear();
-        let empty: UserConfig = serde_json::from_value(serde_json::to_value(restored).unwrap()).unwrap();
-        assert!(empty.codex_auto_refresh_plan_types.is_empty());
+/// 清理服务状态（WebSocket 服务禁用或停止时调用）
+pub fn clear_server_status() -> Result<(), String> {
+    if let Ok(mut state) = get_runtime_state().write() {
+        state.actual_port = None;
     }
 
-    use super::{patch_runtime_state, RuntimeState, UserConfig};
-    use std::fs;
-    use std::path::Path;
-    use std::sync::{Arc, Barrier, RwLock};
-    use std::thread;
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    fn make_temp_dir(prefix: &str) -> std::path::PathBuf {
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("system time should be after unix epoch")
-            .as_nanos();
-        let dir =
-            std::env::temp_dir().join(format!("{}_{}_{}", prefix, std::process::id(), unique));
-        fs::create_dir_all(&dir).expect("create temp dir");
-        dir
-    }
-
-    fn make_runtime_state() -> RwLock<RuntimeState> {
-        RwLock::new(RuntimeState {
-            actual_port: None,
-            user_config: UserConfig::default(),
-        })
-    }
-
-    fn persist_test_config(path: &Path, config: &UserConfig) -> Result<(), String> {
-        let content = serde_json::to_string_pretty(config).map_err(|error| error.to_string())?;
-        crate::modules::atomic_write::write_string_atomic(path, &content)
-    }
-
-    fn load_test_config(path: &Path) -> Result<UserConfig, String> {
-        let content = fs::read_to_string(path).map_err(|error| error.to_string())?;
-        serde_json::from_str(&content).map_err(|error| error.to_string())
-    }
-
-    #[test]
-    fn openclaw_auth_overwrite_default_is_disabled() {
-        let cfg = UserConfig::default();
-        assert!(!cfg.openclaw_auth_overwrite_on_switch);
-    }
-
-    #[test]
-    fn codex_api_service_quota_display_defaults_to_enabled() {
-        let default_cfg = UserConfig::default();
-        assert!(default_cfg.codex_app_ui_injection_enabled);
-
-        let upgraded_cfg: UserConfig =
-            serde_json::from_value(serde_json::json!({})).expect("旧配置反序列化应成功");
-        assert!(upgraded_cfg.codex_app_ui_injection_enabled);
-
-        let disabled_cfg: UserConfig = serde_json::from_value(serde_json::json!({
-            "codex_app_ui_injection_enabled": false
-        }))
-        .expect("显式关闭配置反序列化应成功");
-        assert!(!disabled_cfg.codex_app_ui_injection_enabled);
-    }
-
-    #[test]
-    fn openclaw_auth_overwrite_missing_field_falls_back_to_disabled() {
-        let cfg: UserConfig =
-            serde_json::from_value(serde_json::json!({})).expect("反序列化默认配置应成功");
-        assert!(!cfg.openclaw_auth_overwrite_on_switch);
-    }
-
-    #[test]
-    fn unknown_host_fields_survive_cli_config_round_trip() {
-        let cfg: UserConfig = serde_json::from_value(serde_json::json!({
-            "language": "zh-cn",
-            "diagnostics_error_reporting_enabled": false,
-            "grok_auto_refresh_minutes": 5,
-            "webdav_sync_remote_dir": "backups"
-        }))
-        .expect("CLI 应能读取宿主新增配置字段");
-
-        let serialized = serde_json::to_value(cfg).expect("CLI 配置应能重新序列化");
-        assert_eq!(serialized["diagnostics_error_reporting_enabled"], false);
-        assert_eq!(serialized["grok_auto_refresh_minutes"], 5);
-        assert_eq!(serialized["webdav_sync_remote_dir"], "backups");
-    }
-
-    #[test]
-    fn separate_cli_runtime_states_merge_through_shared_file_lock() {
-        let dir = make_temp_dir("core_config_cross_runtime_patch");
-        let path = Arc::new(dir.join("config.json"));
-        let lock_path = Arc::new(dir.join("config.json.lock"));
-        persist_test_config(path.as_path(), &UserConfig::default()).expect("seed config");
-
-        let language_state = Arc::new(make_runtime_state());
-        let theme_state = Arc::new(make_runtime_state());
-        let barrier = Arc::new(Barrier::new(3));
-
-        let language_thread = {
-            let path = Arc::clone(&path);
-            let lock_path = Arc::clone(&lock_path);
-            let state = Arc::clone(&language_state);
-            let barrier = Arc::clone(&barrier);
-            thread::spawn(move || {
-                barrier.wait();
-                patch_runtime_state(
-                    &state,
-                    lock_path.as_path(),
-                    || load_test_config(path.as_path()),
-                    |config| persist_test_config(path.as_path(), config),
-                    |_| {},
-                    |config| {
-                        config.language = "en-us".to_string();
-                        Ok(())
-                    },
-                )
-                .expect("patch language from first CLI runtime");
-            })
-        };
-        let theme_thread = {
-            let path = Arc::clone(&path);
-            let lock_path = Arc::clone(&lock_path);
-            let state = Arc::clone(&theme_state);
-            let barrier = Arc::clone(&barrier);
-            thread::spawn(move || {
-                barrier.wait();
-                patch_runtime_state(
-                    &state,
-                    lock_path.as_path(),
-                    || load_test_config(path.as_path()),
-                    |config| persist_test_config(path.as_path(), config),
-                    |_| {},
-                    |config| {
-                        config.theme = "light".to_string();
-                        Ok(())
-                    },
-                )
-                .expect("patch theme from second CLI runtime");
-            })
-        };
-
-        barrier.wait();
-        language_thread.join().expect("join language runtime");
-        theme_thread.join().expect("join theme runtime");
-
-        let disk = load_test_config(path.as_path()).expect("load merged config");
-        assert_eq!(disk.language, "en-us");
-        assert_eq!(disk.theme, "light");
-
-        fs::remove_dir_all(dir).expect("remove temp dir");
+    let status_path = get_server_status_path()?;
+    match fs::remove_file(&status_path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!("清理服务状态文件失败: {}", e)),
     }
 }

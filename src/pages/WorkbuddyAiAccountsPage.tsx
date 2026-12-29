@@ -1,7 +1,10 @@
+import { buildWorkbuddyAccountPresentation } from '../presentation/platformAccountPresentation';
 import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { listen } from '@tauri-apps/api/event';
 import { ACCOUNTS_CHANGED_EVENT, type AccountSyncEventPayload } from '../utils/accountSyncEvents';
 import { CodebuddySuiteAccountsSharedView, type CodebuddySuiteAccountsPlatformConfig } from '../components/codebuddy-suite/CodebuddySuiteAccountsSharedView';
+import { WorkbuddyAiCheckinModal } from '../components/codebuddy-suite/CodebuddySuiteCheckinModal';
 import { WorkbuddyCreditsSummary } from '../components/codebuddy-suite/WorkbuddyCredits';
 import { PlatformOverviewTabsHeader } from '../components/platform/PlatformOverviewTabsHeader';
 import { useProviderAccountsPage } from '../hooks/useProviderAccountsPage';
@@ -10,15 +13,28 @@ import { useWorkbuddyAiAccountStore } from '../stores/useWorkbuddyAiAccountStore
 import {
   type WorkbuddyAccount,
   getWorkbuddyAccountDisplayEmail,
-  getWorkbuddyAiPlanBadge,
   getWorkbuddyQuotaCategoryGroups,
   getWorkbuddyUsage,
 } from '../types/workbuddy';
-import { getWorkbuddyAiCredits, getWorkbuddyAiPlan } from '../utils/workbuddyCredits';
+import { getWorkbuddyAiCredits, getWorkbuddyAiDailyResetAt } from '../utils/workbuddyCredits';
+import { getCodebuddySuitePlanBadge } from '../presentation/codebuddyPlanBadge';
+
+function WorkbuddyAiDailyReset({ account }: { account: WorkbuddyAccount }) {
+  const { t, i18n } = useTranslation();
+  const at = getWorkbuddyAiDailyResetAt(account);
+  if (at == null) return null;
+  const time = new Intl.DateTimeFormat(i18n.resolvedLanguage ?? i18n.language, {
+    dateStyle: 'short', timeStyle: 'short',
+  }).format(at);
+  const text = t('workbuddyAi.dailyReset', { time });
+  return <span className="workbuddy-credit-muted workbuddy-credit-time" title={text}>{text}</span>;
+}
 
 const config: CodebuddySuiteAccountsPlatformConfig<WorkbuddyAccount> = {
   pageClassName: 'workbuddy-accounts-page',
   accountPlatformKey: 'workbuddy_ai',
+  quickSettingsType: 'workbuddy_ai',
+  presentForComparison: (account, t) => buildWorkbuddyAccountPresentation(account, t, false, true),
   searchPlaceholderKey: 'workbuddyAi.search',
   searchPlaceholderDefault: '',
   flowNotice: {
@@ -59,18 +75,25 @@ const config: CodebuddySuiteAccountsPlatformConfig<WorkbuddyAccount> = {
   importLocalClientKey: 'workbuddyAi.importClient',
   importLocalClientDefault: '',
   getDisplayEmail: getWorkbuddyAccountDisplayEmail,
-  getPlanBadge: getWorkbuddyAiPlanBadge,
-  getPlanBadgeClass: (_badge, account) => getWorkbuddyAiPlan(account).style,
+  getPlanBadge: (account) => getCodebuddySuitePlanBadge('workbuddy_ai', account),
   getUsage: getWorkbuddyUsage,
   getQuotaGroups: getWorkbuddyQuotaCategoryGroups,
   hasQuotaData: (_account, groups) => groups.some((group) => group.items.length > 0),
-  renderQuotaSummary: (account) => {
+  renderQuotaSummary: (account, variant) => {
     const credits = getWorkbuddyAiCredits(account);
-    return credits.left == null ? null : <WorkbuddyCreditsSummary credits={credits} international showBreakdown={credits.hasBreakdown} />;
+    return credits.left == null ? null : (
+      <>
+        <WorkbuddyCreditsSummary credits={credits} account={account} international
+          table={variant === 'table'} showBreakdown={credits.hasBreakdown} />
+        <WorkbuddyAiDailyReset account={account} />
+      </>
+    );
   },
+  renderQuotaAction: (account) => <WorkbuddyAiDailyReset account={account} />,
   usagePrefix: 'workbuddy',
   quotaPrefix: 'workbuddy',
   tableUsageClassName: 'workbuddy-table-usage',
+  CheckinModal: WorkbuddyAiCheckinModal,
 };
 
 export function WorkbuddyAiAccountsPage() {

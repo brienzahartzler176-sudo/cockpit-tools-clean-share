@@ -11,17 +11,17 @@ export function StartupPageSetting({ value, onChange }: {
   return (
     <div className="settings-row">
       <div className="row-label">
-        <div className="row-title">{t('settings.general.startupPage')}</div>
+        <div className="row-title" data-workspace-field="settings.general.startupPage">{t('settings.general.startupPage')}</div>
         <div className="row-desc">{t('settings.general.startupPageDesc')}</div>
       </div>
       <div className="row-control">
         <SingleSelectDropdown
-          value={value === 'antigravity' || value === 'antigravity-ide' ? 'overview' : value}
+          value={value === 'antigravity' || value === 'antigravity-ide' ? 'overview' : value === 'api-relay' ? 'dashboard' : value}
           onChange={onChange}
           ariaLabel={t('settings.general.startupPage')}
           options={[
             { value: 'last', label: t('settings.general.startupPageLast') },
-            { value: 'dashboard', label: t('nav.dashboard') },
+            { value: 'dashboard', label: t('workspaceUi.home') },
             ...MENU_VISIBLE_PLATFORM_IDS.map((platform) => ({
               value: PLATFORM_PAGE_MAP[platform],
               label: platform === 'codex_api_service'
@@ -30,7 +30,6 @@ export function StartupPageSetting({ value, onChange }: {
             { value: 'instances', label: t('nav.instances') },
             { value: 'wakeup', label: t('nav.wakeup') },
             { value: '2fa', label: t('nav.2faManager') },
-            { value: 'api-relay', label: t('nav.apiRelay') },
             { value: 'manual', label: t('nav.manual') },
             { value: 'settings', label: t('nav.settings') },
           ]}

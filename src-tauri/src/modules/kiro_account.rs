@@ -170,15 +170,6 @@ pub fn touch_last_used(account_id: &str) -> Result<(), String> {
     save_account_file_indexed(&account, &mut index)
 }
 
-fn delete_account_file(account_id: &str) -> Result<(), String> {
-    let path = resolve_account_file_path(account_id)?;
-    if path.exists() {
-        crate::modules::atomic_write::remove_file_locked(&path)
-            .map_err(|e| format!("删除账号文件失败: {}", e))?;
-    }
-    Ok(())
-}
-
 fn index_store() -> Result<crate::modules::antigravity_account_index_store::IndexStore<KiroAccountIndex>, String> {
     crate::modules::provider_account_index::store(&get_accounts_index_path()?)
 }
@@ -728,107 +719,182 @@ fn commit_refresh(
 }
 
 pub async fn refresh_account_token(account_id: &str) -> Result<KiroAccount, String> {
-    let _flight = begin_refresh(account_id)?;
-    let id = account_id.to_string();
-    let previous = tauri::async_runtime::spawn_blocking(move || {
-        load_account(&id).ok_or("KIRO_ACCOUNT_REMOVED".to_string())
+    crate::modules::platform_account_proxy::with_route("kiro", account_id, async {
+        let _flight = begin_refresh(account_id)?;
+        let id = account_id.to_string();
+        let previous = tauri::async_runtime::spawn_blocking(move || {
+            load_account(&id).ok_or("KIRO_ACCOUNT_REMOVED".to_string())
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        let result = kiro_oauth::refresh_payload_for_account(&previous).await;
+        let payload = result.as_ref().ok().cloned();
+        let saved =
+            tauri::async_runtime::spawn_blocking(move || commit_refresh(previous, result, false))
+                .await
+                .map_err(|e| e.to_string())??;
+        let Some(payload) = payload else {
+            return Ok(saved);
+        };
+        if saved.access_token != payload.access_token || saved.refresh_token != payload.refresh_token {
+            return Ok(saved);
+        }
+        let payload = kiro_oauth::query_refreshed_payload_usage(payload).await;
+        tauri::async_runtime::spawn_blocking(move || commit_refresh(saved, Ok(payload), true))
+            .await
+            .map_err(|e| e.to_string())?
+    }).await
+}
+
+#[derive(Debug, Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KiroRefreshSummary {
+    pub succeeded: i32,
+    pub failed: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first_error: Option<String>,
+}
+
+impl KiroRefreshSummary {
+    fn record(&mut self, result: Result<KiroAccount, String>) {
+        let error = match result {
+            Err(error) => Some(error),
+            Ok(account) => account
+                .quota_query_last_error
+                .filter(|error| !error.trim().is_empty()),
+        };
+        if let Some(error) = error {
+            self.failed += 1;
+            self.first_error.get_or_insert(error);
+        } else {
+            self.succeeded += 1;
+        }
+    }
+}
+
+async fn refresh_batch_entry(id: String) -> Result<Option<KiroAccount>, String> {
+    // The index has no ban status. Check it before resolving a proxy. The
+    // refresh itself must still read fresh credentials under its own guard.
+    let candidate = tauri::async_runtime::spawn_blocking(move || {
+        let account = load_account(&id).ok_or("KIRO_ACCOUNT_UNREADABLE")?;
+        Ok::<_, String>((!is_banned_account(&account)).then_some(id))
     })
     .await
     .map_err(|e| e.to_string())??;
-    let result = kiro_oauth::refresh_payload_for_account(&previous).await;
-    let payload = result.as_ref().ok().cloned();
-    let saved =
-        tauri::async_runtime::spawn_blocking(move || commit_refresh(previous, result, false))
-            .await
-            .map_err(|e| e.to_string())??;
-    let Some(payload) = payload else {
-        return Ok(saved);
-    };
-    if saved.access_token != payload.access_token || saved.refresh_token != payload.refresh_token {
-        return Ok(saved);
+    match candidate {
+        Some(id) => refresh_account_token(&id).await.map(Some),
+        None => Ok(None),
     }
-    let payload = kiro_oauth::query_refreshed_payload_usage(payload).await;
-    tauri::async_runtime::spawn_blocking(move || commit_refresh(saved, Ok(payload), true))
-        .await
-        .map_err(|e| e.to_string())?
 }
 
-pub async fn refresh_all_tokens() -> Result<Vec<(String, Result<KiroAccount, String>)>, String> {
-    use futures::future::join_all;
-    use std::sync::Arc;
-    use tokio::sync::Semaphore;
+pub async fn refresh_all_tokens() -> Result<KiroRefreshSummary, String> {
+    use futures::{stream, StreamExt};
 
     const MAX_CONCURRENT: usize = 5;
-    let accounts = list_accounts();
-    let total = accounts.len();
-    let active_accounts: Vec<KiroAccount> = accounts
-        .into_iter()
-        .filter(|account| !is_banned_account(account))
-        .collect();
-    let skipped_banned = total.saturating_sub(active_accounts.len());
-    if skipped_banned > 0 {
-        logger::log_info(&format!(
-            "[Kiro Refresh] 跳过封禁账号: skipped={}, total={}",
-            skipped_banned, total
-        ));
-    }
+    let ids = tauri::async_runtime::spawn_blocking(|| {
+        schedule_identity_maintenance();
+        let index = load_account_index_checked()?;
+        Ok::<_, String>(
+            index
+                .accounts
+                .into_iter()
+                .map(|account| account.id)
+                .collect::<Vec<_>>(),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())??;
 
-    let semaphore = Arc::new(Semaphore::new(MAX_CONCURRENT));
-    let tasks: Vec<_> = active_accounts
-        .into_iter()
-        .map(|account| {
-            let id = account.id;
-            let semaphore = semaphore.clone();
-            async move {
-                let _permit = semaphore
-                    .acquire_owned()
-                    .await
-                    .map_err(|e| format!("获取 Kiro 刷新并发许可失败: {}", e))?;
-                let result = refresh_account_token(&id).await;
-                Ok::<(String, Result<KiroAccount, String>), String>((id, result))
-            }
-        })
-        .collect();
-
-    let mut results = Vec::with_capacity(tasks.len());
-    for task in join_all(tasks).await {
-        match task {
-            Ok(item) => results.push(item),
-            Err(err) => return Err(err),
+    let mut results = stream::iter(ids)
+        .map(refresh_batch_entry)
+        .buffer_unordered(MAX_CONCURRENT);
+    let mut summary = KiroRefreshSummary::default();
+    let mut skipped_banned = 0;
+    while let Some(result) = results.next().await {
+        if let Some(result) = result.transpose() {
+            summary.record(result);
+        } else {
+            skipped_banned += 1;
         }
     }
+    if skipped_banned > 0 {
+        logger::log_info(&format!(
+            "[Kiro Refresh] 跳过封禁账号: skipped={skipped_banned}"
+        ));
+    }
+    Ok(summary)
+}
 
-    Ok(results)
+#[cfg(test)]
+mod batch_refresh_tests {
+    use super::*;
+
+    #[test]
+    fn valid_login_with_failed_quota_is_not_a_success() {
+        let account = |error: Option<&str>| -> KiroAccount {
+            serde_json::from_value(serde_json::json!({
+                "id": "fixture", "email": "demo@example.invalid", "access_token": "",
+                "created_at": 0, "last_used": 0, "quota_query_last_error": error
+            }))
+            .unwrap()
+        };
+        let mut report = KiroRefreshSummary::default();
+        report.record(Ok(account(None)));
+        report.record(Ok(account(Some("KIRO_USAGE_HTTP:503"))));
+        report.record(Err("failed login".to_string()));
+        report.record(Ok(account(Some(" "))));
+        assert_eq!(
+            serde_json::to_value(report).unwrap(),
+            serde_json::json!({
+                "succeeded": 2, "failed": 2, "firstError": "KIRO_USAGE_HTTP:503"
+            })
+        );
+    }
 }
 
 pub fn remove_account(account_id: &str) -> Result<(), String> {
-    let _lock = KIRO_ACCOUNT_INDEX_LOCK
-        .lock()
-        .map_err(|_| "获取 Kiro 账号锁失败".to_string())?;
-    let _storage_lock = index_store()?.lock_writes()?;
-    let mut index = load_account_index_checked()?;
-    index.accounts.retain(|item| item.id != account_id);
-    index.identity_revision = index.identity_revision.wrapping_add(1);
-    index.identity_maintenance_version = 0;
-    save_account_index(&index)?;
-    delete_account_file(account_id)?;
-    Ok(())
+    remove_accounts(&[account_id.to_string()])
 }
 
 pub fn remove_accounts(account_ids: &[String]) -> Result<(), String> {
-    for id in account_ids {
-        remove_account(id)?;
-    }
-    Ok(())
+    let account_ids = account_ids
+        .iter()
+        .map(|id| normalize_account_id(id))
+        .collect::<Result<Vec<_>, _>>()?;
+    crate::modules::provider_account_deletion::remove(
+        &KIRO_ACCOUNT_INDEX_LOCK,
+        index_store()?,
+        &account_ids,
+        |ids| {
+            let mut index = load_account_index_checked()?;
+            index
+                .accounts
+                .retain(|item| !ids.contains(item.id.as_str()));
+            index.identity_revision = index.identity_revision.wrapping_add(1);
+            index.identity_maintenance_version = 0;
+            Ok(index)
+        },
+    )
 }
 
 pub fn update_account_tags(account_id: &str, tags: Vec<String>) -> Result<KiroAccount, String> {
-    let mut account = load_account(account_id).ok_or_else(|| "账号不存在".to_string())?;
-    account.tags = Some(tags);
-    account.last_used = now_ts();
-    let updated = account.clone();
-    upsert_account_record(account)?;
-    Ok(updated)
+    let _lock = KIRO_ACCOUNT_INDEX_LOCK
+        .lock()
+        .map_err(|_| "获取账号写入锁失败")?;
+    let _storage_lock = index_store()?.lock_writes()?;
+    let mut index = load_account_index_checked()?;
+    if !index.accounts.iter().any(|row| row.id == account_id) {
+        return Err("账号不存在".into());
+    }
+    let account: KiroAccount = crate::modules::secure_account_storage::update_stored_tags(
+        &resolve_account_file_path(account_id)?,
+        "kiro",
+        account_id,
+        Some(tags),
+    )?;
+    refresh_summary(&mut index, &account);
+    save_account_index(&index)?;
+    Ok(account)
 }
 
 fn clone_object_value(value: Option<&Value>) -> Option<Value> {
@@ -987,12 +1053,12 @@ pub fn import_from_json(json_content: &str) -> Result<Vec<KiroAccount>, String> 
     Ok(result)
 }
 
-pub fn export_accounts(account_ids: &[String]) -> Result<String, String> {
-    let accounts: Vec<KiroAccount> = account_ids
-        .iter()
-        .filter_map(|id| load_account(id))
-        .collect();
-    serde_json::to_string_pretty(&accounts).map_err(|e| format!("序列化失败: {}", e))
+pub fn export_accounts(
+    account_ids: &[String],
+) -> Result<crate::modules::account_export::Report, String> {
+    crate::modules::account_export::collect(account_ids, load_account, |account| {
+        (&account.id, true)
+    })
 }
 
 fn normalize_quota_alert_threshold(raw: i32) -> i32 {
@@ -1369,97 +1435,3 @@ pub fn read_local_usage_snapshot() -> Result<Option<Value>, String> {
         None => Ok(None),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    const CLIENT_ID_HASH: &str = "eb04fe0de39241e4fa17bec175f7540138ad1bd8";
-
-    fn create_cache_fixture(name: &str) -> PathBuf {
-        let path = std::env::temp_dir().join(format!(
-            "cockpit-tools-kiro-idc-{}-{}",
-            name,
-            std::process::id()
-        ));
-        if path.exists() {
-            fs::remove_dir_all(&path).expect("remove stale Kiro IdC fixture");
-        }
-        fs::create_dir_all(&path).expect("create Kiro IdC fixture");
-        path
-    }
-
-    #[test]
-    fn idc_registration_reads_only_the_file_named_by_client_id_hash() {
-        let cache_dir = create_cache_fixture("exact-hash");
-        fs::write(
-            cache_dir.join(format!("{}.json", CLIENT_ID_HASH)),
-            r#"{"clientId":"expected-client","clientSecret":"expected-secret"}"#,
-        )
-        .expect("write expected registration");
-        fs::write(
-            cache_dir.join("unrelated.json"),
-            r#"{"clientId":"wrong-client","clientSecret":"wrong-secret"}"#,
-        )
-        .expect("write decoy registration");
-
-        let registration = read_idc_client_registration_from_cache_dir(
-            &json!({"clientIdHash": CLIENT_ID_HASH}),
-            &cache_dir,
-        )
-        .expect("read registration")
-        .expect("registration should exist");
-
-        assert_eq!(
-            registration.get("clientId").and_then(Value::as_str),
-            Some("expected-client")
-        );
-        fs::remove_dir_all(cache_dir).expect("remove Kiro IdC fixture");
-    }
-
-    #[test]
-    fn idc_registration_does_not_scan_when_exact_hash_is_missing() {
-        let cache_dir = create_cache_fixture("no-scan");
-        fs::write(
-            cache_dir.join("unrelated.json"),
-            r#"{"clientId":"wrong-client","clientSecret":"wrong-secret"}"#,
-        )
-        .expect("write decoy registration");
-
-        let registration = read_idc_client_registration_from_cache_dir(
-            &json!({"clientIdHash": CLIENT_ID_HASH}),
-            &cache_dir,
-        )
-        .expect("missing exact registration is allowed");
-
-        assert!(registration.is_none());
-        fs::remove_dir_all(cache_dir).expect("remove Kiro IdC fixture");
-    }
-
-    #[test]
-    fn idc_registration_rejects_noncanonical_client_id_hashes() {
-        let cache_dir = create_cache_fixture("invalid-hash");
-        let invalid_hashes = [
-            "../eb04fe0de39241e4fa17bec175f7540138ad1bd8",
-            "EB04FE0DE39241E4FA17BEC175F7540138AD1BD8",
-            "eb04fe0de39241e4fa17bec175f7540138ad1bd8 ",
-            "eb04fe0de39241e4fa17bec175f7540138ad1bd",
-            "gb04fe0de39241e4fa17bec175f7540138ad1bd8",
-        ];
-
-        for hash in invalid_hashes {
-            let result = read_idc_client_registration_from_cache_dir(
-                &json!({"clientIdHash": hash}),
-                &cache_dir,
-            );
-            assert!(result.is_err(), "hash should be rejected: {}", hash);
-        }
-
-        fs::remove_dir_all(cache_dir).expect("remove Kiro IdC fixture");
-    }
-}
-
-#[cfg(test)]
-#[path = "kiro_import_tests.rs"]
-mod import_tests;

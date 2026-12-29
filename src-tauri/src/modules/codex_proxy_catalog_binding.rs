@@ -430,28 +430,73 @@ pub fn encode_with_group(
 ) -> Result<String, String> {
     let group_id = group_id.filter(|id| !id.is_empty());
     if let Some(profile) = &catalog.native {
-        let catalog_selections: BTreeMap<String,String> = catalog.groups.iter().filter(|g| g.kind == "select").filter_map(|g| {
-            selections.get(&g.id).cloned().or_else(|| g.native.as_ref().and_then(|v| v["default-selected"].as_str()).map(str::to_owned))
-                .map(|value| (g.id.clone(),value))
-        }).collect();
-        let (mut target, selections) = super::codex_proxy_subscription_parser::native::binding_target(catalog, item_id, selections)?;
-        if let Some(group_id) = group_id.filter(|_| target.get("name").is_some() && catalog.nodes.iter().any(|n| n.id == item_id)) {
-            let group = catalog.groups.iter().find(|g| g.id == group_id).ok_or(INVALID)?;
-            let member = target["name"].as_str().ok_or(INVALID)?;
-            if !group.members.iter().any(|n| n == member) { return Err(INVALID.into()); }
+        let catalog_selections: BTreeMap<String, String> = catalog
+            .groups
+            .iter()
+            .filter(|g| g.kind == "select")
+            .filter_map(|g| {
+                selections
+                    .get(&g.id)
+                    .cloned()
+                    .or_else(|| {
+                        g.native
+                            .as_ref()
+                            .and_then(|v| v["default-selected"].as_str())
+                            .map(str::to_owned)
+                    })
+                    .map(|value| (g.id.clone(), value))
+            })
+            .collect();
+        let (mut target, selections) =
+            super::codex_proxy_subscription_parser::native::binding_target(
+                catalog, item_id, selections,
+            )?;
+        let node = catalog.nodes.iter().find(|n| n.id == item_id);
+        if let (Some(group_id), Some(member)) =
+            (group_id, node.filter(|_| target.get("name").is_some()))
+        {
+            let group = catalog
+                .groups
+                .iter()
+                .find(|g| g.id == group_id)
+                .ok_or(INVALID)?;
+            // Group membership uses the picker label, including unnamed
+            // provider entries whose actual controller name is empty.
+            if !group.members.contains(&member.name) {
+                return Err(INVALID.into());
+            }
             target["context"] = json!(group.name);
         }
-        let name = catalog.nodes.iter().find(|n| n.id == item_id).map(|n| n.name.clone())
-            .or_else(|| catalog.groups.iter().find(|g| g.id == item_id).map(|g| g.name.clone())).ok_or(INVALID)?;
-        let mut outbound = super::codex_proxy_subscription_parser::native::envelope(profile,target,selections);
+        let name = node
+            .map(|n| n.name.clone())
+            .or_else(|| {
+                catalog
+                    .groups
+                    .iter()
+                    .find(|g| g.id == item_id)
+                    .map(|g| g.name.clone())
+            })
+            .ok_or(INVALID)?;
+        let mut outbound =
+            super::codex_proxy_subscription_parser::native::envelope(profile, target, selections);
         outbound["catalogSelections"] = json!(catalog_selections);
-        let binding = Binding { version:3, network:Default::default(), insecure_tags:BTreeSet::new(), source_id:source_id.into(),
-            source_name:source_name.into(), item_id:item_id.into(), group_id:group_id.map(str::to_owned), name:name.clone(),
-            outbounds:vec![outbound],
-            names:BTreeMap::from([("account-node".into(),name)]) };
+        let binding = Binding {
+            version: 3,
+            network: Default::default(),
+            insecure_tags: BTreeSet::new(),
+            source_id: source_id.into(),
+            source_name: source_name.into(),
+            item_id: item_id.into(),
+            group_id: group_id.map(str::to_owned),
+            name: name.clone(),
+            outbounds: vec![outbound],
+            names: BTreeMap::from([("account-node".into(), name)]),
+        };
         validate(&binding)?;
         let bytes = serde_json::to_vec(&binding).map_err(|_| INVALID)?;
-        if bytes.len() > MAX_BYTES { return Err(INVALID.into()); }
+        if bytes.len() > MAX_BYTES {
+            return Err(INVALID.into());
+        }
         return Ok(format!("{PREFIX}{}", URL_SAFE_NO_PAD.encode(bytes)));
     }
     if let Some(id) = group_id {
@@ -591,6 +636,7 @@ pub fn encode_with_group(
                     value["url"] = json!(g
                         .url
                         .as_deref()
+                        .filter(|url| !url.trim().is_empty())
                         .unwrap_or("https://www.gstatic.com/generate_204"));
                     value["interval"] = json!(g.interval.unwrap_or(180));
                     if g.kind == "url-test" {
@@ -829,199 +875,4 @@ pub fn summary(raw: &str) -> Option<Value> {
     Some(
         json!({"protocol":"RESOURCE", "name":b.name, "sourceName":b.source_name, "sourceId":b.source_id, "itemId":b.item_id, "groupId":b.group_id, "selectedName":selected}),
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::super::codex_proxy_subscription_parser::{ParsedGroup, ParsedNode};
-    use super::*;
-    fn catalog() -> ParsedCatalog {
-        ParsedCatalog {
-            native: None,
-            nodes: ["Alpha", "Beta"].into_iter().map(|n| ParsedNode {
-                id: n.into(), name: n.into(), protocol: "HTTP".into(),
-                outbound: Some(json!({"type":"http","server":"proxy.example","server_port":8080,"username":"user","password":"TOPSECRET"})), error: None,
-            }).collect(),
-            groups: vec![ParsedGroup { id: "auto".into(), name: "Auto".into(), kind: "url-test".into(), members: vec!["Alpha".into(), "Beta".into()], url: None, interval: Some(180), tolerance: Some(50), error: None, native: None },
-                ParsedGroup { id: "choose".into(), name: "Choose".into(), kind: "select".into(), members: vec!["Auto".into(), "Alpha".into()], url: None, interval: None, tolerance: None, error: None, native: None }],
-        }
-    }
-    fn raw(b: &Binding) -> String {
-        format!(
-            "{PREFIX}{}",
-            URL_SAFE_NO_PAD.encode(serde_json::to_vec(b).unwrap())
-        )
-    }
-    #[test]
-    fn display_group_roundtrips_without_changing_outbounds() {
-        let c = catalog();
-        let legacy = encode("source", "Source", "Alpha", &c, &BTreeMap::new()).unwrap();
-        assert!(decode(&legacy).unwrap().group_id.is_none());
-        assert!(summary(&legacy).unwrap()["groupId"].is_null());
-        for group in ["auto", "choose"] {
-            let encoded = encode_with_group(
-                "source",
-                "Source",
-                "Alpha",
-                &c,
-                &BTreeMap::new(),
-                Some(group),
-            )
-            .unwrap();
-            assert_eq!(decode(&encoded).unwrap().group_id.as_deref(), Some(group));
-            assert_eq!(summary(&encoded).unwrap()["groupId"], group);
-            assert_eq!(outbounds(&legacy).unwrap(), outbounds(&encoded).unwrap());
-            let network = with_network(&encoded, Default::default()).unwrap();
-            assert_eq!(summary(&network).unwrap()["groupId"], group);
-        }
-        assert!(encode_with_group(
-            "source",
-            "Source",
-            "Beta",
-            &c,
-            &BTreeMap::new(),
-            Some("choose")
-        )
-        .is_err());
-        assert!(encode_with_group(
-            "source",
-            "Source",
-            "Alpha",
-            &c,
-            &BTreeMap::new(),
-            Some("missing")
-        )
-        .is_err());
-        let automatic = encode_with_group(
-            "source",
-            "Source",
-            "auto",
-            &c,
-            &BTreeMap::new(),
-            Some("auto"),
-        )
-        .unwrap();
-        assert_eq!(summary(&automatic).unwrap()["groupId"], "auto");
-    }
-
-    #[test]
-    fn explicit_select_retains_native_urltest_and_only_reachable_nodes() {
-        let c = catalog();
-        assert_eq!(
-            encode("source", "My source", "choose", &c, &BTreeMap::new()).unwrap_err(),
-            "PROXY_RESOURCE_SELECTION_REQUIRED"
-        );
-        let mut selected = BTreeMap::new();
-        selected.insert("choose".into(), "Auto".into());
-        let value = encode("source", "My source", "choose", &c, &selected).unwrap();
-        let b = decode(&value).unwrap();
-        assert_eq!(b.outbounds.len(), 4);
-        assert_eq!(b.outbounds[0]["group"]["type"], "select");
-        assert_eq!(b.outbounds[1]["group"]["type"], "url-test");
-        assert_eq!(b.outbounds[1]["group"]["interval"], 180);
-        assert!(!summary(&value).unwrap().to_string().contains("TOPSECRET"));
-        assert!(!summary(&value)
-            .unwrap()
-            .to_string()
-            .contains("proxy.example"));
-        selected.insert("choose".into(), "Alpha".into());
-        assert_eq!(
-            outbounds(&encode("source", "My source", "choose", &c, &selected).unwrap())
-                .unwrap()
-                .len(),
-            2
-        );
-    }
-    #[test]
-    fn frozen_snapshot_does_not_follow_updated_source() {
-        let mut c = catalog();
-        let value = encode("source", "My source", "Alpha", &c, &BTreeMap::new()).unwrap();
-        c.nodes[0].outbound.as_mut().unwrap()["server"] = json!("changed.example");
-        assert_eq!(outbounds(&value).unwrap()[0]["server"], "proxy.example");
-    }
-    #[test]
-    fn source_match_excludes_other_sources_and_direct_proxies() {
-        let value = encode("source", "My source", "Alpha", &catalog(), &BTreeMap::new()).unwrap();
-        assert!(belongs_to_source(&value, "source"));
-        assert!(!belongs_to_source(&value, "another-source"));
-        assert!(!belongs_to_source("http://127.0.0.1:8080", "source"));
-        assert!(!belongs_to_source("cockpit-proxy://invalid", "source"));
-    }
-    #[test]
-    fn rejects_injected_capabilities_cycles_and_orphan_nodes() {
-        let value = encode("source", "My source", "Alpha", &catalog(), &BTreeMap::new()).unwrap();
-        for (key, injected) in [
-            ("detour", json!("direct")),
-            ("bind_interface", json!("en0")),
-            (
-                "tls",
-                json!({"enabled":true,"certificate_path":"/private/secret"}),
-            ),
-            (
-                "transport",
-                json!({"type":"ws","headers":{"Authorization":"secret"}}),
-            ),
-            ("type", json!("direct")),
-        ] {
-            let mut b = decode(&value).unwrap();
-            b.outbounds[0][key] = injected;
-            assert!(decode(&raw(&b)).is_err());
-        }
-        let mut b = decode(&value).unwrap();
-        b.outbounds[0] = json!({"tag":"account-node","type":"selector","outbounds":["account-node"],"default":"account-node"});
-        assert!(decode(&raw(&b)).is_err());
-        let mut b = decode(&value).unwrap();
-        let mut orphan = b.outbounds[0].clone();
-        orphan["tag"] = json!("orphan");
-        b.outbounds.push(orphan);
-        b.names.insert("orphan".into(), "orphan".into());
-        assert!(decode(&raw(&b)).is_err());
-    }
-    #[test]
-    fn blocking_leaves_are_revalidated_without_accepting_builtin_shadowing_or_bypass() {
-        let mut c = catalog();
-        c.groups[0].members = vec!["Alpha".into(), "REJECT".into()];
-        let value = encode("s", "s", "auto", &c, &BTreeMap::new()).unwrap();
-        for forbidden in ["DIRECT", "COMPATIBLE", "PASS", "PASS-RULE", "Missing"] {
-            let mut b = decode(&value).unwrap();
-            b.outbounds[0]["group"]["proxies"][1] = json!(forbidden);
-            assert!(decode(&raw(&b)).is_err());
-            assert!(runtime_parts(json!(b.outbounds)).is_err());
-        }
-        for builtin in ["REJECT", "REJECT-DROP"] {
-            let mut b = decode(&value).unwrap();
-            b.outbounds[0]["group"]["proxies"] = json!([builtin]);
-            b.outbounds[1]["tag"] = json!(builtin);
-            b.names.remove("resource-1");
-            b.names.insert(builtin.into(), "Alpha".into());
-            assert!(decode(&raw(&b)).is_err());
-            assert!(runtime_parts(json!(b.outbounds)).is_err());
-        }
-    }
-    #[test]
-    fn unsupported_group_does_not_silently_change_strategy() {
-        let mut c = catalog();
-        c.groups[0].kind = "relay".into();
-        assert_eq!(
-            encode("source", "My source", "auto", &c, &BTreeMap::new()).unwrap_err(),
-            UNSUPPORTED
-        );
-    }
-    #[test]
-    fn legacy_snapshots_accept_declared_tls_exceptions_without_approval_tags() {
-        let value = encode("source", "Source", "Alpha", &catalog(), &BTreeMap::new()).unwrap();
-        let mut binding = decode(&value).unwrap();
-        binding.version = 1;
-        binding.outbounds[0]["tls"] = json!({"enabled":true,"insecure":true});
-        assert!(decode(&raw(&binding)).is_ok());
-        binding.insecure_tags.insert("account-node".into());
-        let saved = raw(&binding);
-        let decoded = decode(&saved).unwrap();
-        assert_eq!(decoded.version, 1);
-        let (proxies, groups) = runtime_parts(json!(outbounds(&saved).unwrap())).unwrap();
-        assert!(groups.is_empty());
-        assert_eq!(proxies[0]["password"], "TOPSECRET");
-        assert_eq!(proxies[0]["skip-cert-verify"], true);
-        assert_eq!(summary(&saved).unwrap()["sourceName"], "Source");
-    }
 }

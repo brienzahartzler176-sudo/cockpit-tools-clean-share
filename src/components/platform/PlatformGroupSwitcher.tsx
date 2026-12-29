@@ -1,3 +1,4 @@
+import { containsWithScrollbar } from '../../utils/scrollbarContainment';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Pencil } from 'lucide-react';
@@ -65,7 +66,7 @@ export function PlatformGroupSwitcher({
 
     const handleMouseDown = (event: MouseEvent) => {
       const target = event.target as Node;
-      if (containerRef.current?.contains(target) || dropdownRef.current?.contains(target)) {
+      if (containsWithScrollbar(containerRef.current, target) || containsWithScrollbar(dropdownRef.current, target)) {
         return;
       }
       setOpen(false);
@@ -149,6 +150,7 @@ export function PlatformGroupSwitcher({
       <button
         type="button"
         className={`platform-group-switcher-trigger ${open ? 'is-open' : ''}`}
+        title={currentLabel}
         ref={triggerRef}
         onClick={handleTriggerClick}
         aria-label={t('platformLayout.groupSwitchLabel', '切换同组平台')}
@@ -171,6 +173,7 @@ export function PlatformGroupSwitcher({
             ref={dropdownRef}
             style={{
               top: dropdownPosition.top,
+              maxHeight: `calc(100vh - ${dropdownPosition.top + 12}px)`,
               left: dropdownPosition.left,
             }}
           >
@@ -188,7 +191,7 @@ export function PlatformGroupSwitcher({
                   <span className="platform-group-switcher-option-icon">
                     {renderPlatformIcon(item.platformId, 18)}
                   </span>
-                  <span className="platform-group-switcher-option-label">{item.label}</span>
+                  <span className="platform-group-switcher-option-label" title={item.label}>{item.label}</span>
                   <span className="platform-group-switcher-option-check">
                     {activeItem ? <Check size={16} /> : null}
                   </span>
@@ -208,7 +211,7 @@ export function PlatformGroupSwitcher({
                 <span className="platform-group-switcher-option-icon">
                   {item.icon ?? renderPlatformIcon(currentPlatformId, 18)}
                 </span>
-                <span className="platform-group-switcher-option-label">{item.label}</span>
+                <span className="platform-group-switcher-option-label" title={item.label}>{item.label}</span>
                 <span className="platform-group-switcher-option-check">
                   {item.active ? <Check size={16} /> : null}
                 </span>

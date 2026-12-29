@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import {
@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { useSshServerStore } from '../../stores/useSshServerStore';
-import { sshSyncSucceeded } from '../../utils/sshSyncStatus';
+import { restartableUpload, sshRefreshMessageKey, sshSyncClass, sshSyncSucceeded } from '../../utils/sshSyncStatus';
 import type {
   SshAuthConfig,
   SshCodexSyncResult,
@@ -33,6 +33,7 @@ interface FormState {
   authKind: 'agent' | 'private_key_file';
   privateKeyPath: string;
   syncOnSwitch: boolean;
+  builtinOpenaiRelay: boolean;
 }
 
 const emptyForm: FormState = {
@@ -44,6 +45,7 @@ const emptyForm: FormState = {
   authKind: 'agent',
   privateKeyPath: '',
   syncOnSwitch: true,
+  builtinOpenaiRelay: false,
 };
 
 function formFromServer(server: SshServer): FormState {
@@ -57,6 +59,7 @@ function formFromServer(server: SshServer): FormState {
     authKind: server.auth.kind,
     privateKeyPath: server.auth.kind === 'private_key_file' ? server.auth.path : '',
     syncOnSwitch: server.sync_on_codex_switch,
+    builtinOpenaiRelay: server.builtin_openai_relay,
   };
 }
 
@@ -74,6 +77,7 @@ function draftFromForm(form: FormState): SshServerDraft {
     codex_home: form.codexHome.trim() || '~/.codex',
     auth,
     sync_on_codex_switch: form.syncOnSwitch,
+    builtin_openai_relay: form.builtinOpenaiRelay,
   };
 }
 
@@ -112,10 +116,17 @@ export function CodexSshServersPanel({ embedded = false }: CodexSshServersPanelP
     text: string;
   } | null>(null);
 
-  const syncMessage = (sync: SshCodexSyncStatus) => {
-    if (sync.verified && sync.error) {
-      return t('codex.ssh.connectionRefreshFailed', '鉴权已同步，但 SSH 连接刷新未完成，请稍后重试。');
+  const feedback = useRef<HTMLDivElement>(null);
+  const fields = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (localMessage?.kind === 'error' || (error && !localMessage)) {
+      feedback.current?.scrollIntoView({ block: 'nearest' });
     }
+  }, [error, localMessage]);
+
+  const syncMessage = (sync: SshCodexSyncStatus) => {
+    const key = sshRefreshMessageKey(sync);
+    if (key) return t(`codex.ssh.${key}`);
     return sync.error ?? t('codex.ssh.syncFailed', 'SSH 同步失败');
   };
 
@@ -179,6 +190,7 @@ export function CodexSshServersPanel({ embedded = false }: CodexSshServersPanelP
   };
 
   const handleSelect = async (serverId: string, selected: boolean) => {
+    setLocalMessage(null);
     setSelecting(true);
     try {
       await setServerSelected(serverId, selected);
@@ -189,11 +201,11 @@ export function CodexSshServersPanel({ embedded = false }: CodexSshServersPanelP
     }
   };
 
-  const handleSync = async (serverId: string) => {
+  const handleSync = async (serverId: string, restartFor?: string) => {
     setBusyServerId(serverId);
     setLocalMessage(null);
     try {
-      const result = await syncNow(serverId);
+      const result = await syncNow(serverId, restartFor);
       setLocalMessage({
         kind: sshSyncSucceeded(result) ? 'success' : 'warning',
         text: sshSyncSucceeded(result)
@@ -207,6 +219,19 @@ export function CodexSshServersPanel({ embedded = false }: CodexSshServersPanelP
     }
   };
 
+  const refreshButton = embedded && (
+    <button
+      className="btn btn-secondary icon-only"
+      type="button"
+      title={t('common.refresh', '刷新')}
+      aria-label={t('common.refresh', '刷新')}
+      onClick={() => void fetchServers()}
+      disabled={loading}
+    >
+      <RefreshCw size={14} className={loading ? 'spin' : undefined} />
+    </button>
+  );
+
   return (
     <div className={`codex-ssh-panel${embedded ? ' codex-ssh-panel--embedded' : ''}`}>
       {!embedded && (
@@ -218,7 +243,7 @@ export function CodexSshServersPanel({ embedded = false }: CodexSshServersPanelP
             <p className="codex-ssh-panel__subtitle">
               {t(
                 'codex.ssh.subtitle',
-                '选中的服务器会在 Codex 切号后接收当前账号鉴权包。',
+                '选中的服务器会同步当前 Codex 账号，或通过 SSH 隧道接入本机 API 服务。',
               )}
             </p>
           </div>
@@ -237,13 +262,14 @@ export function CodexSshServersPanel({ embedded = false }: CodexSshServersPanelP
       {(error || localMessage) && (
         <div
           className={`codex-ssh-panel__message codex-ssh-panel__message--${localMessage?.kind ?? 'error'}`}
-          role="status"
+          ref={feedback}
+          role={localMessage?.kind === 'error' || !localMessage ? 'alert' : 'status'}
         >
           {localMessage?.text ?? error}
         </div>
       )}
 
-      <div className="codex-ssh-panel__layout">
+      <div className={`codex-ssh-panel__layout${servers.length === 0 ? ' is-empty' : ''}`}>
         <form
           className="codex-ssh-panel__form"
           onSubmit={(event) => {
@@ -253,28 +279,17 @@ export function CodexSshServersPanel({ embedded = false }: CodexSshServersPanelP
         >
           <div className="codex-ssh-panel__form-header">
             <div>
-              <div className="codex-ssh-panel__section-kicker">
-                {form.id
-                  ? t('codex.ssh.editServer', '编辑服务器')
-                  : t('codex.ssh.addServer', '添加服务器')}
-              </div>
               <h3 className="codex-ssh-panel__form-title">
-                {t('codex.ssh.formLead', '填写远端主机信息')}
+                {form.id ? t('codex.ssh.editServer') : t('codex.ssh.addServer')}
               </h3>
             </div>
             <div className="codex-ssh-panel__form-header-actions">
-              {embedded && (
-                <button
-                  className="btn btn-secondary icon-only"
-                  type="button"
-                  title={t('common.refresh', '刷新')}
-                  aria-label={t('common.refresh', '刷新')}
-                  onClick={() => void fetchServers()}
-                  disabled={loading}
-                >
-                  <RefreshCw size={14} className={loading ? 'spin' : undefined} />
-                </button>
+              {servers.length === 0 && (
+                <span className="codex-ssh-panel__empty-label" role="status">
+                  {loading ? t('common.loading') : t('codex.ssh.emptyTitle')}
+                </span>
               )}
+              {servers.length === 0 && refreshButton}
               {form.id && (
                 <button
                   className="btn btn-secondary icon-only"
@@ -289,7 +304,7 @@ export function CodexSshServersPanel({ embedded = false }: CodexSshServersPanelP
             </div>
           </div>
 
-          <div className="codex-ssh-panel__fields">
+          <div className="codex-ssh-panel__fields" ref={fields}>
             <label className="codex-ssh-panel__field">
               <span>{t('codex.ssh.name', '名称')}</span>
               <input
@@ -401,7 +416,7 @@ export function CodexSshServersPanel({ embedded = false }: CodexSshServersPanelP
                 <em>
                   {t(
                     'codex.ssh.syncOnSwitchHint',
-                    '保存并选中后，Codex 切号会推送鉴权到这台主机',
+                    '切号后同步配置，等远端任务空闲再重启 Codex。',
                   )}
                 </em>
               </span>
@@ -411,6 +426,33 @@ export function CodexSshServersPanel({ embedded = false }: CodexSshServersPanelP
                   checked={form.syncOnSwitch}
                   onChange={(event) =>
                     setForm({ ...form, syncOnSwitch: event.target.checked })
+                  }
+                />
+                <span className="codex-ssh-panel__switch-slider" />
+              </span>
+            </label>
+
+            <label className="codex-ssh-panel__switch-card">
+              <span className="codex-ssh-panel__switch-copy">
+                <strong>
+                  {t(
+                    'codex.ssh.builtinOpenaiRelay',
+                    '兼容旧会话（内置 openai 中转）',
+                  )}
+                </strong>
+                <em>
+                  {t(
+                    'codex.ssh.builtinOpenaiRelayHint',
+                    '同步第三方 API Key 时保留内置 openai 供应商并把请求指向中转地址，旧会话不再 401；切回 ChatGPT 会自动清除。',
+                  )}
+                </em>
+              </span>
+              <span className="codex-ssh-panel__switch">
+                <input
+                  type="checkbox"
+                  checked={form.builtinOpenaiRelay}
+                  onChange={(event) =>
+                    setForm({ ...form, builtinOpenaiRelay: event.target.checked })
                   }
                 />
                 <span className="codex-ssh-panel__switch-slider" />
@@ -439,12 +481,9 @@ export function CodexSshServersPanel({ embedded = false }: CodexSshServersPanelP
           </div>
         </form>
 
-        <section className="codex-ssh-panel__list-wrap">
+        {servers.length > 0 && <section className="codex-ssh-panel__list-wrap">
           <div className="codex-ssh-panel__list-header">
             <div>
-              <div className="codex-ssh-panel__section-kicker">
-                {t('codex.ssh.serverList', '服务器列表')}
-              </div>
               <h3 className="codex-ssh-panel__list-title">
                 {t('codex.ssh.serverListLead', '选择同步目标（可多选）')}
               </h3>
@@ -455,27 +494,14 @@ export function CodexSshServersPanel({ embedded = false }: CodexSshServersPanelP
                 total: servers.length,
               })}
             </span>
+            {refreshButton}
           </div>
 
           <div className="codex-ssh-panel__list">
-            {servers.length === 0 && (
-              <div className="codex-ssh-panel__empty">
-                <div className="codex-ssh-panel__empty-icon" aria-hidden="true">
-                  <Server size={22} />
-                </div>
-                <h3>{t('codex.ssh.emptyTitle', '暂无 SSH 服务器')}</h3>
-                <p>
-                  {t(
-                    'codex.ssh.emptyBody',
-                    '在左侧填写主机信息并保存，即可作为切号同步目标。',
-                  )}
-                </p>
-              </div>
-            )}
-
             {servers.map((server) => {
               const isSelected = selectedServerIds.includes(server.id);
               const sync = server.last_sync;
+              const restartFor = restartableUpload(sync);
               const busy = busyServerId === server.id;
               return (
                 <article
@@ -495,7 +521,7 @@ export function CodexSshServersPanel({ embedded = false }: CodexSshServersPanelP
                       </div>
                       <div className="codex-ssh-panel__item-copy">
                         <div className="codex-ssh-panel__item-title">
-                          <strong>{server.name}</strong>
+                          <strong title={server.name}>{server.name}</strong>
                           {isSelected && (
                             <span className="codex-ssh-panel__badge">
                               {t('codex.ssh.selected', '已选中')}
@@ -507,7 +533,8 @@ export function CodexSshServersPanel({ embedded = false }: CodexSshServersPanelP
                             </span>
                           )}
                         </div>
-                        <div className="codex-ssh-panel__item-meta">
+                        <div className="codex-ssh-panel__item-meta"
+                          title={`${server.username}@${server.host}:${server.port} · ${server.codex_home}`}>
                           <code>
                             {server.username}@{server.host}:{server.port}
                           </code>
@@ -519,7 +546,7 @@ export function CodexSshServersPanel({ embedded = false }: CodexSshServersPanelP
 
                     <div
                       className={`codex-ssh-panel__sync-status${
-                        sync && sshSyncSucceeded(sync) ? ' is-ok' : sync ? ' is-fail' : ''
+                        sync ? sshSyncClass(sync) : ''
                       }`}
                     >
                       {sync
@@ -568,17 +595,31 @@ export function CodexSshServersPanel({ embedded = false }: CodexSshServersPanelP
                       <KeyRound size={14} />
                       <span>{t('codex.ssh.syncNow', '同步')}</span>
                     </button>
+                    {restartFor && (
+                      <button
+                        className="btn btn-danger codex-ssh-panel__restart"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleSync(server.id, restartFor)}
+                      >
+                        {t('codex.ssh.interruptRestart')}
+                      </button>
+                    )}
                     <button
                       className="btn btn-secondary icon-only"
                       type="button"
                       title={t('common.edit', '编辑')}
                       aria-label={t('common.edit', '编辑')}
-                      onClick={() => setForm(formFromServer(server))}
+                      onClick={() => {
+                        setLocalMessage(null);
+                        setForm(formFromServer(server));
+                        fields.current?.querySelector('input')?.focus();
+                      }}
                     >
                       <Pencil size={14} />
                     </button>
                     <button
-                      className="btn btn-danger icon-only"
+                      className="btn btn-secondary icon-only codex-ssh-panel__delete"
                       type="button"
                       title={t('common.delete', '删除')}
                       aria-label={t('common.delete', '删除')}
@@ -591,13 +632,13 @@ export function CodexSshServersPanel({ embedded = false }: CodexSshServersPanelP
               );
             })}
           </div>
-        </section>
+        </section>}
       </div>
 
       {lastSyncResult && selectedServerIds.includes(lastSyncResult.server_id) && (
         <div
           className={`codex-ssh-panel__footer${
-            sshSyncSucceeded(lastSyncResult) ? ' is-ok' : ' is-fail'
+            sshSyncClass(lastSyncResult)
           }`}
         >
           {sshSyncSucceeded(lastSyncResult)

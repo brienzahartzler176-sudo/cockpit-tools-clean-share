@@ -27,8 +27,16 @@
     if (!fast || !quota) return fail('runtime-unavailable');
     const indexUrl = 'app://-/index.html';
     const html = read(indexUrl);
-    const rspack = root.__cockpitServiceRspack?.preload(html, read);
-    if (rspack) return record(rspack);
+    const publishPredictionChunks = typeof __cockpitPublishPredictionChunks === 'function'
+      ? __cockpitPublishPredictionChunks : null;
+    const rspack = root.__cockpitServiceRspack?.preload(html, read, publishPredictionChunks);
+    if (rspack) {
+      // A page worker can register before the browser worker, which owns the
+      // same-origin response bridge. Let its guarded preload run in this turn.
+      if (rspack.predictions?.reason === "prediction-preload-required")
+        root.__cockpitStartupPreloadStarted = false;
+      return record(rspack);
+    }
     const entries = [...html.matchAll(/<script\b[^>]*\bsrc=(["'])(.*?)\1/g)]
       .map(match => new URL(match[2], indexUrl).href)
       .filter(url => fast.localAsset(url, true));
@@ -85,7 +93,8 @@
       }
     }
     if (root.__cockpitEnhancements?.nativePredictions === true
-      && (root.__cockpitEnhancements?.apiKeyAuthVerified === true || root.__cockpitEnhancements?.apiService === true)) {
+      && (root.__cockpitEnhancements?.apiKeyAuthVerified === true || root.__cockpitEnhancements?.apiService === true
+        || root.__cockpitEnhancements?.sshPredictions === true)) {
       try {
         const prediction = fast.preparePredictionGraphSync(initial.patchedSource, initialUrl, read,
           [{url: initialUrl, source: initialSource}, ...predictionSeeds]);

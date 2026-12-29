@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { SessionNavigator } from '../workspace/features/SessionNavigator';
 import { useTranslation } from 'react-i18next';
 import { open } from '@tauri-apps/plugin-dialog';
 import {
@@ -56,6 +57,8 @@ interface Props {
 
 const rebindText = 'codebuddy.sessionManager.rebind';
 
+type CopyFeedback = { id: string; status: 'pending' | 'copied' | 'failed' };
+
 export function CodebuddySessionManager({ platform, accounts = [] }: Props) {
   const { t, i18n } = useTranslation();
   const rebindFormId = useId();
@@ -83,6 +86,7 @@ export function CodebuddySessionManager({ platform, accounts = [] }: Props) {
   // Data
   const [sessions, setSessions] = useState<CodebuddySessionRecord[]>([]);
   const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
+  const folderHeadings = useRef(new Map<string, HTMLButtonElement>());
 
   // Filter — keywordInput is the immediate input value; keyword is debounced
   const [keywordInput, setKeywordInput] = useState('');
@@ -92,7 +96,7 @@ export function CodebuddySessionManager({ platform, accounts = [] }: Props) {
   // UI state
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copyFeedback, setCopyFeedback] = useState<CopyFeedback | null>(null);
   const [rebind, setRebind] = useState<{
     cwd: string;
     instances: CodebuddySessionLocation[];
@@ -123,6 +127,7 @@ export function CodebuddySessionManager({ platform, accounts = [] }: Props) {
   );
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingCopyRef = useRef<symbol | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const loadVersion = useRef(0);
 
@@ -130,12 +135,15 @@ export function CodebuddySessionManager({ platform, accounts = [] }: Props) {
   useEffect(() => {
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
-      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      pendingCopyRef.current = null;
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
     };
   }, []);
 
   // Derived
   const groupedSessions = useMemo(() => buildSessionGroups(sessions), [sessions]);
+  const copiedId = copyFeedback?.status === 'copied' ? copyFeedback.id : null;
+  const failedCopyId = copyFeedback?.status === 'failed' ? copyFeedback.id : null;
 
   // ---------------------------------------------------------------------------
   // Debounced keyword
@@ -192,12 +200,33 @@ export function CodebuddySessionManager({ platform, accounts = [] }: Props) {
     );
   }, []);
 
-  const handleCopyId = useCallback((id: string) => {
-    navigator.clipboard.writeText(id);
-    setCopiedId(id);
-    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-    copyTimerRef.current = window.setTimeout(() => setCopiedId(null), 1200);
-  }, []);
+  async function handleCopyId(id: string) {
+    if (pendingCopyRef.current !== null) return;
+    const request = Symbol();
+    pendingCopyRef.current = request;
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+    setCopyFeedback({ id, status: 'pending' });
+
+    let status: 'copied' | 'failed' = 'copied';
+    try {
+      await navigator.clipboard.writeText(id);
+    } catch {
+      status = 'failed';
+    }
+
+    if (pendingCopyRef.current !== request) return;
+    pendingCopyRef.current = null;
+    setCopyFeedback({ id, status });
+    if (status === 'copied') {
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopyFeedback(null);
+        copyTimerRef.current = null;
+      }, 1200);
+    }
+  }
 
   const selectWorkspace = async () => {
     if (!rebind || rebindPending.current) return;
@@ -244,10 +273,10 @@ export function CodebuddySessionManager({ platform, accounts = [] }: Props) {
               <Search size={14} />
               <input
                 type="text"
+                aria-label={t('codebuddy.sessionManager.searchPlaceholder')}
                 value={keywordInput}
                 onChange={(e) => handleKeywordChange(e.target.value)}
                 placeholder={t('codebuddy.sessionManager.searchPlaceholder')}
-                disabled={loading}
               />
             </div>
           </label>
@@ -255,7 +284,7 @@ export function CodebuddySessionManager({ platform, accounts = [] }: Props) {
             className="btn btn-secondary codex-session-manager__search-button"
             type="button"
             onClick={handleClearKeyword}
-            disabled={loading || !keywordInput}
+            disabled={!keywordInput}
           >
             <X size={14} />
             {t('codex.sessionManager.search.clear', '清空')}
@@ -265,7 +294,6 @@ export function CodebuddySessionManager({ platform, accounts = [] }: Props) {
             value={statusFilter}
             options={statusOptions}
             onChange={setStatusFilter}
-            disabled={loading}
             ariaLabel={t('codebuddy.sessionManager.statusFilter')}
             menuWidth={160}
             menuMaxHeight={220}
@@ -285,6 +313,8 @@ export function CodebuddySessionManager({ platform, accounts = [] }: Props) {
         </div>
       </div>
 
+      <SessionNavigator groups={groupedSessions} headings={folderHeadings}
+              expanded={expandedGroups} setExpanded={setExpandedGroups} resolveLabel={resolveGroupLabel} />
       {/* Session list */}
       <div className="codex-session-manager__list">
         <ModalErrorMessage message={loadError ? t('messages.actionFailed', { action: t('common.refresh'), error: loadError }) : null} />
@@ -314,11 +344,20 @@ export function CodebuddySessionManager({ platform, accounts = [] }: Props) {
               {/* Group header */}
               <div className="codex-session-folder__row">
                 <div className="codex-session-folder__left">
-                  <button type="button" className="codex-session-folder__expand" onClick={() => toggleGroupExpanded(group.cwd)}>
+                  <button
+                    type="button" className="codex-session-folder__expand"
+                    aria-expanded={isExpanded}
+                    aria-label={`${isExpanded ? t('common.collapse') : t('common.expand')} · ${resolveGroupLabel(group.cwd)}`}
+                    onClick={() => toggleGroupExpanded(group.cwd)}
+                  >
                     {isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                   </button>
                   <Folder size={14} className="codex-session-folder__icon" />
-                  <button type="button" className="codex-session-folder__label" onClick={() => toggleGroupExpanded(group.cwd)}>
+                  <button type="button" className="codex-session-folder__label" aria-expanded={isExpanded}
+                    ref={node => {
+                        if (node) folderHeadings.current.set(group.cwd, node);
+                        else folderHeadings.current.delete(group.cwd);
+                      }} title={group.cwd} onClick={() => toggleGroupExpanded(group.cwd)}>
                     {resolveGroupLabel(group.cwd)}
                   </button>
                   <span className="codex-session-group__count">{group.sessions.length}</span>
@@ -393,9 +432,28 @@ export function CodebuddySessionManager({ platform, accounts = [] }: Props) {
                               ))}
                             </span>
                           )}
-                          <span className="codex-session-row__meta codex-session-row__session-id" title={session.conversationId}>
-                            {t('codebuddy.sessionManager.labels.session')}: {formatConversationId(session.conversationId)}
-                          </span>
+                          {failedCopyId === session.conversationId ? (
+                            <>
+                              <span role="alert" className="codebuddy-session-copy-error">
+                                {t('common.shared.export.copyFailed')}
+                              </span>
+                              <input
+                                type="text"
+                                dir="ltr"
+                                className="codebuddy-session-copy-value"
+                                aria-label={t('codebuddy.sessionManager.labels.session')}
+                                title={session.conversationId}
+                                value={session.conversationId}
+                                readOnly
+                                spellCheck={false}
+                                onFocus={(event) => event.currentTarget.select()}
+                              />
+                            </>
+                          ) : (
+                            <span className="codex-session-row__meta codex-session-row__session-id" title={session.conversationId}>
+                              {t('codebuddy.sessionManager.labels.session')}: {formatConversationId(session.conversationId)}
+                            </span>
+                          )}
                           {session.userId && (
                             <span className="codex-session-row__meta codex-session-row__session-id codex-session-row__user" title={session.userId}>
                               {t('codebuddy.sessionManager.labels.user')}: {resolveUserName(session.userId)}
@@ -413,7 +471,9 @@ export function CodebuddySessionManager({ platform, accounts = [] }: Props) {
                         <button
                           type="button"
                           className={`codex-session-row__copy-button${copiedId === session.conversationId ? ' is-copied' : ''}`}
-                          onClick={() => handleCopyId(session.conversationId)}
+                          onClick={() => void handleCopyId(session.conversationId)}
+                          aria-disabled={copyFeedback?.status === 'pending'}
+                          aria-label={t(copiedId === session.conversationId ? 'common.copied' : 'codex.sessionManager.actions.copySessionId')}
                           title={session.conversationId}
                         >
                           {copiedId === session.conversationId ? <Check size={12} /> : <Copy size={12} />}

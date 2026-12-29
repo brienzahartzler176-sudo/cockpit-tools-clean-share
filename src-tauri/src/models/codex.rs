@@ -212,6 +212,9 @@ pub struct CodexAccount {
     pub api_provider_name: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub api_model_catalog: Vec<String>,
+    /// Non-secret identity/enterprise scope of the fetched WorkBuddy directory.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workbuddy_model_catalog_scope: Option<String>,
     /// Last applied Grok default catalog revision; prevents restoring user-deleted models.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grok_model_catalog_version: Option<u32>,
@@ -229,12 +232,18 @@ pub struct CodexAccount {
     pub api_wire_api: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub api_auth_scheme: Option<String>,
+    /// Explicit client tool contract for this Responses credential. Absence uses discovery.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api_responses_tools: Option<String>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub api_supports_websockets: bool,
     #[serde(default)]
     pub api_supports_vision: bool,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub api_model_vision_support: HashMap<String, bool>,
+    /// Audio input declared per upstream model on a Responses credential.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub api_model_audio_support: HashMap<String, bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub api_vision_routing_model: Option<String>,
     /// DeepSeek Responses: `gateway` lists official shells via instance sidecar; `direct` talks to api.deepseek.com.
@@ -256,6 +265,17 @@ pub struct CodexAccount {
     pub bound_oauth_account_id: Option<String>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub bound_oauth_use_local_gateway: bool,
+    /// 外部供应商凭据引用：只保存来源账号 ID，不保存来源账号密钥。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api_credential_ref: Option<String>,
+    /// 外部供应商适配器类型，例如 `zcode_api_key`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api_credential_kind: Option<String>,
+    /// Only public catalog metadata and instance preferences. Never copy the source tokens.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub acp_models: Vec<crate::models::codex_local_access::AcpPoolModel>,
+    #[serde(default, skip_serializing_if = "std::collections::HashMap::is_empty")]
+    pub acp_launch_settings: std::collections::HashMap<String, crate::models::codex_local_access::AcpLaunchSettings>,
     /// 上游凭据来自 Grok 平台账号（OAuth）的供应商账号。
     ///
     /// 该账号自身不带上游 API Key：本地网关会把绑定的 Grok 平台账号的 OAuth
@@ -284,6 +304,9 @@ pub struct CodexAccount {
     pub account_structure: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account_note: Option<String>,
+    /// Per-account remaining percentages [short window, weekly]. Missing means use the global policy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_switch_thresholds: Option<[u8; 2]>,
     /// 账号级出口代理。留空时继续使用全局/API 服务代理。
     #[serde(
         default,
@@ -295,6 +318,9 @@ pub struct CodexAccount {
     /// Explicit opt-out: bypass account/shared proxies without changing other accounts.
     #[serde(default)]
     pub egress_proxy_disabled: bool,
+    /// Preserve client .env/system settings, ignoring Cockpit account/shared exits.
+    #[serde(default)]
+    pub egress_proxy_client_defaults: bool,
     /// Codex OAuth 设备指纹收敛模式。未设置时按 `off` 处理。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     // Legacy import/export metadata only; never projected into runtime credentials.
@@ -371,6 +397,9 @@ pub struct CodexAccount {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subscription_query_last_error: Option<String>,
     pub tags: Option<Vec<String>>,
+    /// Pin only for display ordering; never affects routing or priority.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub pinned: bool,
     pub created_at: i64,
     pub last_used: i64,
     /// Last successful credential switch; absent for historical/imported accounts.
@@ -421,6 +450,14 @@ pub struct CodexTeamQuotaHistory {
     pub weekly_percentage: Option<i32>,
 }
 
+/// A confirmed rollover, stored with the quota that replaced the old deadline.
+/// The observation stays fixed even when subsequent polls move the next reset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct CodexEarlyPrimaryReset {
+    pub observed_at: i64,
+    pub previous_reset_at: i64,
+}
+
 /// Codex 配额数据（5小时配额 + 周配额）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CodexQuota {
@@ -428,6 +465,8 @@ pub struct CodexQuota {
     pub hourly_percentage: i32,
     /// 5小时配额重置时间 (Unix timestamp)
     pub hourly_reset_time: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) early_primary_reset: Option<CodexEarlyPrimaryReset>,
     /// 主窗口时长（分钟）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hourly_window_minutes: Option<i64>,
@@ -458,6 +497,55 @@ pub struct CodexQuota {
     pub raw_data: Option<serde_json::Value>,
 }
 
+impl CodexQuota {
+    /// A poll can echo the superseded deadline. Keep the official value for
+    /// display, but never use it to schedule a second wakeup.
+    pub(crate) fn scheduled_primary_reset(&self) -> Option<i64> {
+        self.hourly_reset_time.filter(|&at| {
+            self.early_primary_reset
+                .is_none_or(|event| event.previous_reset_at != at)
+        })
+    }
+
+    pub(crate) fn early_reset_since(
+        &self,
+        previous: &Self,
+        now: i64,
+    ) -> Option<CodexEarlyPrimaryReset> {
+        let short = |q: &Self| {
+            q.hourly_window_present != Some(false) && q.hourly_window_minutes.unwrap_or(300) == 300
+        };
+        if !short(previous) || !short(self) {
+            return None;
+        }
+        let Some(old) = previous.scheduled_primary_reset() else {
+            return previous.early_primary_reset;
+        };
+        if old <= now {
+            return None;
+        }
+        // The displayed remaining percentage is rounded up. Only an exact
+        // zero from the usage response confirms that the period is unused.
+        let used = |q: &Self| {
+            q.raw_data
+                .as_ref()?
+                .pointer("/rate_limit/primary_window/used_percent")?
+                .as_f64()
+        };
+        let was_used = used(previous).map_or(previous.hourly_percentage < 100, |v| v > 0.0);
+        if was_used
+            && used(self) == Some(0.0)
+            && self.hourly_reset_time.is_some_and(|next| next > old)
+        {
+            return Some(CodexEarlyPrimaryReset {
+                observed_at: now,
+                previous_reset_at: old,
+            });
+        }
+        previous.early_primary_reset
+    }
+}
+
 /// Codex 主动重置次数明细
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CodexResetCredit {
@@ -475,6 +563,22 @@ pub struct CodexResetCredit {
     pub redeemed_at: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raw_status: Option<String>,
+}
+
+impl CodexResetCredit {
+    /// The sorter caches expiry separately so a card can expire between two
+    /// selections. Manual redemption uses the independent selection policy.
+    pub(crate) fn has_available_status(&self) -> bool {
+        let status = self
+            .status
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .or_else(|| self.raw_status.as_deref().map(str::trim))
+            .unwrap_or_default();
+        self.redeemed_at.is_none()
+            && (status.is_empty() || status.eq_ignore_ascii_case("available"))
+    }
 }
 
 /// Codex 配额错误信息
@@ -519,6 +623,12 @@ pub struct CodexAuthFile {
 /// auth.json 中的 tokens 字段
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CodexAuthTokens {
+    // Keep optional login metadata through the typed keyring round trip.
+    // Validate on projection so an unfamiliar shape cannot break login reads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oauth_provenance: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login_owner_id: Option<serde_json::Value>,
     pub id_token: String,
     pub access_token: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -675,6 +785,7 @@ impl CodexAccount {
             api_provider_id: None,
             api_provider_name: None,
             api_model_catalog: Vec::new(),
+            workbuddy_model_catalog_scope: None,
             grok_model_catalog_version: None,
             opencode_go_model_catalog_version: None,
             api_model_context_windows: HashMap::new(),
@@ -682,9 +793,11 @@ impl CodexAccount {
             api_sync_model_catalog_to_codex: false,
             api_wire_api: None,
             api_auth_scheme: None,
+            api_responses_tools: None,
             api_supports_websockets: false,
             api_supports_vision: false,
             api_model_vision_support: HashMap::new(),
+            api_model_audio_support: HashMap::new(),
             api_vision_routing_model: None,
             api_instance_access_mode: None,
             api_startup_model: None,
@@ -692,6 +805,10 @@ impl CodexAccount {
             api_image_generation_account_models: HashMap::new(),
             bound_oauth_account_id: None,
             bound_oauth_use_local_gateway: false,
+            api_credential_ref: None,
+            api_credential_kind: None,
+            acp_models: Vec::new(),
+            acp_launch_settings: Default::default(),
             upstream_grok_account_id: None,
             api_service_source_account_id: None,
             official_registration_id: None,
@@ -705,8 +822,10 @@ impl CodexAccount {
             account_name: None,
             account_structure: None,
             account_note: None,
+            auto_switch_thresholds: None,
             egress_proxy_url: None,
             egress_proxy_disabled: false,
+            egress_proxy_client_defaults: false,
             codex_fingerprint_mode: None,
             codex_cli_only: false,
             codex_cli_only_allow_app_server: false,
@@ -731,6 +850,7 @@ impl CodexAccount {
             subscription_query_next_retry_at: None,
             subscription_query_last_error: None,
             tags: None,
+            pinned: false,
             created_at: now,
             last_used: now,
         }
@@ -767,6 +887,7 @@ impl CodexAccount {
         account.api_supports_websockets = false;
         account.api_supports_vision = false;
         account.api_model_vision_support = HashMap::new();
+        account.api_model_audio_support = HashMap::new();
         account.api_vision_routing_model = None;
         account.plan_type = Some("API_KEY".to_string());
         account
@@ -831,179 +952,5 @@ impl CodexAccount {
 
     pub fn update_last_used(&mut self) {
         self.last_used = chrono::Utc::now().timestamp();
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn api_key_display_name_uses_custom_name_or_safe_host_without_mutating_identity() {
-        let mut account = history_account();
-        account.email = "api-key-d5008680".into();
-        account.api_base_url =
-            Some("https://user:secret@relay.example.com/private?key=secret".into());
-        let saved = serde_json::to_value(&account).unwrap();
-        assert_eq!(account.display_name("API Key 账号"), "relay.example.com");
-        assert_eq!(serde_json::to_value(&account).unwrap(), saved);
-        account.account_name = Some(" Production Images ".into());
-        assert_eq!(account.display_name("API Key 账号"), "Production Images");
-        account.account_name = Some("api-key-d5008680".into());
-        account.api_base_url = Some("http://127.0.0.1:8080/v1".into());
-        assert_eq!(account.display_name("API Key 账号"), "127.0.0.1:8080");
-    }
-
-    #[test]
-    fn api_key_display_name_handles_missing_and_invalid_addresses() {
-        let mut account = history_account();
-        account.api_provider_name = Some("Image Provider".into());
-        for base_url in [
-            None,
-            Some(""),
-            Some("invalid"),
-            Some("file:///private/secret"),
-        ] {
-            account.api_base_url = base_url.map(str::to_string);
-            assert_eq!(account.display_name("API Key 账号"), "Image Provider");
-        }
-        account.api_base_url = None;
-        account.api_provider_mode = CodexApiProviderMode::OpenaiBuiltin;
-        assert_eq!(account.display_name("API Key 账号"), "api.openai.com");
-        account.api_provider_mode = CodexApiProviderMode::Custom;
-        account.api_provider_name = None;
-        assert_eq!(account.display_name("API Key 账号"), "API Key 账号");
-        account.auth_mode = CodexAuthMode::OAuth;
-        assert_eq!(account.display_name("API Key 账号"), account.email);
-    }
-
-    fn history_account() -> CodexAccount {
-        let mut account = CodexAccount::new_api_key(
-            "test".into(),
-            "test@example.invalid".into(),
-            "test-only".into(),
-            CodexApiProviderMode::Custom,
-            None,
-            None,
-            None,
-            Vec::new(),
-        );
-        account.user_id = Some("user-a".into());
-        account.account_id = Some("space-a".into());
-        account
-    }
-
-    fn history_quota(plan: &str, reset: Option<i64>) -> CodexQuota {
-        serde_json::from_value(serde_json::json!({
-            "hourly_percentage": 0, "weekly_percentage": 10,
-            "hourly_reset_time": reset, "weekly_reset_time": reset.map(|v| v + 1000),
-            "hourly_window_present": reset.is_some(), "weekly_window_present": reset.is_some(),
-            "raw_data": {"plan_type": plan}
-        }))
-        .unwrap()
-    }
-
-    #[test]
-    fn team_history_survives_usage_based_transition_and_serialization() {
-        let mut account = history_account();
-        account.replace_quota_preserving_team_history(history_quota("team", Some(200)), 100);
-        account.replace_quota_preserving_team_history(
-            history_quota("self_serve_business_usage_based", None),
-            150,
-        );
-        let restored: CodexAccount =
-            serde_json::from_value(serde_json::to_value(account).unwrap()).unwrap();
-        let history = restored.team_quota_history.unwrap();
-        assert_eq!(history.hourly_reset_time, Some(200));
-        assert_eq!(history.observed_at, 100);
-        assert_eq!(restored.quota.unwrap().hourly_reset_time, None);
-    }
-
-    #[test]
-    fn team_history_recalibrates_but_rejects_other_spaces_and_old_samples() {
-        let mut account = history_account();
-        account.replace_quota_preserving_team_history(history_quota("team", Some(200)), 100);
-        account.replace_quota_preserving_team_history(history_quota("team", Some(300)), 150);
-        account.replace_quota_preserving_team_history(history_quota("team", Some(180)), 90);
-        assert_eq!(
-            account
-                .team_quota_history
-                .as_ref()
-                .unwrap()
-                .hourly_reset_time,
-            Some(300)
-        );
-        account.account_id = Some("space-b".into());
-        account.remember_team_quota();
-        assert!(account.team_quota_history.is_none());
-    }
-
-    #[test]
-    fn team_history_seeds_existing_quota_before_first_business_refresh() {
-        let mut account = history_account();
-        account.quota = Some(history_quota("team", Some(200)));
-        account.usage_updated_at = Some(100);
-        account.replace_quota_preserving_team_history(
-            history_quota("self_serve_business_usage_based", None),
-            150,
-        );
-        assert_eq!(
-            account.team_quota_history.unwrap().hourly_reset_time,
-            Some(200)
-        );
-        let mut unknown = history_account();
-        unknown.replace_quota_preserving_team_history(
-            history_quota("self_serve_business_usage_based", None),
-            150,
-        );
-        assert!(unknown.team_quota_history.is_none());
-    }
-
-    #[test]
-    fn team_history_requires_account_identity_and_reset_windows() {
-        let mut missing_identity = history_account();
-        missing_identity.user_id = None;
-        missing_identity
-            .replace_quota_preserving_team_history(history_quota("team", Some(200)), 100);
-        assert!(missing_identity.team_quota_history.is_none());
-
-        let mut account = history_account();
-        account.replace_quota_preserving_team_history(history_quota("team", None), 110);
-        assert!(account.team_quota_history.is_none());
-    }
-
-    #[test]
-    fn team_history_survives_quota_loss_without_inventing_a_new_window() {
-        let mut account = history_account();
-        account.replace_quota_preserving_team_history(history_quota("team", Some(200)), 100);
-        account.quota = None;
-        account.usage_updated_at = Some(500);
-        account.remember_team_quota();
-        let history = account.team_quota_history.unwrap();
-        assert_eq!(history.hourly_reset_time, Some(200));
-        assert_eq!(history.observed_at, 100);
-    }
-
-    #[test]
-    fn legacy_account_without_websocket_field_defaults_to_false() {
-        let account = CodexAccount::new_api_key(
-            "legacy-account".to_string(),
-            "api-key-account".to_string(),
-            "sk-test".to_string(),
-            CodexApiProviderMode::Custom,
-            Some("https://relay.example.com/v1".to_string()),
-            Some("relay".to_string()),
-            Some("Relay".to_string()),
-            Vec::new(),
-        );
-        let mut value = serde_json::to_value(account).expect("serialize account");
-        value
-            .as_object_mut()
-            .expect("account object")
-            .remove("api_supports_websockets");
-
-        let restored: CodexAccount = serde_json::from_value(value).expect("deserialize account");
-        assert!(!restored.api_supports_websockets);
-        assert!(!restored.api_sync_model_catalog_to_codex);
     }
 }

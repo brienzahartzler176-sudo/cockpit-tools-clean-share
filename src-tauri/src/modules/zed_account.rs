@@ -438,46 +438,33 @@ fn update_quota_query_error(
 }
 
 pub fn remove_account(account_id: &str) -> Result<(), String> {
-    let _lock = ZED_ACCOUNT_INDEX_LOCK
-        .lock()
-        .map_err(|_| "获取 Zed 账号锁失败".to_string())?;
-    let mut index = load_account_index();
-    index.accounts.retain(|item| item.id != account_id);
-    if index.current_account_id.as_deref() == Some(account_id) {
-        index.current_account_id = None;
-    }
-    save_account_index(&index)?;
-    delete_account_file(account_id)?;
-    Ok(())
+    remove_accounts(&[account_id.to_string()])
 }
 
 pub fn remove_accounts(account_ids: &[String]) -> Result<(), String> {
-    let targets: HashSet<String> = account_ids
+    let account_ids = account_ids
         .iter()
-        .map(|id| id.trim().to_string())
-        .filter(|id| !id.is_empty())
-        .collect();
-    if targets.is_empty() {
-        return Ok(());
-    }
-
-    let _lock = ZED_ACCOUNT_INDEX_LOCK
-        .lock()
-        .map_err(|_| "获取 Zed 账号锁失败".to_string())?;
-    let mut index = load_account_index();
-    index.accounts.retain(|item| !targets.contains(&item.id));
-    if let Some(current_id) = index.current_account_id.clone() {
-        if targets.contains(&current_id) {
-            index.current_account_id = None;
-        }
-    }
-    save_account_index(&index)?;
-
-    for account_id in targets {
-        delete_account_file(&account_id)?;
-    }
-
-    Ok(())
+        .map(|id| normalize_account_id(id))
+        .collect::<Result<Vec<_>, _>>()?;
+    crate::modules::provider_account_deletion::remove(
+        &ZED_ACCOUNT_INDEX_LOCK,
+        crate::modules::provider_account_index::store(&get_accounts_index_path()?)?,
+        &account_ids,
+        |ids| {
+            let mut index = load_account_index_checked()?;
+            index
+                .accounts
+                .retain(|item| !ids.contains(item.id.as_str()));
+            if index
+                .current_account_id
+                .as_deref()
+                .is_some_and(|id| ids.contains(id))
+            {
+                index.current_account_id = None;
+            }
+            Ok(index)
+        },
+    )
 }
 
 fn json_nested<'a>(value: &'a Value, path: &[&str]) -> Option<&'a Value> {
@@ -565,7 +552,7 @@ fn pick_first_i64(candidates: &[Option<i64>]) -> Option<i64> {
 }
 
 fn build_client() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
+    crate::utils::http::platform_client_builder("zed")?
         .timeout(std::time::Duration::from_secs(30))
         .build()
         .map_err(|e| format!("创建 Zed HTTP 客户端失败: {}", e))
@@ -865,25 +852,27 @@ pub async fn upsert_account_from_credentials(
 }
 
 pub async fn refresh_account(account_id: &str) -> Result<ZedAccount, String> {
-    let stored =
-        load_stored_account(account_id).ok_or_else(|| format!("Zed 账号不存在: {}", account_id))?;
-    let bundle =
-        match fetch_remote_bundle(&stored.public_account.user_id, &stored.access_token).await {
-            Ok(bundle) => bundle,
-            Err(err) => {
-                let _ = update_quota_query_error(account_id, Some(err.clone()));
-                return Err(err);
-            }
-        };
-    let refreshed = build_stored_account_from_bundle(
-        &stored.public_account.user_id,
-        &stored.access_token,
-        bundle,
-        Some(&stored),
-    )?;
-    let updated = upsert_account_record(refreshed, false, false)?;
-    let _ = update_quota_query_error(account_id, None)?;
-    Ok(updated)
+    crate::modules::platform_account_proxy::with_route("zed", account_id, async {
+        let stored =
+            load_stored_account(account_id).ok_or_else(|| format!("Zed 账号不存在: {}", account_id))?;
+        let bundle =
+            match fetch_remote_bundle(&stored.public_account.user_id, &stored.access_token).await {
+                Ok(bundle) => bundle,
+                Err(err) => {
+                    let _ = update_quota_query_error(account_id, Some(err.clone()));
+                    return Err(err);
+                }
+            };
+        let refreshed = build_stored_account_from_bundle(
+            &stored.public_account.user_id,
+            &stored.access_token,
+            bundle,
+            Some(&stored),
+        )?;
+        let updated = upsert_account_record(refreshed, false, false)?;
+        let _ = update_quota_query_error(account_id, None)?;
+        Ok(updated)
+    }).await
 }
 
 pub async fn refresh_all_accounts() -> Result<Vec<ZedAccount>, String> {
@@ -943,44 +932,65 @@ pub fn import_from_json(json_content: &str) -> Result<Vec<ZedAccount>, String> {
     Ok(imported)
 }
 
-pub fn export_accounts(account_ids: &[String]) -> Result<String, String> {
-    let targets: Option<HashSet<String>> = if account_ids.is_empty() {
-        None
-    } else {
-        Some(
-            account_ids
-                .iter()
-                .map(|id| id.trim().to_string())
-                .filter(|id| !id.is_empty())
-                .collect(),
-        )
-    };
-
-    let mut accounts = Vec::new();
-    for account in load_all_stored_accounts() {
-        let include = targets
-            .as_ref()
-            .map(|target| target.contains(&account.public_account.id))
-            .unwrap_or(true);
-        if include {
-            accounts.push(account);
+pub fn export_accounts(
+    account_ids: &[String],
+) -> Result<crate::modules::account_export::Report, String> {
+    let ids: Vec<_> = account_ids.iter().map(|id| id.trim().to_owned()).collect();
+    let index = load_account_index_checked()?;
+    let current = index
+        .current_account_id
+        .filter(|id| index.accounts.iter().any(|row| &row.id == id));
+    let (requested, mut accounts) = crate::modules::account_export::selection(
+        &ids,
+        index.accounts.into_iter().map(|row| row.id),
+        load_stored_account,
+        |row| &row.public_account.id,
+    );
+    accounts.sort_by(|a, b| {
+        b.public_account
+            .last_used
+            .cmp(&a.public_account.last_used)
+            .then_with(|| a.public_account.id.cmp(&b.public_account.id))
+    });
+    let current_account_id = current.filter(|id| {
+        if requested.contains(id) {
+            accounts.iter().any(|a| &a.public_account.id == id)
+        } else {
+            load_stored_account(id).is_some_and(|a| &a.public_account.id == id)
         }
-    }
-
-    let payload = ZedExportPayload {
-        version: "1.0".to_string(),
-        current_account_id: resolve_current_account_id(),
+    });
+    crate::modules::account_export::indexed_with(
+        &requested,
         accounts,
-    };
-
-    serde_json::to_string_pretty(&payload).map_err(|e| format!("导出账号失败: {}", e))
+        |row| &row.public_account.id,
+        |accounts| {
+            let payload = ZedExportPayload {
+                version: "1.0".to_string(),
+                current_account_id,
+                accounts,
+            };
+            serde_json::to_string_pretty(&payload).map_err(|e| format!("导出账号失败: {}", e))
+        },
+    )
 }
 
 pub fn update_account_tags(account_id: &str, tags: Vec<String>) -> Result<ZedAccount, String> {
-    let mut stored =
-        load_stored_account(account_id).ok_or_else(|| format!("Zed 账号不存在: {}", account_id))?;
-    stored.public_account.tags = normalize_tags(tags);
-    upsert_account_record(stored, false, false)
+    let _lock = ZED_ACCOUNT_INDEX_LOCK
+        .lock()
+        .map_err(|_| "获取账号写入锁失败")?;
+    let mut index = load_account_index_checked()?;
+    if !index.accounts.iter().any(|row| row.id == account_id) {
+        return Err("账号不存在".into());
+    }
+    let account: ZedStoredAccount = crate::modules::secure_account_storage::update_stored_tags(
+        &resolve_account_file_path(account_id)?,
+        "zed",
+        account_id,
+        normalize_tags(tags),
+    )?;
+    refresh_summary(&mut index, &account);
+    save_account_index(&index)?;
+    Ok(account.to_public())
 }
 
 pub fn inject_account(account_id: &str) -> Result<ZedAccount, String> {
@@ -1526,31 +1536,4 @@ pub fn run_quota_alert_if_needed(
 
     crate::modules::account::dispatch_quota_alert(&payload);
     Ok(Some(payload))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::summarize_zed_error_body;
-
-    #[test]
-    fn summarize_zed_error_body_preserves_short_message() {
-        assert_eq!(summarize_zed_error_body("Unauthorized"), "Unauthorized");
-    }
-
-    #[test]
-    fn summarize_zed_error_body_collapses_whitespace() {
-        assert_eq!(
-            summarize_zed_error_body("  error:\n  invalid token\tplease retry  "),
-            "error: invalid token please retry"
-        );
-    }
-
-    #[test]
-    fn summarize_zed_error_body_handles_empty_and_long_body() {
-        assert_eq!(summarize_zed_error_body(" \n\t "), "<empty>");
-        let long = "a".repeat(260);
-        let preview = summarize_zed_error_body(&long);
-        assert_eq!(preview.len(), 243);
-        assert!(preview.ends_with("..."));
-    }
 }

@@ -5,6 +5,9 @@ export const CURRENT_ACCOUNT_REFRESH_PREFERENCES_CHANGED_EVENT = 'agtools:curren
 export const DEFAULT_CURRENT_ACCOUNT_REFRESH_MINUTES = 1;
 export const MIN_CURRENT_ACCOUNT_REFRESH_MINUTES = 1;
 export const MAX_CURRENT_ACCOUNT_REFRESH_MINUTES = 999;
+export const WORKBUDDY_REFRESH_MAX_MINUTES = 7 * 24 * 60;
+export const refreshLimit = (platform?: string | null) =>
+  platform === 'workbuddy' || platform === 'workbuddy_ai' ? WORKBUDDY_REFRESH_MAX_MINUTES : MAX_CURRENT_ACCOUNT_REFRESH_MINUTES;
 
 export type CurrentAccountRefreshPlatform =
   | 'antigravity'
@@ -18,9 +21,12 @@ export type CurrentAccountRefreshPlatform =
   | 'codebuddy'
   | 'codebuddy_cn'
   | 'workbuddy'
+  | 'workbuddy_ai'
   | 'minimaxcode'
   | 'qoder'
+  | 'qoder_cn'
   | 'zcode'
+  | 't3code'
   | 'trae'
   | 'trae_solo'
   | 'trae_cn'
@@ -39,9 +45,12 @@ export const CURRENT_ACCOUNT_REFRESH_PLATFORMS: CurrentAccountRefreshPlatform[] 
   'codebuddy',
   'codebuddy_cn',
   'workbuddy',
+  'workbuddy_ai',
   'minimaxcode',
   'qoder',
+  'qoder_cn',
   'zcode',
+  't3code',
   'trae',
   'trae_solo',
   'trae_cn',
@@ -51,7 +60,7 @@ export const CURRENT_ACCOUNT_REFRESH_PLATFORMS: CurrentAccountRefreshPlatform[] 
 
 export type CurrentAccountRefreshMinutesMap = Record<CurrentAccountRefreshPlatform, number>;
 
-export function sanitizeCurrentAccountRefreshMinutes(value: unknown): number {
+export function sanitizeCurrentAccountRefreshMinutes(value: unknown, platform?: CurrentAccountRefreshPlatform): number {
   const parsed = Number(value);
   if (!Number.isFinite(parsed)) {
     return DEFAULT_CURRENT_ACCOUNT_REFRESH_MINUTES;
@@ -60,8 +69,8 @@ export function sanitizeCurrentAccountRefreshMinutes(value: unknown): number {
   if (normalized < MIN_CURRENT_ACCOUNT_REFRESH_MINUTES) {
     return MIN_CURRENT_ACCOUNT_REFRESH_MINUTES;
   }
-  if (normalized > MAX_CURRENT_ACCOUNT_REFRESH_MINUTES) {
-    return MAX_CURRENT_ACCOUNT_REFRESH_MINUTES;
+  if (normalized > refreshLimit(platform)) {
+    return refreshLimit(platform);
   }
   return normalized;
 }
@@ -79,9 +88,12 @@ export function buildDefaultCurrentAccountRefreshMinutesMap(): CurrentAccountRef
     codebuddy: DEFAULT_CURRENT_ACCOUNT_REFRESH_MINUTES,
     codebuddy_cn: DEFAULT_CURRENT_ACCOUNT_REFRESH_MINUTES,
     workbuddy: DEFAULT_CURRENT_ACCOUNT_REFRESH_MINUTES,
+    workbuddy_ai: DEFAULT_CURRENT_ACCOUNT_REFRESH_MINUTES,
     minimaxcode: DEFAULT_CURRENT_ACCOUNT_REFRESH_MINUTES,
     qoder: DEFAULT_CURRENT_ACCOUNT_REFRESH_MINUTES,
+    qoder_cn: DEFAULT_CURRENT_ACCOUNT_REFRESH_MINUTES,
     zcode: DEFAULT_CURRENT_ACCOUNT_REFRESH_MINUTES,
+    t3code: DEFAULT_CURRENT_ACCOUNT_REFRESH_MINUTES,
     trae: DEFAULT_CURRENT_ACCOUNT_REFRESH_MINUTES,
     trae_solo: DEFAULT_CURRENT_ACCOUNT_REFRESH_MINUTES,
     trae_cn: DEFAULT_CURRENT_ACCOUNT_REFRESH_MINUTES,
@@ -100,7 +112,7 @@ function normalizeCurrentAccountRefreshMinutesMap(
 
   const next = { ...defaults };
   for (const platform of CURRENT_ACCOUNT_REFRESH_PLATFORMS) {
-    next[platform] = sanitizeCurrentAccountRefreshMinutes(raw[platform]);
+    next[platform] = sanitizeCurrentAccountRefreshMinutes(raw[platform], platform);
   }
   return next;
 }
@@ -165,7 +177,7 @@ export function getAccountRefreshMinutes(
   if (platformOverrides && email in platformOverrides) {
     const value = platformOverrides[email];
     if (value === -1) return -1;
-    return sanitizeCurrentAccountRefreshMinutes(value);
+    return sanitizeCurrentAccountRefreshMinutes(value, platform);
   }
   return platformDefault;
 }
@@ -177,7 +189,7 @@ export function setAccountRefreshMinutes(
 ): void {
   // 验证输入：-1 表示禁用，其他值需要在有效范围内
   if (minutes !== -1) {
-    if (!Number.isFinite(minutes) || minutes < MIN_CURRENT_ACCOUNT_REFRESH_MINUTES || minutes > MAX_CURRENT_ACCOUNT_REFRESH_MINUTES) {
+    if (!Number.isFinite(minutes) || minutes < MIN_CURRENT_ACCOUNT_REFRESH_MINUTES || minutes > refreshLimit(platform)) {
       return;
     }
   }
@@ -201,4 +213,23 @@ export function removeAccountRefreshOverride(
     }
     saveAccountRefreshOverrides(overrides);
   }
+}
+
+export function resolveCurrentAccountRefreshDescription({
+  platform,
+  autoRefreshAvailable,
+  quotaCapsuleSyncActive,
+}: {
+  platform: CurrentAccountRefreshPlatform | null;
+  autoRefreshAvailable: boolean;
+  quotaCapsuleSyncActive: boolean;
+}) {
+  if (platform === 'antigravity' && quotaCapsuleSyncActive) {
+    return autoRefreshAvailable
+      ? 'settings.general.currentAccountRefreshManagedByQuotaCapsule'
+      : 'settings.general.currentAccountRefreshQuotaCapsuleActiveDisabledFallback';
+  }
+  return autoRefreshAvailable
+    ? 'settings.general.currentAccountRefreshItemDesc'
+    : 'settings.general.currentAccountRefreshRequiresAutoRefresh';
 }

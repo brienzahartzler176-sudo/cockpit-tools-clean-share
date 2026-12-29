@@ -1,3 +1,15 @@
+import { AccountRemovalDialog } from '../components/platform/AccountRemovalDialog';
+import { DialogFrame } from '../components/DialogFrame';
+import { CardCommands } from '../components/workspace/features/CardCommands';
+import { AccountListError } from '../components/AccountListError';
+import { OAuthCopyButton } from '../components/authorization/OAuthCopyButton';
+import { AccountGuide, EmptyGuide } from '../components/account-guide/AccountGuide';
+import { AccountCard, AccountCardMeta, AccountTags } from '../components/platform/AccountAppearance';
+import { ExternalAuthorizationAction } from '../components/authorization/ExternalAuthorizationAction';
+import { AccountOverviewToolbar } from '../components/AccountOverviewToolbar';
+import { ProviderAccountProxyButton } from '../components/codex/ProviderAccountProxyButton';
+import { QuickActions } from '../components/quick-actions/QuickActions';
+import { ResponsiveDisclosure } from '../components/ResponsiveDisclosure';
 import { useAccountsOverviewFilterState } from '../hooks/useAccountsOverviewFilterState';
 import { Fragment, useCallback, useEffect, useMemo } from 'react';
 import {
@@ -7,7 +19,6 @@ import {
   Check,
   ChevronDown,
   CircleAlert,
-  Copy,
   Database,
   Download,
   Eye,
@@ -29,9 +40,10 @@ import {
 import { AccountLastUsed } from '../components/AccountLastUsed';
 import { useTranslation } from 'react-i18next';
 import { ExportJsonModal } from '../components/ExportJsonModal';
-import { ModalErrorMessage } from '../components/ModalErrorMessage';
 import { MfaQuickCodeSelect } from '../components/MfaQuickCodeSelect';
 import { PaginationControls } from '../components/PaginationControls';
+import { SelectionCompare } from '../components/workspace/features/SelectionCompare';
+import { buildZedAccountPresentation } from '../presentation/platformAccountPresentation';
 import { AccountSelectionToolbar } from '../components/AccountSelectionToolbar';
 import { usePlatformAccountGroups } from '../hooks/usePlatformAccountGroups';
 import { MultiSelectFilterDropdown, type MultiSelectFilterOption } from '../components/MultiSelectFilterDropdown';
@@ -43,11 +55,11 @@ import { usePlatformRuntimeSupport } from '../hooks/usePlatformRuntimeSupport';
 import { useProviderAccountsPage } from '../hooks/useProviderAccountsPage';
 import * as zedService from '../services/zedService';
 import { useZedAccountStore } from '../stores/useZedAccountStore';
+import { getZedPlanPresentation } from '../presentation/providerPlanBadge';
 import {
   getZedAccountDisplayEmail,
   getZedEditPredictionsMetrics,
   getZedPlanBadge,
-  getZedPlanTone,
   hasZedQuotaData,
   type ZedAccount,
 } from '../types/zed';
@@ -100,7 +112,7 @@ function getZedStatusTone(status?: string | null): 'normal' | 'warning' | 'forbi
   if (normalized.includes('trial') || normalized.includes('pending')) {
     return 'warning';
   }
-  if (normalized.includes('active')) {
+  if (normalized === 'active') {
     return 'normal';
   }
   return 'neutral';
@@ -242,6 +254,7 @@ export function ZedAccountsPage() {
     sortDirection,
     setSortDirection,
     selected,
+    setSelected,
     toggleSelect,
     toggleSelectAll,
     tagFilter,
@@ -286,6 +299,7 @@ export function ZedAccountsPage() {
     showExportModal,
     closeExportModal,
     exportJsonContent,
+    exportBatch,
     exportJsonHidden,
     toggleExportJsonHidden,
     exportJsonCopied,
@@ -326,7 +340,6 @@ export function ZedAccountsPage() {
     handleCopyOauthUrl,
     handleRetryOauth,
     handleRetryOauthComplete,
-    handleOpenOauthUrl,
     handleSubmitOauthCallbackUrl,
     handleInjectToVSCode,
     isFlowNoticeCollapsed,
@@ -336,7 +349,7 @@ export function ZedAccountsPage() {
     normalizeTag,
   } = page;
 
-  const grouping = usePlatformAccountGroups('zed', () => toggleSelectAll(Array.from(selected)));
+  const grouping = usePlatformAccountGroups('zed', () => setSelected(new Set()));
 
   const accounts = store.accounts;
   const loading = store.loading;
@@ -599,10 +612,10 @@ export function ZedAccountsPage() {
             {
               key: 'edit',
               variant: 'simple',
-              label: 'Edit Predictions',
+              label: t('zed.page.editPredictions'),
               value: '--',
               detail: '',
-              title: 'Edit Predictions',
+              title: t('zed.page.editPredictions'),
             },
             {
               key: 'overdue',
@@ -645,10 +658,10 @@ export function ZedAccountsPage() {
         items.push({
           key: 'edit',
           variant: 'metric',
-          label: 'Edit Predictions',
+          label: t('zed.page.editPredictions'),
           value: `${Math.round(editProgressPercent)}%`,
           detail: '',
-          title: `Edit Predictions: ${editValue}`,
+          title: `${t('zed.page.editPredictions')}: ${editValue}`,
           usedText: formatUsedLine(editMetrics.used, editMetrics.total),
           leftText: formatLeftLine(editMetrics.left),
           progressPercent: editProgressPercent,
@@ -664,7 +677,7 @@ export function ZedAccountsPage() {
           variant: 'simple',
           label: t('zed.page.overdueField', '是否欠费'),
           value: overdueValue,
-          detail: updatedText,
+          detail: '',
           title: `${t('zed.page.overdueField', '是否欠费')}: ${overdueValue}`,
           tone: account.has_overdue_invoices ? 'low' : 'high',
         });
@@ -733,14 +746,15 @@ export function ZedAccountsPage() {
     </div>
   );
 
+  const displayStatus = (value: string) =>
+    value.trim().toLowerCase() === 'active' ? t('accounts.status.normal') : value;
   const renderGridCards = (items: typeof filteredAccounts, groupKey?: string) =>
     items.map((account) => {
       const emailText = getZedAccountDisplayEmail(account);
+      const plan = getZedPlanPresentation(account);
       const cycleDisplay = resolveCycleDisplay(account);
       const usagePanel = buildUsagePanel(account);
       const accountTags = (account.tags || []).map((tag) => tag.trim()).filter(Boolean);
-      const visibleTags = accountTags.slice(0, 2);
-      const moreTagCount = Math.max(0, accountTags.length - visibleTags.length);
       const isSelected = selected.has(account.id);
       const isCurrent = currentAccountId === account.id;
       const quotaError = account.quota_query_last_error?.trim();
@@ -749,7 +763,7 @@ export function ZedAccountsPage() {
         : null;
 
       return (
-        <div
+        <AccountCard
           key={groupKey ? `${groupKey}-${account.id}` : account.id}
           className={`ghcp-account-card ${isCurrent ? 'current' : ''} ${isSelected ? 'selected' : ''}`}
         >
@@ -757,6 +771,7 @@ export function ZedAccountsPage() {
             <div className="card-select">
               <input
                 type="checkbox"
+                aria-label={maskAccountText(emailText)}
                 checked={isSelected}
                 onChange={() => toggleSelect(account.id)}
               />
@@ -771,38 +786,31 @@ export function ZedAccountsPage() {
                 {t('common.shared.quota.queryFailed', '配额查询失败')}
               </span>
             )}
-            <span className={`tier-badge ${getZedPlanTone(account.plan_raw)}`}>
-              {getZedPlanBadge(account)}
+            <span className={`tier-badge ${plan.className}`} title={plan.label}>
+              {plan.label}
             </span>
           </div>
+          <AccountCardMeta tags={accountTags} mask={maskAccountText}>
+            <ProviderAccountProxyButton platform={'zed'} accountId={account.id} />
+          </AccountCardMeta>
 
           <div className="zed-status-row">
             {account.subscription_status && statusTone ? (
-              <span className={`status-pill ${statusTone}`}>{account.subscription_status}</span>
+              <span className={`status-pill ${statusTone}`} title={account.subscription_status}>{displayStatus(account.subscription_status)}</span>
             ) : null}
-            <span className="tag-pill zed-login-pill">@{account.github_login}</span>
+            <span className="tag-pill zed-login-pill" title={maskAccountText(account.github_login)}>@{maskAccountText(account.github_login)}</span>
           </div>
 
-          {accountTags.length > 0 && (
-            <div className="card-tags">
-              {visibleTags.map((tag, index) => (
-                <span key={`${account.id}-${tag}-${index}`} className="tag-pill">
-                  {tag}
-                </span>
-              ))}
-              {moreTagCount > 0 && <span className="tag-pill more">+{moreTagCount}</span>}
-            </div>
-          )}
 
           {renderUsagePanel(usagePanel)}
           {renderPlanDetails(cycleDisplay)}
 
           <div className="card-footer">
             <AccountLastUsed accountId={account.id} lastSwitchedAt={account.last_switched_at} createdAt={account.created_at} formatDate={formatDate} />
-            <div className="card-actions">
+            <CardCommands platform="zed" className="card-actions">
               <button
                 className="card-action-btn success"
-                onClick={() => handleInjectToVSCode?.(account.id)}
+                data-guide-use={account.id} onClick={() => handleInjectToVSCode?.(account.id)}
                 disabled={injecting === account.id}
                 title={
                   isCurrent
@@ -816,14 +824,14 @@ export function ZedAccountsPage() {
                   <Play size={14} />
                 )}
               </button>
-              <button
+              <button data-quick="tags"
                 className="card-action-btn"
                 onClick={() => openTagModal(account.id)}
                 title={t('accounts.editTags', '编辑标签')}
               >
                 <Tag size={14} />
               </button>
-              <button
+              <button data-quick="refresh"
                 className="card-action-btn"
                 onClick={() => handleRefresh(account.id)}
                 disabled={refreshing === account.id}
@@ -831,34 +839,33 @@ export function ZedAccountsPage() {
               >
                 <RotateCw size={14} className={refreshing === account.id ? 'loading-spinner' : ''} />
               </button>
-              <button
+              <button data-quick="export"
                 className="card-action-btn export-btn"
                 onClick={() => handleExportByIds([account.id], resolveSingleExportBaseName(account))}
                 title={t('common.shared.export.title', '导出')}
               >
                 <Upload size={14} />
               </button>
-              <button
+              <button data-quick="delete" data-quick-menu
                 className="card-action-btn danger"
                 onClick={() => handleDelete(account.id)}
                 title={t('common.delete', '删除')}
               >
                 <Trash2 size={14} />
               </button>
-            </div>
+            </CardCommands>
           </div>
-        </div>
+        </AccountCard>
       );
     });
 
   const renderTableRows = (items: typeof filteredAccounts, groupKey?: string) =>
     items.map((account) => {
       const emailText = getZedAccountDisplayEmail(account);
+      const plan = getZedPlanPresentation(account);
       const cycleDisplay = resolveCycleDisplay(account);
       const usagePanel = buildUsagePanel(account);
       const accountTags = (account.tags || []).map((tag) => tag.trim()).filter(Boolean);
-      const visibleTags = accountTags.slice(0, 3);
-      const moreTagCount = Math.max(0, accountTags.length - visibleTags.length);
       const isCurrent = currentAccountId === account.id;
       const quotaError = account.quota_query_last_error?.trim();
 
@@ -870,6 +877,7 @@ export function ZedAccountsPage() {
           <td>
             <input
               type="checkbox"
+              aria-label={maskAccountText(emailText)}
               checked={selected.has(account.id)}
               onChange={() => toggleSelect(account.id)}
             />
@@ -885,8 +893,8 @@ export function ZedAccountsPage() {
               <div className="account-sub-line">
                 <span className="kiro-table-subline">
                   {account.subscription_status
-                    ? `@${account.github_login} · ${account.subscription_status}`
-                    : `@${account.github_login}`}
+                    ? `@${maskAccountText(account.github_login)} · ${displayStatus(account.subscription_status)}`
+                    : `@${maskAccountText(account.github_login)}`}
                 </span>
               </div>
               {quotaError && (
@@ -897,21 +905,12 @@ export function ZedAccountsPage() {
                   </span>
                 </div>
               )}
-              {accountTags.length > 0 && (
-                <div className="account-tags-inline">
-                  {visibleTags.map((tag, index) => (
-                    <span key={`${account.id}-inline-${tag}-${index}`} className="tag-pill">
-                      {tag}
-                    </span>
-                  ))}
-                  {moreTagCount > 0 && <span className="tag-pill more">+{moreTagCount}</span>}
-                </div>
-              )}
+              <AccountTags tags={accountTags} mask={maskAccountText} />
             </div>
           </td>
           <td>
-            <span className={`tier-badge ${getZedPlanTone(account.plan_raw)}`}>
-              {getZedPlanBadge(account)}
+            <span className={`tier-badge ${plan.className}`} title={plan.label}>
+              {plan.label}
             </span>
           </td>
           <td>{renderUsagePanel(usagePanel, { compact: true })}</td>
@@ -920,7 +919,7 @@ export function ZedAccountsPage() {
             <div className="action-buttons">
               <button
                 className="action-btn success"
-                onClick={() => handleInjectToVSCode?.(account.id)}
+                data-guide-use={account.id} onClick={() => handleInjectToVSCode?.(account.id)}
                 disabled={injecting === account.id}
                 title={
                   isCurrent
@@ -934,35 +933,37 @@ export function ZedAccountsPage() {
                   <Play size={14} />
                 )}
               </button>
-              <button
-                className="action-btn"
-                onClick={() => openTagModal(account.id)}
-                title={t('accounts.editTags', '编辑标签')}
-              >
-                <Tag size={14} />
-              </button>
-              <button
-                className="action-btn"
-                onClick={() => handleRefresh(account.id)}
-                disabled={refreshing === account.id}
-                title={t('common.shared.refreshQuota', '刷新配额')}
-              >
-                <RotateCw size={14} className={refreshing === account.id ? 'loading-spinner' : ''} />
-              </button>
-              <button
-                className="action-btn"
-                onClick={() => handleExportByIds([account.id], resolveSingleExportBaseName(account))}
-                title={t('common.shared.export.title', '导出')}
-              >
-                <Upload size={14} />
-              </button>
-              <button
-                className="action-btn danger"
-                onClick={() => handleDelete(account.id)}
-                title={t('common.delete', '删除')}
-              >
-                <Trash2 size={14} />
-              </button>
+              <QuickActions variant="row" scope="zed.row">
+                <button data-quick="refresh"
+                  className="action-btn"
+                  onClick={() => handleRefresh(account.id)}
+                  disabled={refreshing === account.id}
+                  title={t('common.shared.refreshQuota', '刷新配额')}
+                >
+                  <RotateCw size={14} className={refreshing === account.id ? 'loading-spinner' : ''} />
+                </button>
+                <button data-quick="tags"
+                  className="action-btn"
+                  onClick={() => openTagModal(account.id)}
+                  title={t('accounts.editTags', '编辑标签')}
+                >
+                  <Tag size={14} />
+                </button>
+                <button data-quick="export"
+                  className="action-btn"
+                  onClick={() => handleExportByIds([account.id], resolveSingleExportBaseName(account))}
+                  title={t('common.shared.export.title', '导出')}
+                >
+                  <Upload size={14} />
+                </button>
+                <button data-quick="delete" data-quick-menu
+                  className="action-btn danger"
+                  onClick={() => handleDelete(account.id)}
+                  title={t('common.delete', '删除')}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </QuickActions>
             </div>
           </td>
         </tr>
@@ -1013,15 +1014,15 @@ export function ZedAccountsPage() {
       </div>
 
       {message && (
-        <div className={`message-bar ${message.tone === 'error' ? 'error' : 'success'}`}>
+        <div className={`message-bar ${message.tone === 'error' ? 'error' : 'success'}`} role={message.tone === 'error' ? 'alert' : 'status'}>
           {message.text}
-          <button onClick={() => setMessage(null)}>
+          <button aria-label={t('common.close')} onClick={() => setMessage(null)}>
             <X size={14} />
           </button>
         </div>
       )}
 
-      <div className="toolbar">
+      <AccountOverviewToolbar>
         <div className="toolbar-left">
           <div className="search-box">
             <Search size={16} className="search-icon" />
@@ -1050,171 +1051,195 @@ export function ZedAccountsPage() {
             </button>
           </div>
 
-          <MultiSelectFilterDropdown
-            options={tierFilterOptions}
-            selectedValues={filterTypes}
-            allLabel={t('common.shared.filter.all', '全部 ({{count}})', { count: accounts.length })}
-            filterLabel={t('common.shared.filterLabel', '筛选')}
-            clearLabel={t('accounts.clearFilter', '清空筛选')}
-            emptyLabel={t('common.none', '暂无')}
-            ariaLabel={t('common.shared.filterLabel', '筛选')}
-            onToggleValue={toggleFilterTypeValue}
-            onClear={clearFilterTypes}
-          />
+          <ResponsiveDisclosure variant="filters" label={(filterTypes.length + tagFilter.length) ? t('common.activeFilters', { count: filterTypes.length + tagFilter.length }) : t('accounts.filterLabel')} showLabel>
+            <MultiSelectFilterDropdown
+              options={tierFilterOptions}
+              selectedValues={filterTypes}
+              allLabel={t('common.shared.filter.all', '全部 ({{count}})', { count: accounts.length })}
+              filterLabel={t('common.shared.filterLabel', '筛选')}
+              clearLabel={t('accounts.clearFilter', '清空筛选')}
+              emptyLabel={t('common.none', '暂无')}
+              ariaLabel={t('common.shared.filterLabel', '筛选')}
+              onToggleValue={toggleFilterTypeValue}
+              onClear={clearFilterTypes}
+            />
 
-          <div className="tag-filter" ref={tagFilterRef}>
-            <button
-              type="button"
-              className={`tag-filter-btn ${tagFilter.length > 0 ? 'active' : ''}`}
-              onClick={() => setShowTagFilter((prev) => !prev)}
-              aria-label={t('accounts.filterTags', '标签筛选')}
-            >
-              <Tag size={14} />
-              {tagFilter.length > 0
-                ? `${t('accounts.filterTagsCount', '标签')}(${tagFilter.length})`
-                : t('accounts.filterTags', '标签筛选')}
-            </button>
-            {showTagFilter && (
-              <div
-                ref={page.tagFilterPanelRef}
-                className={`tag-filter-panel ${page.tagFilterPanelPlacement === 'top' ? 'open-top' : ''}`}
+            <div className="tag-filter" ref={tagFilterRef}>
+              <button
+                type="button"
+                className={`tag-filter-btn ${tagFilter.length > 0 ? 'active' : ''}`}
+                onClick={() => setShowTagFilter((prev) => !prev)}
+                aria-label={t('accounts.filterTags', '标签筛选')}
               >
-                {availableTags.length === 0 ? (
-                  <div className="tag-filter-empty">{t('accounts.noAvailableTags', '暂无可用标签')}</div>
-                ) : (
-                  <div className="tag-filter-options" style={page.tagFilterScrollContainerStyle}>
-                    {availableTags.map((tag) => (
-                      <label
-                        key={tag}
-                        className={`tag-filter-option ${tagFilter.includes(tag) ? 'selected' : ''}`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={tagFilter.includes(tag)}
-                          onChange={() => toggleTagFilterValue(tag)}
-                        />
-                        <span className="tag-filter-name">{tag}</span>
+                <Tag size={14} />
+                {tagFilter.length > 0
+                  ? `${t('accounts.filterTagsCount', '标签')}(${tagFilter.length})`
+                  : t('accounts.filterTags', '标签筛选')}
+              </button>
+              {showTagFilter && (
+                <div
+                  ref={page.tagFilterPanelRef}
+                  className={`tag-filter-panel ${page.tagFilterPanelPlacement === 'top' ? 'open-top' : ''}`}
+                >
+                  {availableTags.length === 0 ? (
+                    <div className="tag-filter-empty">{t('accounts.noAvailableTags', '暂无可用标签')}</div>
+                  ) : (
+                    <div className="tag-filter-options" style={page.tagFilterScrollContainerStyle}>
+                      {availableTags.map((tag) => (
+                        <label
+                          key={tag}
+                          className={`tag-filter-option ${tagFilter.includes(tag) ? 'selected' : ''}`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={tagFilter.includes(tag)}
+                            onChange={() => toggleTagFilterValue(tag)}
+                          />
+                          <span className="tag-filter-name">{tag}</span>
+                          <button
+                            type="button"
+                            className="tag-filter-delete"
+                            onClick={(event) => {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              requestDeleteTag(tag);
+                            }}
+                            aria-label={t('accounts.deleteTagAria', {
+                              tag,
+                              defaultValue: '删除标签 {{tag}}',
+                            })}
+                          >
+                            <X size={12} />
+                          </button>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                  <div className="tag-filter-divider" />
+                  <label className="tag-filter-group-toggle">
+                    <input
+                      type="checkbox"
+                      checked={groupByTag}
+                      onChange={(event) => setGroupByTag(event.target.checked)}
+                    />
+                    <span>{t('accounts.groupByTag', '按标签分组展示')}</span>
+                  </label>
+                  {(availableTags.length > 0 || tagFilter.length > 0) && (
+                    <div className="tag-filter-actions">
+                      {availableTags.length > 0 && (
                         <button
                           type="button"
-                          className="tag-filter-delete"
-                          onClick={(event) => {
-                            event.preventDefault();
-                            event.stopPropagation();
-                            requestDeleteTag(tag);
-                          }}
-                          aria-label={t('accounts.deleteTagAria', {
-                            tag,
-                            defaultValue: '删除标签 {{tag}}',
-                          })}
+                          className="tag-filter-action-btn"
+                          disabled={availableTags.every((tag) => tagFilter.includes(tag))}
+                          onClick={() => availableTags.forEach((tag) => { if (!tagFilter.includes(tag)) toggleTagFilterValue(tag); })}
                         >
-                          <X size={12} />
+                          {t('common.selectAll', '全选')}
                         </button>
-                      </label>
-                    ))}
-                  </div>
-                )}
-                <div className="tag-filter-divider" />
-                <label className="tag-filter-group-toggle">
-                  <input
-                    type="checkbox"
-                    checked={groupByTag}
-                    onChange={(event) => setGroupByTag(event.target.checked)}
-                  />
-                  <span>{t('accounts.groupByTag', '按标签分组展示')}</span>
-                </label>
-                {tagFilter.length > 0 && (
-                  <button type="button" className="tag-filter-clear" onClick={clearTagFilter}>
-                    {t('accounts.clearFilter', '清空筛选')}
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
+                      )}
+                      {tagFilter.length > 0 && (
+                        <button type="button" className="tag-filter-clear" onClick={clearTagFilter}>
+                          {t('accounts.clearFilter', '清空筛选')}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
 
-          <SingleSelectFilterDropdown
-            value={sortBy}
-            options={[
-              { value: 'created_at', label: t('common.shared.sort.createdAt', '按创建时间') },
-              { value: 'token_spend', label: t('zed.sort.tokenSpend', '按 Token Spend') },
-              { value: 'billing_end', label: t('common.shared.sort.planEnd', '按配额周期结束时间') },
-            ]}
-            ariaLabel={t('common.shared.sortLabel', '排序')}
-            icon={<ArrowDownWideNarrow size={14} />}
-            onChange={setSortBy}
-          />
+            <SingleSelectFilterDropdown
+              value={sortBy}
+              options={[
+                { value: 'created_at', label: t('common.shared.sort.createdAt', '按创建时间') },
+                { value: 'token_spend', label: t('zed.sort.tokenSpend', '按 Token Spend') },
+                { value: 'billing_end', label: t('common.shared.sort.planEnd', '按配额周期结束时间') },
+              ]}
+              ariaLabel={t('common.shared.sortLabel', '排序')}
+              icon={<ArrowDownWideNarrow size={14} />}
+              onChange={setSortBy}
+            />
 
-          <button
-            className="sort-direction-btn"
-            onClick={() => setSortDirection((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
-            title={
-              sortDirection === 'desc'
-                ? t('common.shared.sort.descTooltip', '当前：降序，点击切换为升序')
-                : t('common.shared.sort.ascTooltip', '当前：升序，点击切换为降序')
-            }
-            aria-label={t('common.shared.sort.toggleDirection', '切换排序方向')}
-          >
-            {sortDirection === 'desc' ? <ArrowDown size={15} /> : <ArrowUp size={15} />}
-          </button>
+            <button
+              className="sort-direction-btn"
+              onClick={() => setSortDirection((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
+              title={
+                sortDirection === 'desc'
+                  ? t('common.shared.sort.descTooltip', '当前：降序，点击切换为升序')
+                  : t('common.shared.sort.ascTooltip', '当前：升序，点击切换为降序')
+              }
+              aria-label={t('common.shared.sort.toggleDirection', '切换排序方向')}
+            >
+              {sortDirection === 'desc' ? <ArrowDown size={15} /> : <ArrowUp size={15} />}
+            </button>
+          </ResponsiveDisclosure>
         </div>
 
         <div className="toolbar-right">
-          <button
+          <button data-guide-add
             className="btn btn-primary icon-only"
             onClick={() => openAddModal('oauth')}
             title={t('zed.actions.addAccount', '登录 Zed')}
           >
             <Plus size={14} />
           </button>
-          <button
-            className="btn btn-secondary icon-only"
-            onClick={handleRefreshAll}
-            disabled={refreshingAll || accounts.length === 0}
-            title={t('common.shared.refreshAll', '刷新全部')}
-          >
-            <RefreshCw size={14} className={refreshingAll ? 'loading-spinner' : ''} />
-          </button>
-          <button
-            className="btn btn-secondary icon-only"
-            onClick={togglePrivacyMode}
-            title={
-              privacyModeEnabled
-                ? t('privacy.showSensitive', '显示邮箱')
-                : t('privacy.hideSensitive', '隐藏邮箱')
-            }
-          >
-            {privacyModeEnabled ? <EyeOff size={14} /> : <Eye size={14} />}
-          </button>
-          <button
-            className="btn btn-secondary icon-only"
-            onClick={() => openAddModal('import')}
-            disabled={importing}
-            title={t('common.shared.import.label', '导入')}
-          >
-            <Download size={14} />
-          </button>
-          <button
-            className="btn btn-secondary export-btn icon-only"
-            onClick={() => void handleExport(filteredIds)}
-            disabled={exporting || filteredIds.length === 0}
-            title={
-              exportSelectionCount > 0
-                ? `${t('common.shared.export.title', '导出')} (${exportSelectionCount})`
-                : t('common.shared.export.title', '导出')
-            }
-          >
-            <Upload size={14} />
-          </button>
-          <QuickSettingsPopover type="zed" />
+          <AccountGuide platform="zed" ready={page.guideReady}
+            accounts={accounts} currentId={currentAccountId} items={filteredAccounts} pagination={pagination}
+            open={showAddModal} close={closeAddModal} busy={addStatus === 'loading'} />
+          <QuickActions variant="toolbar" scope="zed.toolbar">
+            <button data-quick="refresh"
+              className="btn btn-secondary icon-only"
+              onClick={handleRefreshAll}
+              disabled={refreshingAll || accounts.length === 0}
+              title={t('common.shared.refreshAll', '刷新全部')}
+            >
+              <RefreshCw size={14} className={refreshingAll ? 'loading-spinner' : ''} />
+            </button>
+            <button data-quick="privacy"
+              className="btn btn-secondary icon-only"
+              onClick={togglePrivacyMode}
+              title={
+                privacyModeEnabled
+                  ? t('privacy.showSensitive', '显示邮箱')
+                  : t('privacy.hideSensitive', '隐藏邮箱')
+              }
+            >
+              {privacyModeEnabled ? <EyeOff size={14} /> : <Eye size={14} />}
+            </button>
+            <button data-quick="import"
+              className="btn btn-secondary icon-only"
+              onClick={() => openAddModal('import')}
+              disabled={importing}
+              title={t('common.shared.import.label', '导入')}
+            >
+              <Download size={14} />
+            </button>
+            <button data-quick="export"
+              className="btn btn-secondary export-btn icon-only"
+              onClick={() => void handleExport(filteredIds)}
+              disabled={exporting || filteredIds.length === 0}
+              title={
+                exportSelectionCount > 0
+                  ? `${t('common.shared.export.title', '导出')} (${exportSelectionCount})`
+                  : t('common.shared.export.title', '导出')
+              }
+            >
+              <Upload size={14} />
+            </button>
+            <QuickSettingsPopover data-quick="settings" data-quick-label={t("nav.settings")} type="zed" />
+          </QuickActions>
         </div>
-      </div>
+      </AccountOverviewToolbar>
 
       {(accounts.length > 0 || grouping.groups.length > 0) && (
         <AccountSelectionToolbar
+          comparison={<SelectionCompare rows={accounts} checked={selected} currentId={currentAccountId}
+            platform="zed" mask={maskAccountText} present={account => buildZedAccountPresentation(account, t)} />}
           selectedCount={selected.size}
           allSelected={isAllPaginatedSelected}
+          hasSelectedInScope={paginatedIds.some((id) => selected.has(id))}
           disabled={paginatedIds.length === 0}
           onToggleSelectAll={() => toggleSelectAll(paginatedIds)}
-          onClearSelection={() => toggleSelectAll(Array.from(selected))}
+          onClearSelection={() => setSelected(new Set())}
           grouping={grouping}
           accounts={accounts}
           selectedIds={Array.from(selected)}
@@ -1231,12 +1256,13 @@ export function ZedAccountsPage() {
         />
       )}
 
+      <AccountListError error={page.accountListError} retry={page.retryAccountList} />
       {loading && accounts.length === 0 ? (
         <div className="loading-container">
           <RefreshCw size={24} className="loading-spinner" />
           <p>{t('common.loading', '加载中...')}</p>
         </div>
-      ) : accounts.length === 0 ? (
+      ) : page.accountListError && accounts.length === 0 ? null : accounts.length === 0 ? (
         <div className="empty-state">
           <h3>{t('common.shared.empty.title', '暂无账号')}</h3>
           <p>{t('zed.empty.description', '点击“添加账号”开始管理你的 Zed 账号。')}</p>
@@ -1244,6 +1270,7 @@ export function ZedAccountsPage() {
             <Plus size={16} />
             {t('common.shared.addAccount', '添加账号')}
           </button>
+          <EmptyGuide platform="zed" />
         </div>
       ) : filteredAccounts.length === 0 ? (
         <div className="empty-state">
@@ -1276,6 +1303,7 @@ export function ZedAccountsPage() {
                 <th style={{ width: 40 }}>
                   <input
                     type="checkbox"
+                    aria-label={t('common.selectPage')}
                     checked={isAllPaginatedSelected}
                     onChange={() => toggleSelectAll(paginatedIds)}
                   />
@@ -1314,6 +1342,7 @@ export function ZedAccountsPage() {
                 <th style={{ width: 40 }}>
                   <input
                     type="checkbox"
+                    aria-label={t('common.selectPage')}
                     checked={isAllPaginatedSelected}
                     onChange={() => toggleSelectAll(paginatedIds)}
                   />
@@ -1349,19 +1378,13 @@ export function ZedAccountsPage() {
 
       {showAddModal && (
         <div className="modal-overlay">
-          <div className="modal-content ghcp-add-modal platform-account-add-modal zed-add-modal" onClick={(event) => event.stopPropagation()}>
-            <div className="modal-header">
-              <h2>{t('zed.addModal.title', '添加 Zed 账号')}</h2>
-              <button
-                className="modal-close"
-                onClick={closeAddModal}
-                aria-label={t('common.close', '关闭')}
-              >
-                <X />
-              </button>
-            </div>
+          <DialogFrame
+            className="modal-content ghcp-add-modal platform-account-add-modal zed-add-modal"
+            title={t('zed.addModal.title', '添加 Zed 账号')}
+            onClose={closeAddModal}
+          >
 
-            <div className="modal-tabs">
+            <div data-guide-methods className="modal-tabs">
               <button
                 className={`modal-tab ${addTab === 'oauth' ? 'active' : ''}`}
                 onClick={() => openAddModal('oauth')}
@@ -1407,10 +1430,8 @@ export function ZedAccountsPage() {
                       <div className="oauth-link">
                         <label>{t('accounts.oauth.linkLabel', '授权链接')}</label>
                         <div className="oauth-url-box">
-                          <input type="text" value={oauthUrl} readOnly />
-                          <button onClick={handleCopyOauthUrl}>
-                            {oauthUrlCopied ? <Check size={16} /> : <Copy size={16} />}
-                          </button>
+                          <input type="text" aria-label={t('accounts.oauth.linkLabel')} value={oauthUrl} readOnly />
+                          <OAuthCopyButton item="link" copied={oauthUrlCopied} onCopy={handleCopyOauthUrl} />
                         </div>
                       </div>
                       {oauthMeta ? (
@@ -1421,10 +1442,7 @@ export function ZedAccountsPage() {
                           })}
                         </p>
                       ) : null}
-                      <button className="btn btn-primary btn-full" onClick={handleOpenOauthUrl}>
-                        <Globe size={16} />
-                        {t('common.shared.oauth.openBrowser', '在浏览器中打开')}
-                      </button>
+                      <ExternalAuthorizationAction platform="zed" url={oauthUrl} />
                       {oauthSupportsManualCallback && (
                         <div className="oauth-link">
                           <label>{t('common.shared.oauth.manualCallbackLabel', '手动输入回调地址')}</label>
@@ -1576,11 +1594,12 @@ export function ZedAccountsPage() {
                 </div>
               )}
             </div>
-          </div>
+          </DialogFrame>
         </div>
       )}
 
       <ExportJsonModal
+        batch={exportBatch}
         isOpen={showExportModal}
         title={t('zed.actions.exportTitle', '导出 Zed 账号 JSON')}
         jsonContent={exportJsonContent}
@@ -1599,70 +1618,16 @@ export function ZedAccountsPage() {
       />
 
       {deleteConfirm && (
-        <div className="modal-overlay">
-          <div className="modal" onClick={(event) => event.stopPropagation()}>
-            <div className="modal-header">
-              <h2>{t('common.confirm')}</h2>
-              <button
-                className="modal-close"
-                onClick={() => !deleting && setDeleteConfirm(null)}
-                aria-label={t('common.close', '关闭')}
-              >
-                <X />
-              </button>
-            </div>
-            <div className="modal-body">
-              <ModalErrorMessage message={deleteConfirmError} scrollKey={deleteConfirmErrorScrollKey} />
-              <p>{deleteConfirm.message}</p>
-            </div>
-            <div className="modal-footer">
-              <button className="btn btn-secondary" onClick={() => setDeleteConfirm(null)} disabled={deleting}>
-                {t('common.cancel')}
-              </button>
-              <button className="btn btn-danger" onClick={confirmDelete} disabled={deleting}>
-                {t('common.confirm')}
-              </button>
-            </div>
-          </div>
-        </div>
+        <AccountRemovalDialog busy={deleting} message={deleteConfirm.message}
+          error={deleteConfirmError} scrollKey={deleteConfirmErrorScrollKey}
+          onCancel={() => setDeleteConfirm(null)} onDelete={confirmDelete} />
       )}
 
       {tagDeleteConfirm && (
-        <div className="modal-overlay">
-          <div className="modal" onClick={(event) => event.stopPropagation()}>
-            <div className="modal-header">
-              <h2>{t('common.confirm')}</h2>
-              <button
-                className="modal-close"
-                onClick={() => !deletingTag && setTagDeleteConfirm(null)}
-                aria-label={t('common.close', '关闭')}
-              >
-                <X />
-              </button>
-            </div>
-            <div className="modal-body">
-              <ModalErrorMessage message={tagDeleteConfirmError} scrollKey={tagDeleteConfirmErrorScrollKey} />
-              <p>
-                {t('accounts.confirmDeleteTag', 'Delete tag "{{tag}}"? This tag will be removed from {{count}} accounts.', {
-                  tag: tagDeleteConfirm.tag,
-                  count: tagDeleteConfirm.count,
-                })}
-              </p>
-            </div>
-            <div className="modal-footer">
-              <button
-                className="btn btn-secondary"
-                onClick={() => setTagDeleteConfirm(null)}
-                disabled={deletingTag}
-              >
-                {t('common.cancel')}
-              </button>
-              <button className="btn btn-danger" onClick={confirmDeleteTag} disabled={deletingTag}>
-                {deletingTag ? t('common.processing', '处理中...') : t('common.confirm')}
-              </button>
-            </div>
-          </div>
-        </div>
+        <AccountRemovalDialog tag busy={deletingTag}
+          message={t('accounts.confirmDeleteTag', { tag: maskAccountText(tagDeleteConfirm.tag), count: tagDeleteConfirm.count })}
+          error={tagDeleteConfirmError} scrollKey={tagDeleteConfirmErrorScrollKey}
+          onCancel={() => setTagDeleteConfirm(null)} onDelete={confirmDeleteTag} />
       )}
 
       <TagEditModal

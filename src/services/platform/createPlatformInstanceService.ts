@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import i18n from "../../i18n";
 import {
   InstanceDefaults,
   InstanceInitMode,
@@ -23,7 +24,8 @@ type PlatformInstanceCommandPrefix =
   | "trae"
   | "workbuddy"
   | "minimax_code"
-  | "zcode";
+  | "zcode"
+  | "t3code";
 
 type InstancePayload = {
   name: string;
@@ -64,6 +66,18 @@ export type PlatformInstanceService = {
 const commandFor = (prefix: PlatformInstanceCommandPrefix, command: string) =>
   prefix ? `${prefix}_${command}` : command;
 
+export async function readInstanceList(
+  prefix: PlatformInstanceCommandPrefix,
+  args?: { platformId: string },
+): Promise<InstanceProfile[]> {
+  try {
+    return await invoke(commandFor(prefix, "list_instances"), args);
+  } catch (error) {
+    if (error === "INSTANCE_LIST_TIMEOUT") throw i18n.t("instances.readTimeout");
+    throw error;
+  }
+}
+
 export function createPlatformInstanceService(
   prefix: PlatformInstanceCommandPrefix,
 ): PlatformInstanceService {
@@ -72,9 +86,7 @@ export function createPlatformInstanceService(
       return await invoke(commandFor(prefix, "get_instance_defaults"));
     },
 
-    listInstances: async () => {
-      return await invoke(commandFor(prefix, "list_instances"));
-    },
+    listInstances: () => readInstanceList(prefix),
 
     createInstance: async (payload) => {
       return await invoke(commandFor(prefix, "create_instance"), {
@@ -108,6 +120,9 @@ export function createPlatformInstanceService(
       }
       if (payload.followLocalAccount !== undefined) {
         body.followLocalAccount = payload.followLocalAccount;
+      }
+      if (payload.launchMode !== undefined) {
+        body.launchMode = payload.launchMode;
       }
       if (payload.appSpeed !== undefined) {
         body.appSpeed = payload.appSpeed;

@@ -26,12 +26,86 @@ pub struct ModelResolutionInput<'a> {
 pub fn is_builtin_enum_u64(raw_num: u64) -> bool {
     matches!(
         raw_num,
-        1318 | 1319 | 1320 | 1322 | 1401 | 1402 | 1417 | 1427 | 1528 | 1667 | 1669
+        246 | 281
+            | 282
+            | 290
+            | 291
+            | 312
+            | 313
+            | 327
+            | 329
+            | 330
+            | 331
+            | 332
+            | 333
+            | 334
+            | 340
+            | 341
+            | 342
+            | 1007
+            | 1008
+            | 1012
+            | 1018
+            | 1026
+            | 1035
+            | 1036
+            | 1037
+            | 1318
+            | 1319
+            | 1320
+            | 1322
+            | 1400
+            | 1401
+            | 1402
+            | 1403
+            | 1404
+            | 1405
+            | 1417
+            | 1418
+            | 1419
+            | 1427
+            | 1437
+            | 1438
+            | 1525
+            | 1526
+            | 1527
+            | 1528
+            | 1530
+            | 1531
+            | 1532
+            | 1533
+            | 1537
+            | 1556
+            | 1557
+            | 1558
+            | 1559
+            | 1578
+            | 1667
+            | 1668
+            | 1669
+            | 1670
+            | 1681
     )
 }
 
 pub fn lookup_builtin_enum_model(raw_key: &str) -> Option<&'static str> {
     match raw_key.trim() {
+        "246" | "327" | "331" => Some("gemini-2.5-pro"),
+        "281" | "282" => Some("claude-sonnet-4"),
+        "290" | "291" => Some("claude-opus-4"),
+        "312" | "313" | "329" | "332" => Some("gemini-2.5-flash"),
+        "330" => Some("gemini-2.5-flash-lite"),
+        "333" | "334" => Some("claude-sonnet-4-5-thinking"),
+        "340" | "341" => Some("claude-haiku-4-5"),
+        "342" | "MODEL_OPENAI_GPT_OSS_120B_MEDIUM" => Some("gpt-oss-120b-medium"),
+        "1007" | "MODEL_PLACEHOLDER_M7" => Some("gemini-3-pro-high"),
+        "1008" | "MODEL_PLACEHOLDER_M8" => Some("gemini-3-pro-low"),
+        "1012" | "MODEL_PLACEHOLDER_M12" => Some("claude-opus-4-5-thinking"),
+        "1018" | "MODEL_PLACEHOLDER_M18" => Some("gemini-3-flash"),
+        "1026" | "MODEL_PLACEHOLDER_M26" => Some("claude-opus-4-6-thinking"),
+        "1035" | "MODEL_PLACEHOLDER_M35" => Some("claude-sonnet-4-6-thinking"),
+        "1036" | "MODEL_PLACEHOLDER_M36" => Some("gemini-3.1-pro-low"),
+        "1037" | "MODEL_PLACEHOLDER_M37" => Some("gemini-3.1-pro-high"),
         "1318"
         | "1319"
         | "1320"
@@ -39,12 +113,40 @@ pub fn lookup_builtin_enum_model(raw_key: &str) -> Option<&'static str> {
         | "MODEL_PLACEHOLDER_M319"
         | "MODEL_PLACEHOLDER_M320" => Some("gemini-3.8-flash-high"),
         "1322" | "MODEL_PLACEHOLDER_M322" => Some("gemini-3.8-flash-tiered"),
+        "1400" | "MODEL_PLACEHOLDER_M400" => Some("claude-opus-5-5-low"),
         "1401" | "MODEL_PLACEHOLDER_M401" => Some("claude-opus-5-5-medium"),
         "1402" | "MODEL_PLACEHOLDER_M402" => Some("claude-opus-5-5-high"),
+        "1403" | "MODEL_PLACEHOLDER_M403" => Some("claude-sonnet-5-5-low"),
+        "1404" | "MODEL_PLACEHOLDER_M404" => Some("claude-sonnet-5-5-medium"),
+        "1405" | "MODEL_PLACEHOLDER_M405" => Some("claude-sonnet-5-5-high"),
         "1417" | "MODEL_PLACEHOLDER_M417" => Some("gemini-4-argon-high"),
-        "1427" | "MODEL_PLACEHOLDER_M427" => Some("gemini-4-carbon-high"),
-        "1528" | "MODEL_PLACEHOLDER_M528" => Some("gemini-4-hydrogen"),
+        "1418" | "MODEL_PLACEHOLDER_M418" => Some("gemini-4-argon-medium"),
+        "1419" | "MODEL_PLACEHOLDER_M419" => Some("gemini-4-argon-low"),
+        "1427" | "1670" | "MODEL_PLACEHOLDER_M427" | "MODEL_PLACEHOLDER_M670" => {
+            Some("gemini-4-carbon-high")
+        }
+        "1437" | "MODEL_PLACEHOLDER_M437" => Some("gemini-4-carbon-medium"),
+        "1532" | "MODEL_PLACEHOLDER_M532" => Some("gemini-4-neon-high"),
+        "1533" | "MODEL_PLACEHOLDER_M533" => Some("gemini-4-neon-medium"),
+        "1537" | "MODEL_PLACEHOLDER_M537" => Some("gemini-pro-orchestrator-neon"),
+        "1438" | "MODEL_PLACEHOLDER_M438" => Some("gemini-4-neon-medium"),
+        "1525" | "1530" | "MODEL_PLACEHOLDER_M525" | "MODEL_PLACEHOLDER_M530" => {
+            Some("gemini-4-hydrogen-high")
+        }
+        "1526" | "MODEL_PLACEHOLDER_M526" => Some("gemini-4-hydrogen-medium"),
+        "1527" | "MODEL_PLACEHOLDER_M527" => Some("gemini-4-hydrogen-low"),
+        "1528" | "1578" | "MODEL_PLACEHOLDER_M528" | "MODEL_PLACEHOLDER_M578" => {
+            Some("gemini-4-hydrogen")
+        }
+        "1531" | "MODEL_PLACEHOLDER_M531" => Some("gemini-4-hydrogen-xhigh"),
+        "1556" | "MODEL_PLACEHOLDER_M556" => Some("gemini-4-helium-high"),
+        "1557" | "MODEL_PLACEHOLDER_M557" => Some("gemini-4-helium-medium"),
+        "1558" | "MODEL_PLACEHOLDER_M558" => Some("gemini-4-helium-low"),
+        "1559" | "MODEL_PLACEHOLDER_M559" => Some("gemini-4-helium-xhigh"),
         "1667" | "MODEL_PLACEHOLDER_M667" => Some("gemini-pro-orchestrator"),
+        "1668" | "1681" | "MODEL_PLACEHOLDER_M668" | "MODEL_PLACEHOLDER_M681" => {
+            Some("gemini-argon-orchestrator")
+        }
         "1669" | "MODEL_PLACEHOLDER_M669" => Some("gemini-flash-worker-agy"),
         _ => None,
     }
@@ -57,10 +159,72 @@ pub fn lookup_response_model(response_model: &str) -> Option<&'static str> {
         }
         "gemini-3.8-flash-tiered" => Some("gemini-3.8-flash-tiered"),
         "gemini-4-argon" => Some("gemini-4-argon-high"),
-        "gemini-4-carbon" => Some("gemini-4-carbon-high"),
+        "gemini-4-carbon" | "gemini carbon (high)" | "gemini 4 carbon (high)" => Some("gemini-4-carbon-high"),
+        "gemini carbon (medium)" | "gemini 4 carbon (medium)" => Some("gemini-4-carbon-medium"),
+        "gemini-4-neon" => Some("gemini-4-neon"),
+        "gemini neon (high)" | "gemini 4 neon (high)" => Some("gemini-4-neon-high"),
+        "gemini neon (medium)" | "gemini 4 neon (medium)" => Some("gemini-4-neon-medium"),
+        "orchestrator (neon)" | "gemini-pro-orchestrator-neon" => Some("gemini-pro-orchestrator-neon"),
+        "gemini hydrogen (medium)" | "gemini 4 hydrogen (medium)" => Some("gemini-4-hydrogen-medium"),
+        "gemini-4-hydrogen-extra-high"
+        | "gemini-4-hydrogen-tiered-xhigh"
+        | "gemini 4 hydrogen extra high"
+        | "gemini 4 hydrogen (extra high)"
+        | "gemini 4 hydrogen (xhigh)" => Some("gemini-4-hydrogen-xhigh"),
+        "gemini-4-hydrogen-tiered-high"
+        | "gemini 4 hydrogen high"
+        | "gemini 4 hydrogen (high)" => Some("gemini-4-hydrogen-high"),
+        "gemini-4-helium"
+        | "gemini-helium"
+        | "gemini helium"
+        | "gemini 4 helium"
+        | "gemini-helium-high"
+        | "gemini helium high"
+        | "gemini helium (high)"
+        | "gemini 4 helium high"
+        | "gemini 4 helium (high)" => Some("gemini-4-helium-high"),
+        "gemini-helium-medium"
+        | "gemini helium medium"
+        | "gemini helium (medium)"
+        | "gemini 4 helium medium"
+        | "gemini 4 helium (medium)" => Some("gemini-4-helium-medium"),
+        "gemini-helium-low"
+        | "gemini helium low"
+        | "gemini helium (low)"
+        | "gemini 4 helium low"
+        | "gemini 4 helium (low)" => Some("gemini-4-helium-low"),
+        "gemini-helium-xhigh"
+        | "gemini-helium-tiered-xhigh"
+        | "gemini-4-helium-extra-high"
+        | "gemini helium extra high"
+        | "gemini helium (extra high)"
+        | "gemini helium (xhigh)"
+        | "gemini 4 helium extra high"
+        | "gemini 4 helium (extra high)"
+        | "gemini 4 helium (xhigh)" => Some("gemini-4-helium-xhigh"),
         "claude-opus-5-5-medium" => Some("claude-opus-5-5-medium"),
         "claude-opus-5-5-high" => Some("claude-opus-5-5-high"),
         _ => None,
+    }
+}
+
+pub fn resolve_model_context_limit(model_id: &str) -> u64 {
+    let lower = model_id.trim().to_ascii_lowercase();
+    if lower.starts_with("claude-") {
+        200_000
+    } else if lower.starts_with("gpt-") {
+        128_000
+    } else if lower.contains("argon")
+        || lower.contains("hydrogen")
+        || lower.contains("helium")
+        || lower.contains("neon")
+        || lower.contains("carbon")
+        || lower.starts_with("gemini-")
+    {
+        // Default Antigravity desktop checkpoint clamp is 256,000 tokens
+        256_000
+    } else {
+        256_000
     }
 }
 
@@ -162,6 +326,7 @@ pub fn format_model_display_name(model_id: &str) -> String {
         "gemini-3.8-flash-high" => return "Gemini 3.8 Flash (High)".to_string(),
         "gemini-3.8-flash-tiered" => return "Gemini 3.8 Flash (Tiered)".to_string(),
         "gemini-4-argon-high" => return "Gemini 4 Argon (High)".to_string(),
+        "gemini-pro-orchestrator-neon" => return "Orchestrator (Neon)".to_string(),
         "gemini-4-carbon-high" => return "Gemini 4 Carbon (High)".to_string(),
         "claude-opus-5-5-high" => return "Claude Opus 5.5 (High)".to_string(),
         "claude-opus-5-5-medium" => return "Claude Opus 5.5 (Medium)".to_string(),
@@ -188,6 +353,11 @@ pub fn format_model_display_name(model_id: &str) -> String {
         (&parts[..], None)
     };
 
+    // Keep the historic telemetry ID, but use the product name shown by agy.
+    let body_parts = match body_parts {
+        ["gemini", "4", "helium"] => &["gemini", "helium"][..],
+        parts => parts,
+    };
     let mut formatted_tokens: Vec<String> = Vec::with_capacity(body_parts.len());
     let mut i = 0;
     while i < body_parts.len() {
@@ -265,6 +435,13 @@ pub fn resolve_api_provider(raw_provider: Option<&str>, model_id: &str) -> Strin
     }
 }
 
+fn gemini_family(id: &str) -> Option<&str> {
+    if id == "gemini-pro-orchestrator-neon" {
+        return Some(id);
+    }
+    id.strip_prefix("gemini-4-")?.split('-').next()
+}
+
 pub fn resolve_model_info(input: ModelResolutionInput<'_>) -> ResolvedModelInfo {
     let friendly_trimmed = input
         .friendly_model
@@ -276,37 +453,30 @@ pub fn resolve_model_info(input: ModelResolutionInput<'_>) -> ResolvedModelInfo 
         .filter(|s| !s.is_empty())
         .or_else(|| friendly_trimmed.filter(|s| is_placeholder_or_numeric(s)));
 
-    let model_id = if let Some(friendly) =
-        friendly_trimmed.filter(|s| !is_placeholder_or_numeric(s))
-    {
-        canonicalize_model_id(friendly)
-    } else if let Some(mapped_dyn) = effective_raw_enum.and_then(|raw| {
-        input
-            .dynamic_enum_map
-            .and_then(|m| lookup_dynamic_enum_map(raw, m))
-    }) {
-        mapped_dyn
-    } else if let Some(mapped_builtin) = effective_raw_enum.and_then(lookup_builtin_enum_model) {
-        mapped_builtin.to_string()
-    } else if let Some(resp) = input
-        .response_model
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        if let Some(mapped_resp) = lookup_response_model(resp) {
-            mapped_resp.to_string()
-        } else if !is_placeholder_or_numeric(resp) {
-            canonicalize_model_id(resp)
-        } else {
-            effective_raw_enum
-                .and_then(fallback_enum_slug)
-                .unwrap_or_else(|| "unknown".to_string())
+    // A generation can report a different family after a CLI enum reassignment.
+    // Keep the precise tier within that family, even when f19 is only a base ID.
+    let response = input.response_model
+        .filter(|name| !is_placeholder_or_numeric(name))
+        .map(canonicalize_model_id);
+    let compatible = |model: &String| {
+        let Some(actual) = response.as_deref() else { return true };
+        match (gemini_family(actual), gemini_family(model)) {
+            (Some(a), Some(b)) => a == b,
+            _ => true,
         }
-    } else if let Some(slug) = effective_raw_enum.and_then(fallback_enum_slug) {
-        slug
-    } else {
-        "unknown".to_string()
     };
+    let model_id = friendly_trimmed
+        .filter(|s| !is_placeholder_or_numeric(s))
+        .map(canonicalize_model_id)
+        .filter(compatible)
+        .or_else(|| effective_raw_enum.and_then(|raw| {
+            input.dynamic_enum_map.and_then(|m| lookup_dynamic_enum_map(raw, m))
+        }).filter(compatible))
+        .or_else(|| effective_raw_enum.and_then(lookup_builtin_enum_model)
+            .map(str::to_owned).filter(compatible))
+        .or(response)
+        .or_else(|| effective_raw_enum.and_then(fallback_enum_slug))
+        .unwrap_or_else(|| "unknown".to_string());
 
     let display_name = format_model_display_name(&model_id);
     let api_provider = resolve_api_provider(input.api_provider, &model_id);
@@ -323,27 +493,83 @@ mod tests {
     use super::*;
 
     #[test]
-    fn resolves_builtin_and_dynamic_enums() {
-        let info = resolve_model_info(ModelResolutionInput {
+    fn carbon_and_neon_use_generation_evidence_over_stale_enum_families() {
+        for (number, name, expected) in [
+            (1437, "Gemini Carbon (Medium)", "gemini-4-carbon-medium"),
+            (1532, "Gemini 4 Neon (High)", "gemini-4-neon-high"),
+            (1533, "Gemini Neon (Medium)", "gemini-4-neon-medium"),
+            (1537, "Orchestrator (Neon)", "gemini-pro-orchestrator-neon"),
+            (1526, "Gemini Hydrogen (Medium)", "gemini-4-hydrogen-medium"),
+        ] {
+            assert!(is_builtin_enum_u64(number));
+            assert_eq!(lookup_builtin_enum_model(&number.to_string()), Some(expected));
+            assert_eq!(lookup_builtin_enum_model(&format!("MODEL_PLACEHOLDER_M{}", number - 1000)), Some(expected));
+            assert_eq!(canonicalize_model_id(name), expected);
+        }
+        let stale = HashMap::from([("1437".to_owned(), "gemini-4-neon-high".to_owned())]);
+        let input = ModelResolutionInput {
+            raw_model_enum: Some("1437"),
+            response_model: Some("gemini-4-carbon"),
+            dynamic_enum_map: Some(&stale),
+            ..Default::default()
+        };
+        assert_eq!(resolve_model_info(input).model_id, "gemini-4-carbon-medium");
+        let conflict = ModelResolutionInput {
             raw_model_enum: Some("1427"),
+            response_model: Some("gemini-4-neon"),
+            ..Default::default()
+        };
+        assert_eq!(resolve_model_info(conflict).model_id, "gemini-4-neon");
+    }
+
+    #[test]
+    fn resolves_gemini_helium_enum_placeholder_and_aliases() {
+        for (raw_num, placeholder, expected) in [
+            (1556, "MODEL_PLACEHOLDER_M556", "gemini-4-helium-high"),
+            (1557, "MODEL_PLACEHOLDER_M557", "gemini-4-helium-medium"),
+            (1558, "MODEL_PLACEHOLDER_M558", "gemini-4-helium-low"),
+            (1559, "MODEL_PLACEHOLDER_M559", "gemini-4-helium-xhigh"),
+        ] {
+            assert!(is_builtin_enum_u64(raw_num));
+            assert_eq!(lookup_builtin_enum_model(&raw_num.to_string()), Some(expected));
+            assert_eq!(lookup_builtin_enum_model(placeholder), Some(expected));
+        }
+        assert_eq!(
+            canonicalize_model_id("gemini-helium-tiered-xhigh"),
+            "gemini-4-helium-xhigh"
+        );
+        assert_eq!(
+            canonicalize_model_id("gemini-helium-xhigh"),
+            "gemini-4-helium-xhigh"
+        );
+        assert_eq!(
+            canonicalize_model_id("gemini-helium-high"),
+            "gemini-4-helium-high"
+        );
+        assert_eq!(
+            canonicalize_model_id("gemini-helium-medium"),
+            "gemini-4-helium-medium"
+        );
+        assert_eq!(
+            canonicalize_model_id("gemini-helium-low"),
+            "gemini-4-helium-low"
+        );
+        assert_eq!(canonicalize_model_id("gemini-helium"), "gemini-4-helium-high");
+        assert_eq!(canonicalize_model_id("gemini-4-helium"), "gemini-4-helium-high");
+
+        let info = resolve_model_info(ModelResolutionInput {
+            raw_model_enum: Some("1556"),
             ..Default::default()
         });
-        assert_eq!(info.model_id, "gemini-4-carbon-high");
-        assert_eq!(info.display_name, "Gemini 4 Carbon (High)");
+        assert_eq!(info.model_id, "gemini-4-helium-high");
+        assert_eq!(info.display_name, "Gemini Helium (High)");
         assert_eq!(info.api_provider, "Google Gemini");
 
-        let mut dyn_map = HashMap::new();
-        dyn_map.insert(
-            "MODEL_PLACEHOLDER_M528".to_string(),
-            "gemini-4-hydrogen-xhigh".to_string(),
-        );
-        let dyn_resolved = resolve_model_info(ModelResolutionInput {
-            raw_model_enum: Some("1528"),
-            api_provider: Some("24"),
-            dynamic_enum_map: Some(&dyn_map),
+        let xhigh_info = resolve_model_info(ModelResolutionInput {
+            raw_model_enum: Some("1559"),
             ..Default::default()
         });
-        assert_eq!(dyn_resolved.model_id, "gemini-4-hydrogen-xhigh");
-        assert_eq!(dyn_resolved.display_name, "Gemini 4 Hydrogen (XHigh)");
+        assert_eq!(xhigh_info.model_id, "gemini-4-helium-xhigh");
+        assert_eq!(xhigh_info.display_name, "Gemini Helium (XHigh)");
     }
 }

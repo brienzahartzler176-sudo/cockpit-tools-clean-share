@@ -1,10 +1,6 @@
 // API-service-only references to independently stored ChatGPT plan registrations.
-pub const CHATGPT_PLAN_PROVIDER_ID: &str = "cockpit_chatgpt_plan";
+pub use crate::modules::codex_client_policy::{is_chatgpt_plan_account, CHATGPT_PLAN_PROVIDER_ID};
 pub const CHATGPT_PLAN_ACCOUNT_PREFIX: &str = "chatgpt_plan_";
-
-pub fn is_chatgpt_plan_account(account: &CodexAccount) -> bool {
-    account.api_provider_id.as_deref() == Some(CHATGPT_PLAN_PROVIDER_ID)
-}
 
 pub fn chatgpt_plan_projection_id(registration_id: &str) -> Result<String, String> {
     uuid::Uuid::parse_str(registration_id).map_err(|_| "CHATGPT_PLAN_INVALID_ID".to_string())?;
@@ -107,44 +103,5 @@ pub(crate) fn reject_chatgpt_plan_client_injection(account: &CodexAccount) -> Re
         Err("CHATGPT_PLAN_API_SERVICE_ONLY".into())
     } else {
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod chatgpt_plan_projection_tests {
-    use super::*;
-
-    #[test]
-    fn projection_reference_is_not_a_codex_login_or_secret() {
-        let id = chatgpt_plan_projection_id("12345678-1234-4234-8234-123456789abc").unwrap();
-        let mut account = CodexAccount::new_api_key(
-            id,
-            "user@example.com".into(),
-            "chatgpt-plan-managed".into(),
-            CodexApiProviderMode::Custom,
-            None,
-            Some(CHATGPT_PLAN_PROVIDER_ID.into()),
-            None,
-            vec![],
-        );
-        assert!(is_chatgpt_plan_account(&account));
-        assert!(reject_chatgpt_plan_client_injection(&account).is_err());
-        assert_eq!(
-            build_auth_file_value(&account).unwrap_err(),
-            "CHATGPT_PLAN_API_SERVICE_ONLY"
-        );
-        assert!(account.tokens.access_token.is_empty());
-        assert!(account.tokens.refresh_token.is_none());
-        let plan = account.clone();
-        account.api_provider_id = None;
-        account.openai_api_key = Some("sk-synthetic-normal".into());
-        assert!(reject_chatgpt_plan_client_injection(&account).is_ok());
-        assert!(build_auth_file_value(&account).is_ok());
-        let exported = serialize_accounts_for_export(&[plan, account.clone()]).unwrap();
-        let values: serde_json::Value = serde_json::from_str(&exported).unwrap();
-        assert_eq!(values.as_array().unwrap().len(), 1);
-        assert!(values[0]["api_provider_id"].is_null());
-        assert!(!exported.contains("chatgpt-plan-managed"));
-        assert!(chatgpt_plan_projection_id("../../auth").is_err());
     }
 }

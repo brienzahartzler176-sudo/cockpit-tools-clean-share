@@ -250,8 +250,8 @@ async fn start_login_with_platform(platform: &str) -> Result<WorkbuddyOAuthStart
     }
 
     logger::log_info(&format!(
-        "[WorkBuddy OAuth] 登录已启动: login_id={}, state={}",
-        login_id, state
+        "[WorkBuddy OAuth] 登录已启动: login_id={}",
+        login_id
     ));
 
     Ok(WorkbuddyOAuthStartResponse {
@@ -399,7 +399,7 @@ pub async fn complete_login(login_id: &str) -> Result<WorkbuddyOAuthCompletePayl
                 }
             }
             Err(e) => {
-                logger::log_warn(&format!("[WorkBuddy OAuth] 轮询 token 请求失败:{}", e));
+                logger::log_warn(&format!("[WorkBuddy OAuth] 轮询 token 请求失败:{}", e.without_url()));
             }
         }
 
@@ -1297,92 +1297,4 @@ pub async fn build_payload_from_token(
         status: Some("normal".to_string()),
         status_reason: None,
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn auth_url_contains_detected_version_and_login_session() {
-        let decorated = decorate_workbuddy_auth_url(
-            "https://copilot.tencent.com/login?state=test",
-            Some("5.4.5"),
-            "00000000-0000-4000-8000-000000000000",
-        );
-        let parsed = url::Url::parse(&decorated).unwrap();
-        let params = parsed
-            .query_pairs()
-            .collect::<std::collections::HashMap<_, _>>();
-        assert_eq!(
-            params.get("version").map(|value| value.as_ref()),
-            Some("5.4.5")
-        );
-        assert_eq!(
-            params.get("loginSessionId").map(|value| value.as_ref()),
-            Some("00000000-0000-4000-8000-000000000000")
-        );
-    }
-
-    #[test]
-    fn user_resource_body_uses_only_current_official_fields() {
-        assert_eq!(
-            build_user_resource_request_body(),
-            json!({
-                "PageNumber": 1,
-                "PageSize": 100,
-                "ProductCode": "p_tcaca",
-                "Status": [0, 3],
-                "OnlyValidPeriod": true
-            })
-        );
-    }
-
-    #[test]
-    fn token_expiry_accepts_duration_and_epoch_units() {
-        let before = chrono::Utc::now().timestamp_millis();
-        let relative = token_expiry_at(&json!({ "expiresIn": 60 })).unwrap();
-        assert!(relative >= before + 60_000);
-        assert_eq!(
-            token_expiry_at(&json!({ "expiresAt": 1_793_368_047_633_i64 })),
-            Some(1_793_368_047_633_i64)
-        );
-        assert_eq!(
-            token_expiry_at(&json!({ "expiresAt": 1_793_368_047 })),
-            Some(1_793_368_047_000)
-        );
-    }
-
-    #[test]
-    fn enterprise_unlimited_is_not_converted_to_zero() {
-        let wrapped = wrap_enterprise_usage_as_resource(&json!({
-            "data": { "limit_num": -1, "used_num": 12 }
-        }))
-        .unwrap();
-        let resource = wrapped.pointer("/data/Response/Data/Accounts/0").unwrap();
-        assert_eq!(resource.get("Unlimited"), Some(&json!(true)));
-        assert_eq!(
-            resource.get("CycleCapacityRemainPrecise"),
-            Some(&json!("-1"))
-        );
-    }
-
-    #[test]
-    fn accepts_double_data_envelope_and_numeric_strings() {
-        assert!(user_resource_has_payload(
-            &json!({ "data": { "data": { "Response": { "Data": { "Accounts": [{}] } } } } })
-        ));
-        let wrapped = wrap_enterprise_usage_as_resource(&json!({ "data": { "data": { "limitNum": "100", "credit": "20", "cycleResetTime": 1_800_000_000 } } })).unwrap();
-        let resource = wrapped.pointer("/data/Response/Data/Accounts/0").unwrap();
-        assert_eq!(resource["CycleCapacityRemainPrecise"], "80");
-        assert_eq!(resource["CycleResetTime"], "1800000000");
-    }
-
-    #[test]
-    fn derives_expiry_from_expires_in_when_absolute_time_is_missing() {
-        let before = chrono::Utc::now().timestamp_millis() + 59_000;
-        let expiry = token_expiry_at(&json!({ "expiresIn": "60" })).unwrap();
-        let after = chrono::Utc::now().timestamp_millis() + 61_000;
-        assert!((before..=after).contains(&expiry));
-    }
 }

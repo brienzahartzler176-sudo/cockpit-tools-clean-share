@@ -1,5 +1,7 @@
+import { containsWithScrollbar } from '../utils/scrollbarContainment';
 import { resolveCodexAccountReferenceDisplayName } from "../utils/codexAccountDisplayName";
-import { useEffect, useState } from "react";
+import { getCodexAccountPlanPresentation, getSnapshotPlanBadge, platformPlanBadgeClasses } from "../presentation/platformPlanBadge";
+import { useEffect, useMemo, useState } from "react";
 import { useDurableUiSetting } from "../hooks/useDurableUiSetting";
 import { previewDurableUiSetting, readDurableUiSetting } from "../utils/durableUiSettings";
 import { CodexOutputSpeed } from "../components/codex/CodexOutputSpeed";
@@ -9,7 +11,7 @@ import { SingleSelectDropdown } from "../components/SingleSelectDropdown";
 import { PaginationControls } from "../components/PaginationControls";
 import { CodexRequestProxyLabel } from "../components/codex/CodexRequestProxyLabel";
 import { CodexRequestDetailModal } from "../components/codex/CodexRequestDetailModal";
-import { authorizationFallbackReasonKey, authorizationFallbackSummaryKey, hasRequestFirstResponse, recordedServiceTierAdaptation, requestAuthorizationRouteKey, requestedServiceTierLabelKey } from "../utils/codexRequestDiagnostics";
+import { requestUsageStatus, authorizationFallbackReasonKey, authorizationFallbackSummaryKey, hasRequestFirstResponse, recordedReasoningLabel, recordedServiceTierAdaptation, requestAuthorizationRouteKey, requestedServiceTierLabelKey } from "../utils/codexRequestDiagnostics";
 import { resolveCodexApiServiceLogModelPair } from "../utils/codexApiServiceLogModel";
 import type { CodexLocalAccessUsageEvent } from "../types/codexLocalAccess";
 import type { RequestLogKindFilter, RequestLogStatusFilter } from "./CodexApiServicePage";
@@ -33,6 +35,10 @@ const LOG_COLUMNS = [
   { id: "requestId", width: 155 },
 ] as const;
 type LogColumn = typeof LOG_COLUMNS[number]["id"];
+// Two token readings per line leave space for account and source in desktop windows.
+const SERVICE_LOG_WIDTHS: Partial<Record<LogColumn, number>> = {
+  time: 116, model: 155, result: 112, source: 136, account: 155, tokens: 224, cost: 100, performance: 148,
+};
 const DEFAULT_LOG_COLUMNS: LogColumn[] = LOG_COLUMNS
   .filter(({ id }) => id !== "proxy" && id !== "requestId")
   .map(({ id }) => id);
@@ -51,6 +57,7 @@ function readLogColumns(raw: string | null): LogColumn[] {
 }
 
 type Props = Pick<CodexApiServiceViewProps,
+  "localAccessAccounts" |
   "accountDisplayNames" |
   "openTimeoutSettings" |
   "cleanRequestLogErrorDetail" |
@@ -109,7 +116,7 @@ type Props = Pick<CodexApiServiceViewProps,
   "setRequestLogStatusFilter" |
   "t" |
   "truncateRequestLogErrorDetail"
->;
+> & { onOpenRouting: () => void };
 
 export function CodexApiRequestLogs(props: Props) {
   const {
@@ -171,6 +178,22 @@ export function CodexApiRequestLogs(props: Props) {
     t,
     truncateRequestLogErrorDetail
   } = props;
+  const accountIndex = useMemo(() => new Map(props.localAccessAccounts.map(account => [account.id, account])), [props.localAccessAccounts]);
+
+  function logAccount(accountId: string, label: string) {
+    const identity = <span className="codex-request-log-truncate" title={label}>{label}</span>;
+    if (!accountIndex || !accountId) return identity;
+    const live = accountIndex.get(accountId);
+    // Usage records do not snapshot a plan. Only an exact current ID can supply a live badge.
+    const plan = live ? getCodexAccountPlanPresentation(live, t) : getSnapshotPlanBadge('codex', accountId, undefined, t);
+    return <div className="workspace-log-account">
+      {identity}
+      <span className={platformPlanBadgeClasses('codex', plan.className)}
+        title={t('workspaceUi.currentPlan') + ' · ' + (live ? plan.label : t('common.unknown'))}>
+        {plan.label}
+      </span>
+    </div>;
+  }
   const sourceLabels = {
     all: t("codex.apiService.logs.allSources"),
     local: t("codex.apiService.logs.sourceLocal"),
@@ -189,7 +212,7 @@ export function CodexApiRequestLogs(props: Props) {
   const activeAdvancedFilterCount = [
     (requestLogSessionQuery ?? "").trim(),
     (requestLogApiKeyQuery ?? "").trim(),
-    (requestLogInstanceQuery ?? "").trim(),
+    requestLogInstanceQuery === "all" ? "" : (requestLogInstanceQuery ?? "").trim(),
     requestLogSourceKind && requestLogSourceKind !== "all" ? requestLogSourceKind : "",
     (requestLogPeerIp ?? "").trim(),
     (requestLogErrorQuery ?? "").trim(),
@@ -205,7 +228,10 @@ export function CodexApiRequestLogs(props: Props) {
   const columnVisible = (column: LogColumn) => visibleColumns.includes(column);
   const columnRequired = (column: LogColumn) => (column === "model" || column === "result") &&
     columnVisible(column) && !columnVisible(column === "model" ? "result" : "model");
-  const activeColumns = LOG_COLUMNS.filter(({ id }) => columnVisible(id));
+  const actionWidth = 84;
+  const activeColumns = LOG_COLUMNS.filter(({ id }) => columnVisible(id)).map(({ id, width }) => ({
+    id, width: SERVICE_LOG_WIDTHS[id] ?? width,
+  }));
   const toggleColumn = (column: LogColumn) => {
     const current = readLogColumns(readDurableUiSetting(LOG_COLUMNS_STORAGE_KEY));
     if ((column === "model" || column === "result") && current.includes(column) &&
@@ -416,7 +442,7 @@ export function CodexApiRequestLogs(props: Props) {
                   <div
                     className="codex-request-log-column-picker"
                     onBlur={(event) => {
-                      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setColumnSettingsOpen(false);
+                      if (!containsWithScrollbar(event.currentTarget, event.relatedTarget as Node | null)) setColumnSettingsOpen(false);
                     }}
                     onKeyDown={(event) => {
                       if (event.key === "Escape") {
@@ -456,16 +482,21 @@ export function CodexApiRequestLogs(props: Props) {
                     </div>
                   )}
                   {requestLogEvents.length > 0 && <div className="codex-request-log-scroll" tabIndex={0} role="region" aria-label={t("codex.localAccess.requestLogTitle")} aria-busy={requestLogLoading}>
-                    <table className="codex-request-log-table" style={{ minWidth: activeColumns.reduce((width, column) => width + column.width, 120) }}>
+                    <table className="codex-request-log-table" style={{ minWidth: activeColumns.reduce((width, column) => width + column.width, actionWidth) }}>
                       <colgroup>
                         {activeColumns.map(({ id, width }) => <col key={id} style={{ width }} />)}
-                        <col style={{ width: 120 }} />
+                        <col style={{ width: actionWidth }} />
                       </colgroup>
                       <thead><tr>
                         {activeColumns.map(({ id }) => <th key={id} scope="col" title={t(`codex.apiService.logs.columns.${id}`)} className={id === "cost" ? "numeric" : undefined}>{t(`codex.apiService.logs.columns.${id}`)}</th>)}
                         <th scope="col" className="codex-request-log-actions" title={t("codex.apiService.logs.columns.actions")}>{t("codex.apiService.logs.columns.actions")}</th>
                       </tr></thead>
                       <tbody>{requestLogEvents.map((event, index) => {
+                        const acp = event.tokenBreakdown?.acp;
+                        const contextUsage = acp?.context_used != null
+                          ? [acp.context_used, acp.context_window].filter((n): n is number => n != null).map(formatCompactNumber).join(" / ")
+                          : null;
+                        const usageStatus = requestUsageStatus(event);
                         const fullErrorDetail = cleanRequestLogErrorDetail(event.errorMessage);
                         const fallbackSummaryKey = authorizationFallbackSummaryKey(event.authorizationFallback);
                         const fallbackAccount = event.authorizationFallback ? maskAccountText(resolveCodexAccountReferenceDisplayName(event.authorizationFallback.fromAccountId, null, accountDisplayNames, t("common.apiKeyAccount"))) : "";
@@ -475,7 +506,7 @@ export function CodexApiRequestLogs(props: Props) {
                         const adaptation = recordedServiceTierAdaptation(event.serviceTierAdaptation);
                         const originalTier = adaptation?.requestedTier ?? event.requestedServiceTier?.trim() ?? "";
                         const originalTierKey = requestedServiceTierLabelKey(originalTier);
-                        const requestedTier = originalTier.toLowerCase();
+                        const requestedTier = (adaptation?.sentTier ?? originalTier).toLowerCase();
                         const speed = ["priority", "fast"].includes(requestedTier) ? "fast"
                           : requestedTier === "ultrafast" ? "ultrafast"
                           : ["standard", "default"].includes(requestedTier) ? "standard" : null;
@@ -488,6 +519,7 @@ export function CodexApiRequestLogs(props: Props) {
                           ? `${sourceLabels[event.connectionSource.kind]} · ${event.connectionSource.peerIp}`
                           : sourceLabels.unknown;
                         const instanceLabel = resolveClientInstanceLabel(event.clientInstanceId, codexInstances, t);
+                        const reasoning = event.reasoningEffort && recordedReasoningLabel(event.reasoningEffort, t);
                         return <tr key={`${event.timestamp}-${event.requestId || event.apiKeyId}-${index}`}>
                           {columnVisible("time") && <td><span className="codex-request-log-time">{formatDateTime(event.timestamp)}</span></td>}
                           {columnVisible("model") && <td>
@@ -496,10 +528,10 @@ export function CodexApiRequestLogs(props: Props) {
                               {upstreamModel && <span className="codex-request-log-truncate codex-request-log-upstream" title={`${t("codex.apiService.logs.upstreamModel", "实际模型")}: ${upstreamModel}`}>↳ {upstreamModel}</span>}
                               <div className="codex-request-log-tags">
                                 <span className="codex-api-service-pill muted">{requestKindLabel(event.requestKind, t)}</span>
-                                {event.reasoningEffort && <span className="codex-api-service-pill muted" title={t("codex.apiService.logs.reasoningEffort", "思考强度")}>{event.reasoningEffort}</span>}
-                                {adaptation ? <span className="codex-request-log-speed standard adjusted" title={t("codex.apiService.logs.officialDefaultSpeed")}>
+                                {reasoning && <span className="codex-api-service-pill muted" title={t("codex.apiService.logs.reasoningEffort") + " · " + reasoning}>{reasoning}</span>}
+                                {adaptation?.reason === 'official_default_only' ? <span className="codex-request-log-speed standard adjusted" title={t("codex.apiService.logs.officialDefaultSpeed")}>
                                   {t("codex.apiService.logs.speedAdjusted", { tier: originalTierKey ? t(originalTierKey) : originalTier })}
-                                </span> : speed && <span className={`codex-request-log-speed ${speed}`} title={t("codex.apiService.logs.requestedTier", { tier: t(`codex.speed.${speed}`) })}>
+                                </span> : speed && <span className={`codex-request-log-speed ${speed}`} title={t(adaptation ? "codex.apiService.logs.sentTier" : "codex.apiService.logs.requestedTier", { tier: t(`codex.speed.${speed}`) })}>
                                   {speed !== "standard" && <Zap size={12} aria-hidden="true" />}
                                   {t(`codex.speed.${speed}`)}
                                 </span>}
@@ -514,20 +546,38 @@ export function CodexApiRequestLogs(props: Props) {
                               {(event.errorCategory || errorDetail) && <span className="codex-request-log-truncate codex-request-log-error" title={fullErrorDetail || event.errorCategory}>{event.errorCategory || errorDetail}</span>}
                             </div>
                           </td>}
-                          {columnVisible("source") && <td><div className="codex-request-log-stack">
-                            <span className="codex-request-log-truncate" title={connectionLabel}><span className="codex-request-log-label">{t("codex.apiService.logs.connectionSource")}</span> {connectionLabel}</span>
-                            <span className="codex-request-log-truncate" title={`${t("codex.apiService.logs.apiKeyFilter", "API Key")}: ${apiKeyLabel}`}><span className="codex-request-log-label">{t("codex.apiService.logs.apiKeyFilter", "API Key")}</span> {apiKeyLabel}</span>
-                            <span className="codex-request-log-truncate" title={event.clientInstanceId ? `${instanceLabel} (${event.clientInstanceId})` : instanceLabel}><span className="codex-request-log-label">{t("codex.apiService.logs.instanceFilter", "Instance")}</span> {instanceLabel}</span>
-                            <span className="codex-request-log-truncate" title={t(requestAuthorizationRouteKey(event.accountId, event.authorizationRoute))}><span className="codex-request-log-label">{t("codex.requestDiagnostics.authorizationRoute")}</span> {t(requestAuthorizationRouteKey(event.accountId, event.authorizationRoute))}</span>
-                          </div></td>}
-                          {columnVisible("account") && <td><span className="codex-request-log-truncate" title={maskedAccount}>{maskedAccount}</span></td>}
+                          {columnVisible("source") && <td>{(
+                            <details className="workspace-log-source">
+                              <summary title={[apiKeyLabel, instanceLabel, connectionLabel].join(' · ')}>
+                                <span className="workspace-truncate">{apiKeyLabel}</span>
+                                <span className="workspace-truncate" title={event.clientInstanceId || instanceLabel}>{instanceLabel}</span>
+                              </summary>
+                              <span>{t('codex.apiService.logs.connectionSource')} · {connectionLabel}</span>
+                              <span>{t('codex.requestDiagnostics.authorizationRoute')} · {t(requestAuthorizationRouteKey(event.accountId, event.authorizationRoute))}</span>
+                            </details>
+                          )}</td>}
+                          {columnVisible("account") && <td>{logAccount(event.accountId, maskedAccount)}</td>}
                           {columnVisible("tokens") && <td><div className="codex-request-log-token-grid">
-                            {([["tokenInput", event.inputTokens], ["tokenOutput", event.outputTokens], ["tokenCache", event.cachedTokens], ["tokenTotal", event.totalTokens]] as const).map(([key, count]) => <span key={key} className={key === "tokenTotal" ? "codex-request-log-token-total" : undefined}>
+                            {usageStatus ? (
+                              <span className="codex-request-log-truncate" title={t(usageStatus)}>{t(usageStatus)}</span>
+                            ) : ([["tokenInput", event.inputTokens], ["tokenOutput", event.outputTokens], ["tokenCache", event.cachedTokens], ["tokenTotal", event.totalTokens]] as const).map(([key, count]) => <span key={key} className={key === "tokenTotal" ? "codex-request-log-token-total" : undefined}>
                               <span className="codex-request-log-label" title={t(`codex.apiService.logs.${key}`)}>{t(`codex.apiService.logs.${key}`)}</span><span className="codex-request-log-token-value" title={String(count)}>{formatCompactNumber(count)}</span>
                             </span>)}
+                            {contextUsage && (
+                              <span title={[acp?.context_used, acp?.context_window].filter((n) => n != null).join(" / ")}>
+                                <span className="codex-request-log-label" title={t("codex.apiService.logs.acpContext")}>{t("codex.apiService.logs.acpContext")}</span>
+                                <span className="codex-request-log-token-value">{contextUsage}</span>
+                              </span>
+                            )}
+                            {acp?.credits != null && (
+                              <span title={String(acp.credits)}>
+                                <span className="codex-request-log-label" title={t("codex.apiService.logs.acpCredits")}>{t("codex.apiService.logs.acpCredits")}</span>
+                                <span className="codex-request-log-token-value">{acp.credits.toLocaleString(undefined, { maximumFractionDigits: 6 })}</span>
+                              </span>
+                            )}
                             {event.inputTextCharacters != null && (
                               <span title={t("codex.apiService.logs.inputTextCharactersHint")}>
-                                <span className="codex-request-log-label">{t("codex.apiService.logs.inputTextCharacters")}</span>
+                                <span className="codex-request-log-label" title={t("codex.apiService.logs.inputTextCharacters")}>{t("codex.apiService.logs.inputTextCharacters")}</span>
                                 <span className="codex-request-log-token-value">{event.inputTextCharacters.toLocaleString()}</span>
                               </span>
                             )}
@@ -538,7 +588,9 @@ export function CodexApiRequestLogs(props: Props) {
                               </span>
                             )}
                           </div></td>}
-                          {columnVisible("cost") && <td className="numeric">{formatUsdCost(event.estimatedCostUsd)}</td>}
+                          {columnVisible("cost") && <td className="numeric">{acp?.cost
+                            ? <span className="codex-request-log-truncate" title={String(acp.cost.amount) + " " + acp.cost.currency}>{acp.cost.amount.toLocaleString(undefined, { maximumFractionDigits: 6 })} {acp.cost.currency}</span>
+                            : usageStatus && !event.estimatedCostUsd ? "—" : formatUsdCost(event.estimatedCostUsd)}</td>}
                           {columnVisible("performance") && <td><div className="codex-request-log-stack codex-request-log-performance">
                             <span title={t("codex.requestDiagnostics.firstResponseHint")}><span className="codex-request-log-label" title={t("codex.requestDiagnostics.firstResponse")}>{t("codex.requestDiagnostics.firstResponse")}</span><span>{hasRequestFirstResponse(event.firstResponseMs) ? formatLatencyMs(event.firstResponseMs) : "—"}</span></span>
                             <span><span className="codex-request-log-label" title={t("codex.requestDiagnostics.totalLatency")}>{t("codex.requestDiagnostics.totalLatency")}</span><span>{formatLatencyMs(event.latencyMs)}</span></span>
@@ -584,7 +636,7 @@ export function CodexApiRequestLogs(props: Props) {
                     )
                   }
                 />
-                {selectedRequest && <CodexRequestDetailModal onOpenTimeoutSettings={(field) => { setSelectedRequest(null); props.openTimeoutSettings(field); }} accountDisplayNames={accountDisplayNames} event={selectedRequest} maskAccountText={maskAccountText} onClose={() => setSelectedRequest(null)} />}
+                {selectedRequest && <CodexRequestDetailModal onOpenRouting={() => { setSelectedRequest(null); props.onOpenRouting(); }} accounts={props.localAccessAccounts} onOpenTimeoutSettings={(field) => { setSelectedRequest(null); props.openTimeoutSettings(field); }} accountDisplayNames={accountDisplayNames} event={selectedRequest} maskAccountText={maskAccountText} onClose={() => setSelectedRequest(null)} />}
               </>
   );
 }

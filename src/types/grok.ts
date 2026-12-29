@@ -41,7 +41,7 @@ export interface GrokQuota {
  * Sanitized account DTO returned to the UI. OAuth credentials remain in the
  * Rust backend; `access_token` is always empty for shared-view compatibility.
  */
-export type GrokAuthMode = "oauth" | "api_key";
+export type GrokAuthMode = "oauth" | "cursor" | "api_key";
 
 export interface GrokAccount {
   id: string;
@@ -226,9 +226,10 @@ export function getGrokPlanRawValue(account: GrokAccount): string | null {
   );
 }
 
-export function getGrokPlanBadgeClass(planBadge: string, account: GrokAccount): string {
-  if (isGrokApiKeyAccount(account) || planBadge === "API_KEY") return "pro";
-  return !getGrokPlanRawValue(account) || planBadge === "Free" || planBadge === "--" ? "free" : "pro";
+export function getGrokPlanBadgeClass(planBadge: string, account?: GrokAccount): string {
+  if ((account && isGrokApiKeyAccount(account)) || planBadge === "API_KEY") return "pro";
+  const raw = account ? getGrokPlanRawValue(account) : planBadge;
+  return !raw || planBadge === "Free" || planBadge === "--" ? "free" : "pro";
 }
 
 /** The empty tier is rendered with the platform's localized unknown label. */
@@ -368,7 +369,7 @@ export function getGrokQuotaSummaryItems(
     items.push({
       key: "weekly",
       label: quota.isUnifiedBillingUser === true
-        ? t("grok.quota.sharedPool", "共享额度")
+        ? t("common.apiBudget.sharedPool", "共享额度")
         : /monthly/i.test(quota.periodType || "")
           ? t("grok.quota.monthly", "每月用量")
           : t("grok.quota.weekly", "每周用量"),

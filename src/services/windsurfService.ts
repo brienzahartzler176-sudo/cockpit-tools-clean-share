@@ -1,15 +1,6 @@
+import { accountExporter } from './accountExport';
 import { invoke } from '@tauri-apps/api/core';
 import { WindsurfAccount } from '../types/windsurf';
-
-export interface WindsurfOAuthLoginStartResponse {
-  loginId: string;
-  userCode: string;
-  verificationUri: string;
-  verificationUriComplete?: string | null;
-  expiresIn: number;
-  intervalSeconds: number;
-  callbackUrl?: string | null;
-}
 
 export interface WindsurfPasswordCredentialInput {
   email: string;
@@ -56,9 +47,7 @@ export async function importWindsurfFromLocal(): Promise<WindsurfAccount[]> {
 }
 
 /** 导出 Windsurf 账号 */
-export async function exportWindsurfAccounts(accountIds: string[]): Promise<string> {
-  return await invoke('export_windsurf_accounts', { accountIds });
-}
+export const exportWindsurfAccounts = accountExporter('export_windsurf_accounts');
 
 /** 刷新单个账号 token/usage */
 export async function refreshWindsurfToken(accountId: string): Promise<WindsurfAccount> {
@@ -70,27 +59,9 @@ export async function refreshAllWindsurfTokens(): Promise<number> {
   return await invoke('refresh_all_windsurf_tokens');
 }
 
-/** Windsurf OAuth：开始登录（浏览器授权 + 本地回调） */
-export async function startWindsurfOAuthLogin(): Promise<WindsurfOAuthLoginStartResponse> {
-  return await invoke('windsurf_oauth_login_start');
-}
-
-/** Windsurf OAuth：完成登录（等待本地回调，直到成功/失败/超时） */
-export async function completeWindsurfOAuthLogin(loginId: string): Promise<WindsurfAccount> {
-  return await invoke('windsurf_oauth_login_complete', { loginId });
-}
-
-/** Windsurf OAuth：取消登录 */
-export async function cancelWindsurfOAuthLogin(loginId?: string): Promise<void> {
-  return await invoke('windsurf_oauth_login_cancel', { loginId: loginId ?? null });
-}
-
-/** Windsurf OAuth：手动提交回调链接 */
-export async function submitWindsurfOAuthCallbackUrl(
-  loginId: string,
-  callbackUrl: string,
-): Promise<void> {
-  return await invoke('windsurf_oauth_submit_callback_url', { loginId, callbackUrl });
+/** 通过 Devin 浏览器授权码添加账号 */
+export async function addWindsurfAccountWithDevinCode(code: string): Promise<string> {
+  return await invoke('add_windsurf_account_with_devin_code', { code });
 }
 
 /** 通过 Windsurf access token 添加账号 */

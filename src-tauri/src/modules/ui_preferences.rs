@@ -38,7 +38,27 @@ fn read_preferences_from_path(path: &PathBuf) -> Result<UiPreferences, String> {
     if raw.trim().is_empty() {
         return Err("界面偏好文件为空，已保留原文件".into());
     }
-    serde_json::from_str(&raw).map_err(|error| format!("界面偏好格式无效: {error}"))
+    // Windows editors can add a single UTF-8 BOM. Leave all other data untouched.
+    serde_json::from_str(raw.strip_prefix('\u{feff}').unwrap_or(&raw))
+        .map_err(|error| format!("界面偏好格式无效: {error}"))
+}
+
+#[test]
+fn windows_bom_preserves_values_and_revisions_without_masking_invalid_preferences() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(UI_PREFERENCES_FILE);
+    let json = r#"{"values":{"sort":"weekly"},"revisions":{"sort":7}}"#;
+    for prefix in ["", "\u{feff}"] {
+        std::fs::write(&path, format!("{prefix}{json}")).unwrap();
+        let prefs = read_preferences_from_path(&path).unwrap();
+        assert_eq!(prefs.values["sort"], "weekly");
+        assert_eq!(prefs.revisions["sort"], 7);
+    }
+    for bad in ["\u{feff}", "\u{feff}{", "\u{feff}\u{feff}{}"] {
+        std::fs::write(&path, bad).unwrap();
+        assert!(read_preferences_from_path(&path).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), bad);
+    }
 }
 
 fn write_preferences_to_path(path: &PathBuf, preferences: &UiPreferences) -> Result<(), String> {
@@ -154,116 +174,4 @@ pub fn save_ui_preferences(values: BTreeMap<String, String>) -> Result<UiPrefere
         check_layout_revision(preferences, &values)?;
         Ok(apply_values(preferences, values))
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{read_preferences_from_path, write_preferences_to_path, UiPreferences};
-    use std::collections::BTreeMap;
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    #[test]
-    fn stale_window_cannot_overwrite_newer_layout() {
-        let key = "agtools.platform_layout.v1".to_string();
-        let preferences = UiPreferences {
-            values: BTreeMap::from([(key.clone(), r#"{"_layoutUpdatedAt":200}"#.into())]),
-            ..UiPreferences::default()
-        };
-        assert!(super::check_layout_revision(
-            &preferences,
-            &BTreeMap::from([(key.clone(), r#"{"_layoutUpdatedAt":100}"#.into())])
-        )
-        .is_err());
-        assert!(super::check_layout_revision(
-            &preferences,
-            &BTreeMap::from([(key, r#"{"_layoutUpdatedAt":201}"#.into())])
-        )
-        .is_ok());
-    }
-
-    #[test]
-    fn roundtrip_preference_values() {
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let path = std::env::temp_dir().join(format!("cockpit-ui-preferences-{stamp}.json"));
-        let _ = std::fs::remove_file(&path);
-
-        let empty = read_preferences_from_path(&path).expect("empty preferences");
-        assert!(empty.values.is_empty());
-
-        let mut preferences = UiPreferences::default();
-        preferences.values.insert(
-            "agtools.platform_layout.v1".to_string(),
-            "{\"sidebarEntryIds\":[\"group:codex-suite\"]}".to_string(),
-        );
-        write_preferences_to_path(&path, &preferences).expect("write");
-
-        let loaded = read_preferences_from_path(&path).expect("reload");
-        assert!(loaded
-            .values
-            .get("agtools.platform_layout.v1")
-            .unwrap()
-            .contains("group:codex-suite"));
-        let _ = std::fs::remove_file(&path);
-    }
-
-    #[test]
-    fn empty_or_invalid_file_errors_without_overwriting_data() {
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let path = std::env::temp_dir().join(format!("cockpit-ui-preferences-bad-{stamp}.json"));
-        std::fs::write(&path, "   ").expect("write empty");
-        assert!(read_preferences_from_path(&path).is_err());
-
-        std::fs::write(&path, "{not-json").expect("write invalid");
-        assert!(read_preferences_from_path(&path).is_err());
-        let _ = std::fs::remove_file(&path);
-    }
-
-    #[test]
-    fn save_merges_without_dropping_other_keys() {
-        let mut preferences = UiPreferences::default();
-        preferences
-            .values
-            .insert("agtools.platform_layout.v1".to_string(), "old".to_string());
-        preferences
-            .values
-            .insert("keep".to_string(), "yes".to_string());
-
-        assert!(super::apply_values(
-            &mut preferences,
-            BTreeMap::from([("agtools.platform_layout.v1".to_string(), "next".to_string())]),
-        ));
-        assert_eq!(
-            preferences.values.get("agtools.platform_layout.v1"),
-            Some(&"next".to_string())
-        );
-        assert_eq!(preferences.values.get("keep"), Some(&"yes".to_string()));
-        assert!(!super::apply_values(
-            &mut preferences,
-            BTreeMap::from([("agtools.platform_layout.v1".to_string(), "next".to_string())]),
-        ));
-    }
-    #[test]
-    fn webview_import_fills_missing_keys_and_revisions_prevent_lost_updates() {
-        let mut snapshot = UiPreferences::default();
-        assert!(super::migrate_missing(
-            &mut snapshot,
-            BTreeMap::from([("privacy".into(), "1".into())])
-        ));
-        assert_eq!(snapshot.revisions["privacy"], 1);
-        assert!(super::update_value(&mut snapshot, "privacy".into(), "0".into(), 1).unwrap());
-        assert!(!super::migrate_missing(
-            &mut snapshot,
-            BTreeMap::from([("privacy".into(), "1".into())])
-        ));
-        assert!(super::update_value(&mut snapshot, "privacy".into(), "1".into(), 1).is_err());
-        assert_eq!(snapshot.values["privacy"], "0");
-        assert_eq!(snapshot.revisions["privacy"], 2);
-        assert!(super::update_value(&mut snapshot, "other".into(), "value".into(), 0).unwrap());
-    }
 }

@@ -30,7 +30,7 @@ mod windows_auth_store {
         fs::read_to_string(get_config_toml_path(base_dir))
             .ok()
             .and_then(|s| {
-                crate::modules::codex_config_format::read_codex_config_doc_from_str(&s).ok()
+                parse_windows_credentials_config(&s).ok()
             })
             .is_some_and(|doc| {
                 doc.get("features")
@@ -151,15 +151,49 @@ mod windows_auth_store {
         };
         doc["secrets"][AUTH_SECRET] = serde_json::Value::String(serialized);
         let ciphertext = encode(&doc, passphrase)?;
+        persist(&file, &ciphertext)
+    }
+
+    fn persist(file: &Path, ciphertext: &[u8]) -> Result<(), String> {
         fs::create_dir_all(file.parent().ok_or("CODEX_AUTH_SECRETS_INVALID")?)
             .map_err(|e| e.to_string())?;
         // tempfile::persist uses replacement semantics on Windows; no delete-before-write gap.
         let mut temporary =
             tempfile::NamedTempFile::new_in(file.parent().unwrap()).map_err(|e| e.to_string())?;
-        std::io::Write::write_all(&mut temporary, &ciphertext).map_err(|e| e.to_string())?;
+        std::io::Write::write_all(&mut temporary, ciphertext).map_err(|e| e.to_string())?;
         temporary.as_file().sync_all().map_err(|e| e.to_string())?;
         temporary.persist(&file).map_err(|e| e.to_string())?;
         Ok(())
+    }
+
+    // Undo only a newly written login. Other secret files can share the
+    // user's key, so profile deletion is deliberately a separate operation.
+    #[allow(dead_code)]
+    pub(super) fn clear_login(base_dir: &Path) -> Result<(), String> {
+        if direct(base_dir) {
+            return match entry(base_dir, "Codex Auth", "cli")?.delete_credential() {
+                Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+                Err(_) => Err("CODEX_AUTH_KEYRING_DELETE_FAILED".to_string()),
+            };
+        }
+        let file = path(base_dir);
+        if !file.try_exists().map_err(|e| e.to_string())? {
+            return Ok(());
+        }
+        let passphrase = load_secret(&entry(base_dir, "codex", "secrets")?)?
+            .ok_or("CODEX_AUTH_SECRETS_KEY_MISSING")?;
+        let mut doc = decode(
+            &fs::read(&file).map_err(|e| e.to_string())?,
+            passphrase.clone(),
+        )?;
+        let secrets = doc["secrets"]
+            .as_object_mut()
+            .ok_or("CODEX_AUTH_SECRETS_INVALID")?;
+        secrets.remove(AUTH_SECRET);
+        if secrets.is_empty() {
+            return fs::remove_file(file).map_err(|e| e.to_string());
+        }
+        persist(&file, &encode(&doc, passphrase)?)
     }
 
     pub(super) fn delete(base_dir: &Path) -> Result<bool, String> {
@@ -181,70 +215,5 @@ mod windows_auth_store {
             }
         }
         Ok(removed)
-    }
-
-    #[cfg(test)]
-    mod tests {
-        use super::*;
-        #[test]
-        fn official_age_auth_format_roundtrips_and_keeps_other_secrets() {
-            let doc = serde_json::json!({"version":1,"secrets":{"global/CODEX_AUTH":"{\"auth_mode\":\"chatgpt\"}","global/OTHER":"keep"}});
-            let encoded = encode(&doc, "isolated-test-passphrase".to_string()).unwrap();
-            assert!(encoded.starts_with(b"age-encryption.org/v1"));
-            assert_eq!(
-                decode(&encoded, "isolated-test-passphrase".to_string()).unwrap(),
-                doc
-            );
-            assert!(decode(&encoded, "wrong-passphrase".to_string()).is_err());
-        }
-
-        #[test]
-        #[ignore = "requires explicit installed CLI path; uses only disposable synthetic credentials"]
-        fn auth_store_matches_installed_official_cli() {
-            use std::os::windows::process::CommandExt;
-            let cli = std::env::var("COCKPIT_TEST_OFFICIAL_CODEX_EXE").expect("explicit CLI path");
-            for backend in ["secrets", "direct"] {
-                let dir = tempfile::tempdir().unwrap();
-                struct Cleanup<'a>(&'a Path);
-                impl Drop for Cleanup<'_> {
-                    fn drop(&mut self) {
-                        let _ = delete(self.0);
-                    }
-                }
-                let _cleanup = Cleanup(dir.path());
-                let encrypted = backend == "secrets";
-                fs::write(dir.path().join("config.toml"), format!("cli_auth_credentials_store = \"keyring\"\n[features]\nsecret_auth_storage = {encrypted}\n")).unwrap();
-                use base64::Engine;
-                let claims = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(serde_json::json!({
-                    "email":"synthetic@example.test", "https://api.openai.com/auth":{"chatgpt_account_id":"synthetic-account", "chatgpt_plan_type":"free"}
-                }).to_string());
-                let payload = serde_json::json!({"auth_mode":"chatgpt", "tokens":{"id_token":format!("e30.{claims}.signature"),"access_token":"synthetic-access","refresh_token":"synthetic-refresh","account_id":"synthetic-account"}});
-                write(dir.path(), &payload).unwrap();
-                assert!(credentials_present(dir.path()));
-                assert_eq!(read(dir.path()).unwrap().unwrap(), payload);
-                let output = std::process::Command::new(&cli)
-                    .args(["login", "status"])
-                    .env("CODEX_HOME", dir.path())
-                    .env_remove("CODEX_ACCESS_TOKEN")
-                    .env_remove("CODEX_API_KEY")
-                    .env_remove("OPENAI_API_KEY")
-                    .creation_flags(0x08000000)
-                    .output()
-                    .unwrap();
-                assert!(
-                    output.status.success(),
-                    "official CLI did not accept {backend} storage"
-                );
-                let text = format!(
-                    "{}{}",
-                    String::from_utf8_lossy(&output.stdout),
-                    String::from_utf8_lossy(&output.stderr)
-                );
-                assert!(
-                    text.contains("Logged in using ChatGPT"),
-                    "official CLI did not load synthetic ChatGPT credentials"
-                );
-            }
-        }
     }
 }

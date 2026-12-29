@@ -1,3 +1,15 @@
+import { AccountRemovalDialog } from '../components/platform/AccountRemovalDialog';
+import { DialogFrame } from '../components/DialogFrame';
+import { CardCommands } from '../components/workspace/features/CardCommands';
+import { AccountListError } from '../components/AccountListError';
+import { OAuthCopyButton } from '../components/authorization/OAuthCopyButton';
+import { AccountGuide, EmptyGuide } from '../components/account-guide/AccountGuide';
+import { AccountCard, AccountCardMeta, AccountTags } from '../components/platform/AccountAppearance';
+import { ExternalAuthorizationAction } from '../components/authorization/ExternalAuthorizationAction';
+import { AccountOverviewToolbar } from '../components/AccountOverviewToolbar';
+import { ProviderAccountProxyButton } from '../components/codex/ProviderAccountProxyButton';
+import { QuickActions } from '../components/quick-actions/QuickActions';
+import { ResponsiveDisclosure } from '../components/ResponsiveDisclosure';
 import { useAccountsOverviewFilterState } from '../hooks/useAccountsOverviewFilterState';
 import { formatKiroImportError } from '../services/kiroImportErrors';
 import { useState, useEffect, useMemo, useCallback, Fragment } from 'react';
@@ -11,7 +23,6 @@ import {
   Globe,
   KeyRound,
   Database,
-  Copy,
   Check,
   ArrowDown,
   ArrowUp,
@@ -37,6 +48,7 @@ import { ExportJsonModal } from '../components/ExportJsonModal';
 import { ModalErrorMessage } from '../components/ModalErrorMessage';
 import { MfaQuickCodeSelect } from '../components/MfaQuickCodeSelect';
 import { PaginationControls } from '../components/PaginationControls';
+import { SelectionCompare } from '../components/workspace/features/SelectionCompare';
 import { AccountSelectionToolbar } from '../components/AccountSelectionToolbar';
 import { usePlatformAccountGroups } from '../hooks/usePlatformAccountGroups';
 import {
@@ -82,9 +94,10 @@ const KIRO_TOKEN_BATCH_EXAMPLE = `[
 
 export function KiroAccountsPage() {
   const [activeTab, setActiveTab] = useState<KiroTab>('overview');
-  const [idcLoginMethod, setIdcLoginMethod] = useState<'builderId' | 'enterprise'>('builderId');
+  const [idcLoginMethod, setIdcLoginMethod] = useState<'builderId' | 'enterprise' | 'externalIdp'>('builderId');
   const [idcRegion, setIdcRegion] = useState('us-east-1');
   const [idcStartUrl, setIdcStartUrl] = useState('');
+  const [externalIdpBusy, setExternalIdpBusy] = useState(false);
   const [idcFormError, setIdcFormError] = useState<string | null>(null);
   const [filterTypes, setFilterTypes] = useAccountsOverviewFilterState<string[]>(KIRO_FILTER_PERSISTENCE_SCOPE, FILTER_TYPES_FIELD, () =>
     readAccountsOverviewFilterPersistenceEnabled(KIRO_FILTER_PERSISTENCE_SCOPE)
@@ -114,15 +127,19 @@ export function KiroAccountsPage() {
       updateAccountTags: store.updateAccountTags,
     },
     oauthService: {
-      startLogin: (options) => kiroService.startKiroOAuthLogin(
-        options?.tabKey === 'idc'
-          ? {
-              method: idcLoginMethod,
-              region: idcRegion,
-              startUrl: idcStartUrl,
-            }
-          : { method: 'social' },
-      ),
+      startLogin: (options) => {
+        if (options?.tabKey !== 'idc') {
+          return kiroService.startKiroOAuthLogin({ method: 'social' });
+        }
+        if (idcLoginMethod === 'externalIdp') {
+          return Promise.reject(new Error('KIRO_EXTERNAL_IDP_REQUIRES_OFFICIAL_LOGIN'));
+        }
+        return kiroService.startKiroOAuthLogin({
+          method: idcLoginMethod,
+          region: idcRegion,
+          startUrl: idcStartUrl,
+        });
+      },
       completeLogin: kiroService.completeKiroOAuthLogin,
       cancelLogin: kiroService.cancelKiroOAuthLogin,
       submitCallbackUrl: kiroService.submitKiroOAuthCallbackUrl,
@@ -144,7 +161,7 @@ export function KiroAccountsPage() {
     t, locale, privacyModeEnabled, togglePrivacyMode, maskAccountText,
     viewMode, setViewMode, searchQuery, setSearchQuery,
     sortBy, setSortBy, sortDirection, setSortDirection,
-    selected, toggleSelect, toggleSelectAll,
+    selected, setSelected, toggleSelect, toggleSelectAll,
     tagFilter, groupByTag, setGroupByTag, showTagFilter, setShowTagFilter,
     showTagModal, setShowTagModal, tagFilterRef, availableTags,
     toggleTagFilterValue, clearTagFilter, tagDeleteConfirm, tagDeleteConfirmError, tagDeleteConfirmErrorScrollKey, setTagDeleteConfirm,
@@ -154,7 +171,7 @@ export function KiroAccountsPage() {
     deleteConfirm, deleteConfirmError, deleteConfirmErrorScrollKey, setDeleteConfirm, deleting, confirmDelete,
     message, setMessage,
     exporting, handleExport, handleExportByIds, getScopedSelectedCount,
-    showExportModal, closeExportModal, exportJsonContent, exportJsonHidden,
+    showExportModal, exportBatch, closeExportModal, exportJsonContent, exportJsonHidden,
     toggleExportJsonHidden, exportJsonCopied, copyExportJson,
     savingExportJson, saveExportJson, exportSavedPath,
     canOpenExportSavedDirectory, openExportSavedDirectory, copyExportSavedPath, exportPathCopied,
@@ -165,7 +182,7 @@ export function KiroAccountsPage() {
     oauthPrepareError, oauthCompleteError, oauthPolling, oauthTimedOut,
     oauthManualCallbackInput, setOauthManualCallbackInput,
     oauthManualCallbackSubmitting, oauthManualCallbackError, oauthSupportsManualCallback,
-    handleCopyOauthUrl, handleCopyOauthUserCode, handleRetryOauth, handleOpenOauthUrl,
+    handleCopyOauthUrl, handleCopyOauthUserCode, handleRetryOauth,
     handleSubmitOauthCallbackUrl,
     prepareOauthUrl,
     handleInjectToVSCode,
@@ -174,13 +191,35 @@ export function KiroAccountsPage() {
     formatDate, normalizeTag,
   } = page;
 
-  const grouping = usePlatformAccountGroups('kiro', () => toggleSelectAll(Array.from(selected)));
+  const grouping = usePlatformAccountGroups('kiro', () => setSelected(new Set()));
 
-  const handleSelectIdcLoginMethod = useCallback((method: 'builderId' | 'enterprise') => {
+  const handleSelectIdcLoginMethod = useCallback((method: 'builderId' | 'enterprise' | 'externalIdp') => {
     setIdcLoginMethod(method);
     setIdcFormError(null);
     openAddModal('idc');
   }, [openAddModal]);
+
+  const handleExternalIdp = async (action: 'open' | 'import') => {
+    setIdcFormError(null);
+    setExternalIdpBusy(true);
+    try {
+      if (action === 'open') {
+        await kiroService.openKiroOfficialLogin();
+      } else {
+        await kiroService.importKiroExternalIdpFromLocal();
+        await Promise.all([store.fetchAccounts(), store.fetchCurrentAccountId()]);
+        setMessage({ text: t('common.shared.oauth.success') });
+        closeAddModal();
+      }
+    } catch (error) {
+      const message = String(error).replace(/^Error:\s*/, '');
+      setIdcFormError(message === 'KIRO_EXTERNAL_IDP_LOGIN_NOT_FOUND'
+        ? t('kiro.externalIdp.notFound')
+        : formatKiroImportError(message, t));
+    } finally {
+      setExternalIdpBusy(false);
+    }
+  };
 
   const handleStartEnterpriseLogin = useCallback(() => {
     const region = idcRegion.trim();
@@ -255,24 +294,11 @@ export function KiroAccountsPage() {
     [resolvePresentation],
   );
 
-  const resolvePlanLabel = useCallback(
-    (account: KiroAccount, planKey: string) => {
-      const label = resolvePresentation(account).planLabel?.trim();
-      return label || planKey;
-    },
-    [resolvePresentation],
-  );
-
   const isAbnormalAccount = useCallback(
     (account: KiroAccount) => {
       const presentation = resolvePresentation(account);
       return presentation.isBanned || presentation.hasStatusError;
     },
-    [resolvePresentation],
-  );
-
-  const resolvePlanBadgeClass = useCallback(
-    (account: KiroAccount) => resolvePresentation(account).planClass,
     [resolvePresentation],
   );
 
@@ -415,7 +441,7 @@ export function KiroAccountsPage() {
         knownCounts[tier as keyof typeof knownCounts] += 1;
       }
       if (!displayLabels.has(tier)) {
-        displayLabels.set(tier, resolvePlanLabel(account, tier));
+        displayLabels.set(tier, resolvePresentation(account).planLabel);
       }
     });
     const validCount = accounts.reduce(
@@ -428,7 +454,7 @@ export function KiroAccountsPage() {
       .sort((a, b) => a.localeCompare(b));
 
     return { all: accounts.length, validCount, knownCounts, dynamicCounts, extraKeys, displayLabels };
-  }, [accounts, isAbnormalAccount, resolvePlanKey, resolvePlanLabel]);
+  }, [accounts, isAbnormalAccount, resolvePlanKey, resolvePresentation]);
 
   useEffect(() => {
     setFilterTypes((prev) => {
@@ -601,13 +627,10 @@ export function KiroAccountsPage() {
       const cycleDisplay = resolveCycleDisplay(credits);
       const promptMetrics = resolvePromptMetrics(account);
       const addOnMetrics = resolveAddOnMetrics(account);
-      const planKey = resolvePlanKey(account);
-      const planLabel = resolvePlanLabel(account, planKey);
+      const { planClass, planLabel } = presentation;
       const bonusExpiryValue = resolveBonusExpiryValue(account);
       const showAddOnCredits = shouldShowAddOnCredits(account);
       const accountTags = (account.tags || []).map((tag) => tag.trim()).filter(Boolean);
-      const visibleTags = accountTags.slice(0, 2);
-      const moreTagCount = Math.max(0, accountTags.length - visibleTags.length);
       const isSelected = selected.has(account.id);
       const isCurrent = currentAccountId === account.id;
       const quotaError = account.quota_query_last_error?.trim()
@@ -621,13 +644,13 @@ export function KiroAccountsPage() {
       const errorTitle = statusReason || t('accounts.status.refreshFailed');
 
       return (
-        <div
+        <AccountCard
           key={groupKey ? `${groupKey}-${account.id}` : account.id}
           className={`ghcp-account-card ${isCurrent ? 'current' : ''} ${isSelected ? 'selected' : ''} ${isBanned ? 'disabled' : ''}`}
         >
           <div className="card-top">
             <div className="card-select">
-              <input type="checkbox" checked={isSelected} onChange={() => toggleSelect(account.id)} />
+              <input type="checkbox" aria-label={maskAccountText(emailText)} checked={isSelected} onChange={() => toggleSelect(account.id)} />
             </div>
             <span className="account-email" title={maskAccountText(emailText)}>
               {maskAccountText(emailText)}
@@ -651,8 +674,11 @@ export function KiroAccountsPage() {
                 {t('accounts.status.forbidden')}
               </span>
             )}
-            <span className={`tier-badge ${resolvePlanBadgeClass(account)}`}>{planLabel}</span>
+            <span className={`tier-badge ${planClass}`} title={planLabel}>{planLabel}</span>
           </div>
+          <AccountCardMeta tags={accountTags} mask={maskAccountText}>
+            <ProviderAccountProxyButton platform={'kiro'} accountId={account.id} />
+          </AccountCardMeta>
 
           <div className="account-sub-line">
             <span className="kiro-table-subline" title={`${signedInWithText} | ${t('kiro.account.userId', 'User ID')}: ${maskAccountText(userIdText)}`}>
@@ -660,14 +686,6 @@ export function KiroAccountsPage() {
             </span>
           </div>
 
-          {accountTags.length > 0 && (
-            <div className="card-tags">
-              {visibleTags.map((tag, idx) => (
-                <span key={`${account.id}-${tag}-${idx}`} className="tag-pill">{tag}</span>
-              ))}
-              {moreTagCount > 0 && <span className="tag-pill more">+{moreTagCount}</span>}
-            </div>
-          )}
 
           <div className="ghcp-quota-section">
             {hasQuotaData ? (
@@ -717,30 +735,30 @@ export function KiroAccountsPage() {
 
           <div className="card-footer">
             <AccountLastUsed accountId={account.id} lastSwitchedAt={account.last_switched_at} createdAt={account.created_at} formatDate={formatDate} />
-            <div className="card-actions">
-              <button className="card-action-btn success" onClick={() => handleInjectToVSCode?.(account.id)} disabled={!!injecting || isBanned}
+            <CardCommands platform="kiro" className="card-actions">
+              <button className="card-action-btn success" data-guide-use={account.id} onClick={() => handleInjectToVSCode?.(account.id)} disabled={!!injecting || isBanned}
                 title={isBanned ? t('accounts.status.forbidden_msg') : t('kiro.injectToVSCode', '切换到 Kiro')}>
                 {injecting === account.id ? <RefreshCw size={14} className="loading-spinner" /> : <Play size={14} />}
               </button>
-              <button className="card-action-btn" onClick={() => openTagModal(account.id)} title={t('accounts.editTags', '编辑标签')}>
+              <button data-quick="tags" className="card-action-btn" onClick={() => openTagModal(account.id)} title={t('accounts.editTags', '编辑标签')}>
                 <Tag size={14} />
               </button>
-              <button className="card-action-btn" onClick={() => handleRefresh(account.id)} disabled={refreshing === account.id} title={t('common.shared.refreshQuota', '刷新配额')}>
+              <button data-quick="refresh" className="card-action-btn" onClick={() => handleRefresh(account.id)} disabled={refreshing === account.id} title={t('common.shared.refreshQuota', '刷新配额')}>
                 <RotateCw size={14} className={refreshing === account.id ? 'loading-spinner' : ''} />
               </button>
-              <button
+              <button data-quick="export"
                 className="card-action-btn export-btn"
                 onClick={() => handleExportByIds([account.id], resolveSingleExportBaseName(account))}
                 title={t('common.shared.export.title', '导出')}
               >
                 <Upload size={14} />
               </button>
-              <button className="card-action-btn danger" onClick={() => handleDelete(account.id)} title={t('common.delete', '删除')}>
+              <button data-quick="delete" data-quick-menu className="card-action-btn danger" onClick={() => handleDelete(account.id)} title={t('common.delete', '删除')}>
                 <Trash2 size={14} />
               </button>
-            </div>
+            </CardCommands>
           </div>
-        </div>
+        </AccountCard>
       );
     });
 
@@ -756,13 +774,10 @@ export function KiroAccountsPage() {
       const cycleDisplay = resolveCycleDisplay(credits);
       const promptMetrics = resolvePromptMetrics(account);
       const addOnMetrics = resolveAddOnMetrics(account);
-      const planKey = resolvePlanKey(account);
-      const planLabel = resolvePlanLabel(account, planKey);
+      const { planClass, planLabel } = presentation;
       const bonusExpiryValue = resolveBonusExpiryValue(account);
       const showAddOnCredits = shouldShowAddOnCredits(account);
       const accountTags = (account.tags || []).map((tag) => tag.trim()).filter(Boolean);
-      const visibleTags = accountTags.slice(0, 3);
-      const moreTagCount = Math.max(0, accountTags.length - visibleTags.length);
       const isCurrent = currentAccountId === account.id;
       const quotaError = account.quota_query_last_error?.trim()
         ? formatKiroImportError(account.quota_query_last_error.trim(), t) : undefined;
@@ -775,7 +790,7 @@ export function KiroAccountsPage() {
       const errorTitle = statusReason || t('accounts.status.refreshFailed');
       return (
         <tr key={groupKey ? `${groupKey}-${account.id}` : account.id} className={`${isCurrent ? 'current' : ''} ${isBanned ? 'disabled' : ''}`}>
-          <td><input type="checkbox" checked={selected.has(account.id)} onChange={() => toggleSelect(account.id)} /></td>
+          <td><input type="checkbox" aria-label={maskAccountText(emailText)} checked={selected.has(account.id)} onChange={() => toggleSelect(account.id)} /></td>
           <td>
             <div className="account-cell">
               <div className="account-main-line">
@@ -802,15 +817,10 @@ export function KiroAccountsPage() {
               <div className="account-sub-line windsurf-cycle-line" title={cycleDisplay.title}>
                 <span className="windsurf-cycle-text">{cycleDisplay.summary}</span>
               </div>
-              {accountTags.length > 0 && (
-                <div className="account-tags-inline">
-                  {visibleTags.map((tag, idx) => (<span key={`${account.id}-inline-${tag}-${idx}`} className="tag-pill">{tag}</span>))}
-                  {moreTagCount > 0 && <span className="tag-pill more">+{moreTagCount}</span>}
-                </div>
-              )}
+              <AccountTags tags={accountTags} mask={maskAccountText} />
             </div>
           </td>
-          <td><span className={`tier-badge ${resolvePlanBadgeClass(account)}`}>{planLabel}</span></td>
+          <td><span className={`tier-badge ${planClass}`} title={planLabel}>{planLabel}</span></td>
           <td>
             {hasQuotaData ? (
               <div className="quota-item windsurf-table-credit-item">
@@ -854,26 +864,28 @@ export function KiroAccountsPage() {
           </td>
           <td className="sticky-action-cell table-action-cell">
             <div className="action-buttons">
-              <button className="action-btn success" onClick={() => handleInjectToVSCode?.(account.id)} disabled={!!injecting || isBanned}
+              <button className="action-btn success" data-guide-use={account.id} onClick={() => handleInjectToVSCode?.(account.id)} disabled={!!injecting || isBanned}
                 title={isBanned ? t('accounts.status.forbidden_msg') : t('kiro.injectToVSCode', '切换到 Kiro')}>
                 {injecting === account.id ? <RefreshCw size={14} className="loading-spinner" /> : <Play size={14} />}
               </button>
-              <button className="action-btn" onClick={() => openTagModal(account.id)} title={t('accounts.editTags', '编辑标签')}>
-                <Tag size={14} />
-              </button>
-              <button className="action-btn" onClick={() => handleRefresh(account.id)} disabled={refreshing === account.id} title={t('common.shared.refreshQuota', '刷新配额')}>
-                <RotateCw size={14} className={refreshing === account.id ? 'loading-spinner' : ''} />
-              </button>
-              <button
-                className="action-btn"
-                onClick={() => handleExportByIds([account.id], resolveSingleExportBaseName(account))}
-                title={t('common.shared.export.title', '导出')}
-              >
-                <Upload size={14} />
-              </button>
-              <button className="action-btn danger" onClick={() => handleDelete(account.id)} title={t('common.delete', '删除')}>
-                <Trash2 size={14} />
-              </button>
+              <QuickActions variant="row" scope="kiro.row">
+                <button data-quick="refresh" className="action-btn" onClick={() => handleRefresh(account.id)} disabled={refreshing === account.id} title={t('common.shared.refreshQuota', '刷新配额')}>
+                  <RotateCw size={14} className={refreshing === account.id ? 'loading-spinner' : ''} />
+                </button>
+                <button data-quick="tags" className="action-btn" onClick={() => openTagModal(account.id)} title={t('accounts.editTags', '编辑标签')}>
+                  <Tag size={14} />
+                </button>
+                <button data-quick="export"
+                  className="action-btn"
+                  onClick={() => handleExportByIds([account.id], resolveSingleExportBaseName(account))}
+                  title={t('common.shared.export.title', '导出')}
+                >
+                  <Upload size={14} />
+                </button>
+                <button data-quick="delete" data-quick-menu className="action-btn danger" onClick={() => handleDelete(account.id)} title={t('common.delete', '删除')}>
+                  <Trash2 size={14} />
+                </button>
+              </QuickActions>
             </div>
           </td>
         </tr>
@@ -884,7 +896,7 @@ export function KiroAccountsPage() {
     <div className="ghcp-accounts-page kiro-accounts-page">
       <KiroOverviewTabsHeader active={activeTab} onTabChange={setActiveTab} />
       <div className={`ghcp-flow-notice ${isFlowNoticeCollapsed ? 'collapsed' : ''}`} role="note" aria-live="polite">
-        <button type="button" className="ghcp-flow-notice-toggle" onClick={() => setIsFlowNoticeCollapsed((prev) => !prev)} aria-expanded={!isFlowNoticeCollapsed}>
+        <button type="button" className="ghcp-flow-notice-toggle" aria-expanded={!isFlowNoticeCollapsed} onClick={() => setIsFlowNoticeCollapsed((prev) => !prev)}>
           <div className="ghcp-flow-notice-title">
             <CircleAlert size={16} />
             <span>{t('kiro.flowNotice.title', 'Kiro 账号管理说明（点击展开/收起）')}</span>
@@ -908,13 +920,13 @@ export function KiroAccountsPage() {
         <>
 
       {message && (
-        <div className={`message-bar ${message.tone === 'error' ? 'error' : 'success'}`}>
+        <div className={`message-bar ${message.tone === 'error' ? 'error' : 'success'}`} role={message.tone === 'error' ? 'alert' : 'status'}>
           {message.text}
-          <button onClick={() => setMessage(null)}><X size={14} /></button>
+          <button aria-label={t('common.close')} onClick={() => setMessage(null)}><X size={14} /></button>
         </div>
       )}
 
-      <div className="toolbar">
+      <AccountOverviewToolbar>
         <div className="toolbar-left">
           <div className="search-box">
             <Search size={16} className="search-icon" />
@@ -926,101 +938,125 @@ export function KiroAccountsPage() {
             <button className={`view-btn ${viewMode === 'grid' ? 'active' : ''}`} onClick={() => setViewMode('grid')} title={t('common.shared.view.grid', '卡片视图')}><LayoutGrid size={16} /></button>
           </div>
 
-          <MultiSelectFilterDropdown
-            options={tierFilterOptions}
-            selectedValues={filterTypes}
-            allLabel={t('common.shared.filter.all', '全部 ({{count}})', { count: tierSummary.all })}
-            filterLabel={t('common.shared.filterLabel', '筛选')}
-            clearLabel={t('accounts.clearFilter', '清空筛选')}
-            emptyLabel={t('common.none', '暂无')}
-            ariaLabel={t('common.shared.filterLabel', '筛选')}
-            onToggleValue={toggleFilterTypeValue}
-            onClear={clearFilterTypes}
-          />
+          <ResponsiveDisclosure variant="filters" label={(filterTypes.length + tagFilter.length) ? t('common.activeFilters', { count: filterTypes.length + tagFilter.length }) : t('accounts.filterLabel')} showLabel>
+            <MultiSelectFilterDropdown
+              options={tierFilterOptions}
+              selectedValues={filterTypes}
+              allLabel={t('common.shared.filter.all', '全部 ({{count}})', { count: tierSummary.all })}
+              filterLabel={t('common.shared.filterLabel', '筛选')}
+              clearLabel={t('accounts.clearFilter', '清空筛选')}
+              emptyLabel={t('common.none', '暂无')}
+              ariaLabel={t('common.shared.filterLabel', '筛选')}
+              onToggleValue={toggleFilterTypeValue}
+              onClear={clearFilterTypes}
+            />
 
-          <div className="tag-filter" ref={tagFilterRef}>
-            <button type="button" className={`tag-filter-btn ${tagFilter.length > 0 ? 'active' : ''}`} onClick={() => setShowTagFilter((prev) => !prev)} aria-label={t('accounts.filterTags', '标签筛选')}>
-              <Tag size={14} />
-              {tagFilter.length > 0 ? `${t('accounts.filterTagsCount', '标签')}(${tagFilter.length})` : t('accounts.filterTags', '标签筛选')}
-            </button>
-            {showTagFilter && (
-              <div
-                ref={page.tagFilterPanelRef}
-                className={`tag-filter-panel ${page.tagFilterPanelPlacement === 'top' ? 'open-top' : ''}`}
-              >
-                {availableTags.length === 0 ? (
-                  <div className="tag-filter-empty">{t('accounts.noAvailableTags', '暂无可用标签')}</div>
-                ) : (
-                  <div className="tag-filter-options" style={page.tagFilterScrollContainerStyle}>
-                    {availableTags.map((tag) => (
-                      <label key={tag} className={`tag-filter-option ${tagFilter.includes(tag) ? 'selected' : ''}`}>
-                        <input type="checkbox" checked={tagFilter.includes(tag)} onChange={() => toggleTagFilterValue(tag)} />
-                        <span className="tag-filter-name">{tag}</span>
-                        <button type="button" className="tag-filter-delete" onClick={(e) => { e.preventDefault(); e.stopPropagation(); requestDeleteTag(tag); }}
-                          aria-label={t('accounts.deleteTagAria', { tag, defaultValue: '删除标签 {{tag}}' })}>
-                          <X size={12} />
+            <div className="tag-filter" ref={tagFilterRef}>
+              <button type="button" className={`tag-filter-btn ${tagFilter.length > 0 ? 'active' : ''}`} onClick={() => setShowTagFilter((prev) => !prev)} aria-label={t('accounts.filterTags', '标签筛选')}>
+                <Tag size={14} />
+                {tagFilter.length > 0 ? `${t('accounts.filterTagsCount', '标签')}(${tagFilter.length})` : t('accounts.filterTags', '标签筛选')}
+              </button>
+              {showTagFilter && (
+                <div
+                  ref={page.tagFilterPanelRef}
+                  className={`tag-filter-panel ${page.tagFilterPanelPlacement === 'top' ? 'open-top' : ''}`}
+                >
+                  {availableTags.length === 0 ? (
+                    <div className="tag-filter-empty">{t('accounts.noAvailableTags', '暂无可用标签')}</div>
+                  ) : (
+                    <div className="tag-filter-options" style={page.tagFilterScrollContainerStyle}>
+                      {availableTags.map((tag) => (
+                        <label key={tag} className={`tag-filter-option ${tagFilter.includes(tag) ? 'selected' : ''}`}>
+                          <input type="checkbox" checked={tagFilter.includes(tag)} onChange={() => toggleTagFilterValue(tag)} />
+                          <span className="tag-filter-name">{tag}</span>
+                          <button type="button" className="tag-filter-delete" onClick={(e) => { e.preventDefault(); e.stopPropagation(); requestDeleteTag(tag); }}
+                            aria-label={t('accounts.deleteTagAria', { tag, defaultValue: '删除标签 {{tag}}' })}>
+                            <X size={12} />
+                          </button>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                  <div className="tag-filter-divider" />
+                  <label className="tag-filter-group-toggle">
+                    <input type="checkbox" checked={groupByTag} onChange={(e) => setGroupByTag(e.target.checked)} />
+                    <span>{t('accounts.groupByTag', '按标签分组展示')}</span>
+                  </label>
+                  {(availableTags.length > 0 || tagFilter.length > 0) && (
+                    <div className="tag-filter-actions">
+                      {availableTags.length > 0 && (
+                        <button
+                          type="button"
+                          className="tag-filter-action-btn"
+                          disabled={availableTags.every((tag) => tagFilter.includes(tag))}
+                          onClick={() => availableTags.forEach((tag) => { if (!tagFilter.includes(tag)) toggleTagFilterValue(tag); })}
+                        >
+                          {t('common.selectAll', '全选')}
                         </button>
-                      </label>
-                    ))}
-                  </div>
-                )}
-                <div className="tag-filter-divider" />
-                <label className="tag-filter-group-toggle">
-                  <input type="checkbox" checked={groupByTag} onChange={(e) => setGroupByTag(e.target.checked)} />
-                  <span>{t('accounts.groupByTag', '按标签分组展示')}</span>
-                </label>
-                {tagFilter.length > 0 && (
-                  <button type="button" className="tag-filter-clear" onClick={clearTagFilter}>{t('accounts.clearFilter', '清空筛选')}</button>
-                )}
-              </div>
-            )}
-          </div>
+                      )}
+                      {tagFilter.length > 0 && (
+                        <button type="button" className="tag-filter-clear" onClick={clearTagFilter}>{t('accounts.clearFilter', '清空筛选')}</button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
 
-          <SingleSelectFilterDropdown
-            value={sortBy}
-            options={[
-              { value: 'created_at', label: t('common.shared.sort.createdAt', '按创建时间') },
-              { value: 'credits', label: t('common.shared.sort.credits', '按剩余 Credits') },
-              { value: 'plan_end', label: t('common.shared.sort.planEnd', '按配额周期结束时间') },
-            ]}
-            ariaLabel={t('common.shared.sortLabel', '排序')}
-            icon={<ArrowDownWideNarrow size={14} />}
-            onChange={setSortBy}
-          />
+            <SingleSelectFilterDropdown
+              value={sortBy}
+              options={[
+                { value: 'created_at', label: t('common.shared.sort.createdAt', '按创建时间') },
+                { value: 'credits', label: t('common.shared.sort.credits', '按剩余 Credits') },
+                { value: 'plan_end', label: t('common.shared.sort.planEnd', '按配额周期结束时间') },
+              ]}
+              ariaLabel={t('common.shared.sortLabel', '排序')}
+              icon={<ArrowDownWideNarrow size={14} />}
+              onChange={setSortBy}
+            />
 
-          <button className="sort-direction-btn" onClick={() => setSortDirection((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
-            title={sortDirection === 'desc' ? t('common.shared.sort.descTooltip', '当前：降序，点击切换为升序') : t('common.shared.sort.ascTooltip', '当前：升序，点击切换为降序')}
-            aria-label={t('common.shared.sort.toggleDirection', '切换排序方向')}>
-            {sortDirection === 'desc' ? <ArrowDown size={15} /> : <ArrowUp size={15} />}
-          </button>
+            <button className="sort-direction-btn" onClick={() => setSortDirection((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
+              title={sortDirection === 'desc' ? t('common.shared.sort.descTooltip', '当前：降序，点击切换为升序') : t('common.shared.sort.ascTooltip', '当前：升序，点击切换为降序')}
+              aria-label={t('common.shared.sort.toggleDirection', '切换排序方向')}>
+              {sortDirection === 'desc' ? <ArrowDown size={15} /> : <ArrowUp size={15} />}
+            </button>
+          </ResponsiveDisclosure>
         </div>
         <div className="toolbar-right">
-          <button className="btn btn-primary icon-only" onClick={() => openAddModal('oauth')} title={t('common.shared.addAccount', '添加账号')} aria-label={t('common.shared.addAccount', '添加账号')}><Plus size={14} /></button>
-          <button className="btn btn-secondary icon-only" onClick={handleRefreshAll} disabled={refreshingAll || accounts.length === 0} title={t('common.shared.refreshAll', '刷新全部')} aria-label={t('common.shared.refreshAll', '刷新全部')}>
-            <RefreshCw size={14} className={refreshingAll ? 'loading-spinner' : ''} />
-          </button>
-          <button className="btn btn-secondary icon-only" onClick={togglePrivacyMode}
-            title={privacyModeEnabled ? t('privacy.showSensitive', '显示邮箱') : t('privacy.hideSensitive', '隐藏邮箱')}
-            aria-label={privacyModeEnabled ? t('privacy.showSensitive', '显示邮箱') : t('privacy.hideSensitive', '隐藏邮箱')}>
-            {privacyModeEnabled ? <EyeOff size={14} /> : <Eye size={14} />}
-          </button>
-          <button className="btn btn-secondary icon-only" onClick={() => openAddModal('token')} disabled={importing} title={t('common.shared.import.label', '导入')} aria-label={t('common.shared.import.label', '导入')}><Download size={14} /></button>
-          <button className="btn btn-secondary export-btn icon-only" onClick={() => void handleExport(filteredIds)} disabled={exporting || filteredIds.length === 0}
-            title={exportSelectionCount > 0 ? `${t('common.shared.export.title', '导出')} (${exportSelectionCount})` : t('common.shared.export.title', '导出')}
-            aria-label={exportSelectionCount > 0 ? `${t('common.shared.export.title', '导出')} (${exportSelectionCount})` : t('common.shared.export.title', '导出')}>
-            <Upload size={14} />
-          </button>
-            <QuickSettingsPopover type="kiro" />
+          <button data-guide-add className="btn btn-primary icon-only" onClick={() => openAddModal('oauth')} title={t('common.shared.addAccount', '添加账号')} aria-label={t('common.shared.addAccount', '添加账号')}><Plus size={14} /></button>
+          <AccountGuide platform="kiro" ready={page.guideReady}
+            accounts={accounts} currentId={currentAccountId} items={filteredAccounts} pagination={pagination}
+            open={showAddModal} close={closeAddModal} busy={addStatus === 'loading'} />
+          <QuickActions variant="toolbar" scope="kiro.toolbar">
+            <button data-quick="refresh" className="btn btn-secondary icon-only" onClick={handleRefreshAll} disabled={refreshingAll || accounts.length === 0} title={t('common.shared.refreshAll', '刷新全部')} aria-label={t('common.shared.refreshAll', '刷新全部')}>
+              <RefreshCw size={14} className={refreshingAll ? 'loading-spinner' : ''} />
+            </button>
+            <button data-quick="privacy" className="btn btn-secondary icon-only" onClick={togglePrivacyMode}
+              title={privacyModeEnabled ? t('privacy.showSensitive', '显示邮箱') : t('privacy.hideSensitive', '隐藏邮箱')}
+              aria-label={privacyModeEnabled ? t('privacy.showSensitive', '显示邮箱') : t('privacy.hideSensitive', '隐藏邮箱')}>
+              {privacyModeEnabled ? <EyeOff size={14} /> : <Eye size={14} />}
+            </button>
+            <button data-quick="import" className="btn btn-secondary icon-only" onClick={() => openAddModal('token')} disabled={importing} title={t('common.shared.import.label', '导入')} aria-label={t('common.shared.import.label', '导入')}><Download size={14} /></button>
+            <button data-quick="export" className="btn btn-secondary export-btn icon-only" onClick={() => void handleExport(filteredIds)} disabled={exporting || filteredIds.length === 0}
+              title={exportSelectionCount > 0 ? `${t('common.shared.export.title', '导出')} (${exportSelectionCount})` : t('common.shared.export.title', '导出')}
+              aria-label={exportSelectionCount > 0 ? `${t('common.shared.export.title', '导出')} (${exportSelectionCount})` : t('common.shared.export.title', '导出')}>
+              <Upload size={14} />
+            </button>
+              <QuickSettingsPopover data-quick="settings" data-quick-label={t("nav.settings")} type="kiro" />
+          </QuickActions>
         </div>
-      </div>
+      </AccountOverviewToolbar>
 
       {(accounts.length > 0 || grouping.groups.length > 0) && (
         <AccountSelectionToolbar
+          comparison={<SelectionCompare rows={accounts} checked={selected} currentId={currentAccountId}
+            platform="kiro" mask={maskAccountText} present={resolvePresentation} />}
           selectedCount={selected.size}
           allSelected={isAllPaginatedSelected}
+          hasSelectedInScope={paginatedIds.some((id) => selected.has(id))}
           disabled={paginatedIds.length === 0}
           onToggleSelectAll={() => toggleSelectAll(paginatedIds)}
-          onClearSelection={() => toggleSelectAll(Array.from(selected))}
+          onClearSelection={() => setSelected(new Set())}
           grouping={grouping}
           accounts={accounts}
           selectedIds={Array.from(selected)}
@@ -1037,9 +1073,10 @@ export function KiroAccountsPage() {
         />
       )}
 
+      <AccountListError error={page.accountListError} retry={page.retryAccountList} />
       {loading && accounts.length === 0 ? (
         <div className="loading-container"><RefreshCw size={24} className="loading-spinner" /><p>{t('common.loading', '加载中...')}</p></div>
-      ) : accounts.length === 0 ? (
+      ) : page.accountListError && accounts.length === 0 ? null : accounts.length === 0 ? (
         <div className="empty-state">
           <Globe size={48} />
           <h3>{t('common.shared.empty.title', '暂无账号')}</h3>
@@ -1049,6 +1086,7 @@ export function KiroAccountsPage() {
               <Plus size={16} />
               {t('common.shared.addAccount', '添加账号')}
             </button>
+            <EmptyGuide platform="kiro" />
             <button className="btn btn-secondary" onClick={() => window.dispatchEvent(new CustomEvent('app-request-navigate', { detail: 'manual' }))}>
               <BookOpen size={16} />
               {t('manual.navTitle', '功能使用手册')}
@@ -1084,7 +1122,7 @@ export function KiroAccountsPage() {
             <thead>
               <tr>
                 <th style={{ width: 40 }}>
-                  <input type="checkbox" checked={isAllPaginatedSelected} onChange={() => toggleSelectAll(paginatedIds)} />
+                  <input type="checkbox" aria-label={t('common.selectPage')} checked={isAllPaginatedSelected} onChange={() => toggleSelectAll(paginatedIds)} />
                 </th>
                 <th style={{ width: 240 }}>{t('common.shared.columns.email', '邮箱')}</th>
                 <th style={{ width: 120 }}>{t('common.shared.columns.plan', '计划')}</th>
@@ -1116,7 +1154,7 @@ export function KiroAccountsPage() {
             <thead>
               <tr>
                 <th style={{ width: 40 }}>
-                  <input type="checkbox" checked={isAllPaginatedSelected} onChange={() => toggleSelectAll(paginatedIds)} />
+                  <input type="checkbox" aria-label={t('common.selectPage')} checked={isAllPaginatedSelected} onChange={() => toggleSelectAll(paginatedIds)} />
                 </th>
                 <th style={{ width: 240 }}>{t('common.shared.columns.email', '邮箱')}</th>
                 <th style={{ width: 120 }}>{t('common.shared.columns.plan', '计划')}</th>
@@ -1147,13 +1185,13 @@ export function KiroAccountsPage() {
 
       {showAddModal && (
         <div className="modal-overlay">
-          <div className="modal-content ghcp-add-modal platform-account-add-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2>{t('kiro.addModal.title', '添加 Kiro 账号')}</h2>
-              <button className="modal-close" onClick={closeAddModal} aria-label={t('common.close', '关闭')}><X /></button>
-            </div>
+          <DialogFrame
+            className="modal-content ghcp-add-modal platform-account-add-modal"
+            title={t('kiro.addModal.title', '添加 Kiro 账号')}
+            onClose={closeAddModal}
+          >
 
-            <div className="modal-tabs">
+            <div data-guide-methods className="modal-tabs">
               <button className={`modal-tab ${addTab === 'oauth' ? 'active' : ''}`} onClick={() => openAddModal('oauth')}><Globe size={14} />{t('common.shared.addModal.oauth', 'OAuth Authorization')}</button>
               <button className={`modal-tab ${addTab === 'idc' ? 'active' : ''}`} onClick={() => handleSelectIdcLoginMethod('builderId')}><Lock size={14} />{t('kiro.addModal.idc', 'IAM Identity Center')}</button>
               <button className={`modal-tab ${addTab === 'token' ? 'active' : ''}`} onClick={() => openAddModal('token')}><KeyRound size={14} />{t('common.shared.addModal.token', 'Token / JSON')}</button>
@@ -1178,6 +1216,12 @@ export function KiroAccountsPage() {
                           onClick={() => handleSelectIdcLoginMethod('enterprise')}
                         >
                           {t('kiro.idc.enterprise', 'Enterprise')}
+                        </button>
+                        <button
+                          className={`btn btn-sm ${idcLoginMethod === 'externalIdp' ? 'btn-primary' : 'btn-outline'}`}
+                          onClick={() => handleSelectIdcLoginMethod('externalIdp')}
+                        >
+                          {t('kiro.externalIdp.label')}
                         </button>
                       </div>
                       {idcLoginMethod === 'enterprise' && !oauthUrl && (
@@ -1212,12 +1256,24 @@ export function KiroAccountsPage() {
                           </button>
                         </div>
                       )}
-                      <p className="section-desc">{t('kiro.idc.desc', '在浏览器中完成 AWS IAM Identity Center 授权，授权完成后账号会自动保存。')}</p>
+                      {idcLoginMethod === 'externalIdp' ? (
+                        <>
+                          <p className="section-desc">{t('kiro.externalIdp.description')}</p>
+                          <ModalErrorMessage message={idcFormError} />
+                          <button className="btn btn-primary btn-full" disabled={externalIdpBusy} onClick={() => void handleExternalIdp('open')}>
+                            <Globe size={16} />{t('kiro.externalIdp.open')}
+                          </button>
+                          <button className="btn btn-secondary btn-full" disabled={externalIdpBusy} onClick={() => void handleExternalIdp('import')}>
+                            {externalIdpBusy ? <RefreshCw size={16} className="loading-spinner" /> : <Database size={16} />}
+                            {t('kiro.externalIdp.import')}
+                          </button>
+                        </>
+                      ) : <p className="section-desc">{t('kiro.idc.desc', '在浏览器中完成 AWS IAM Identity Center 授权，授权完成后账号会自动保存。')}</p>}
                     </>
                   )}
                   {addTab === 'oauth' && <p className="section-desc">{t('kiro.oauth.desc', '点击下方按钮，在浏览器中完成 Kiro OAuth 授权。')}</p>}
 
-                  {oauthPrepareError ? (
+                  {addTab === 'idc' && idcLoginMethod === 'externalIdp' ? null : oauthPrepareError ? (
                     <div className="add-status error">
                       <CircleAlert size={16} /><span>{oauthPrepareError}</span>
                       <button className="btn btn-sm btn-outline" onClick={handleRetryOauth}>{t('common.shared.oauth.retry', '重新生成授权信息')}</button>
@@ -1227,20 +1283,20 @@ export function KiroAccountsPage() {
                       <div className="oauth-link">
                         <label>{t('accounts.oauth.linkLabel', '授权链接')}</label>
                         <div className="oauth-url-box">
-                          <input type="text" value={oauthUrl} readOnly />
-                          <button onClick={handleCopyOauthUrl}>{oauthUrlCopied ? <Check size={16} /> : <Copy size={16} />}</button>
+                          <input type="text" aria-label={t('accounts.oauth.linkLabel')} value={oauthUrl} readOnly />
+                          <OAuthCopyButton item="link" copied={oauthUrlCopied} onCopy={handleCopyOauthUrl} />
                         </div>
                       </div>
                       {!oauthUrl.includes('user_code=') && oauthUserCode && (
                         <div className="oauth-url-box">
-                          <input type="text" value={oauthUserCode} readOnly />
-                          <button onClick={handleCopyOauthUserCode}>{oauthUserCodeCopied ? <Check size={16} /> : <Copy size={16} />}</button>
+                          <input type="text" aria-label={t('common.shared.oauth.deviceCode')} value={oauthUserCode} readOnly />
+                          <OAuthCopyButton item="code" copied={oauthUserCodeCopied} onCopy={handleCopyOauthUserCode} />
                         </div>
                       )}
                       {oauthMeta && (
                         <p className="oauth-hint">{t('common.shared.oauth.meta', '授权有效期：{{expires}}s；轮询间隔：{{interval}}s', { expires: oauthMeta.expiresIn, interval: oauthMeta.intervalSeconds })}</p>
                       )}
-                      <button className="btn btn-primary btn-full" onClick={handleOpenOauthUrl}><Globe size={16} />{t('common.shared.oauth.openBrowser', '在浏览器中打开')}</button>
+                      <ExternalAuthorizationAction platform="kiro" url={oauthUrl} />
                       {oauthSupportsManualCallback && (
                         <div className="oauth-link">
                           <label>{t('common.shared.oauth.manualCallbackLabel', '手动输入回调地址')}</label>
@@ -1342,12 +1398,13 @@ export function KiroAccountsPage() {
                 </div>
               )}
             </div>
-          </div>
+          </DialogFrame>
         </div>
       )}
 
       <ExportJsonModal
         isOpen={showExportModal}
+        batch={exportBatch}
         title={`${t('common.shared.export.title', '导出')} JSON`}
         jsonContent={exportJsonContent}
         hidden={exportJsonHidden}
@@ -1365,41 +1422,16 @@ export function KiroAccountsPage() {
       />
 
       {deleteConfirm && (
-        <div className="modal-overlay">
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2>{t('common.confirm')}</h2>
-              <button className="modal-close" onClick={() => !deleting && setDeleteConfirm(null)} aria-label={t('common.close', '关闭')}><X /></button>
-            </div>
-            <div className="modal-body">
-              <ModalErrorMessage message={deleteConfirmError} scrollKey={deleteConfirmErrorScrollKey} />
-              <p>{deleteConfirm.message}</p>
-            </div>
-            <div className="modal-footer">
-              <button className="btn btn-secondary" onClick={() => setDeleteConfirm(null)} disabled={deleting}>{t('common.cancel')}</button>
-              <button className="btn btn-danger" onClick={confirmDelete} disabled={deleting}>{t('common.confirm')}</button>
-            </div>
-          </div>
-        </div>
+        <AccountRemovalDialog busy={deleting} message={deleteConfirm.message}
+          error={deleteConfirmError} scrollKey={deleteConfirmErrorScrollKey}
+          onCancel={() => setDeleteConfirm(null)} onDelete={confirmDelete} />
       )}
 
       {tagDeleteConfirm && (
-        <div className="modal-overlay">
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2>{t('common.confirm')}</h2>
-              <button className="modal-close" onClick={() => !deletingTag && setTagDeleteConfirm(null)} aria-label={t('common.close', '关闭')}><X /></button>
-            </div>
-            <div className="modal-body">
-              <ModalErrorMessage message={tagDeleteConfirmError} scrollKey={tagDeleteConfirmErrorScrollKey} />
-              <p>{t('accounts.confirmDeleteTag', 'Delete tag "{{tag}}"? This tag will be removed from {{count}} accounts.', { tag: tagDeleteConfirm.tag, count: tagDeleteConfirm.count })}</p>
-            </div>
-            <div className="modal-footer">
-              <button className="btn btn-secondary" onClick={() => setTagDeleteConfirm(null)} disabled={deletingTag}>{t('common.cancel')}</button>
-              <button className="btn btn-danger" onClick={confirmDeleteTag} disabled={deletingTag}>{deletingTag ? t('common.processing', '处理中...') : t('common.confirm')}</button>
-            </div>
-          </div>
-        </div>
+        <AccountRemovalDialog tag busy={deletingTag}
+          message={t('accounts.confirmDeleteTag', { tag: maskAccountText(tagDeleteConfirm.tag), count: tagDeleteConfirm.count })}
+          error={tagDeleteConfirmError} scrollKey={tagDeleteConfirmErrorScrollKey}
+          onCancel={() => setTagDeleteConfirm(null)} onDelete={confirmDeleteTag} />
       )}
 
       <TagEditModal

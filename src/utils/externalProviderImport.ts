@@ -72,7 +72,9 @@ const IMPORT_TARGET_PAGES: ReadonlySet<Page> = new Set<Page>([
   'codebuddy',
   'codebuddy-cn',
   'qoder',
+  'qoder-cn',
   'zcode',
+  't3code',
   'trae',
   'trae-solo',
   'trae-cn',
@@ -100,7 +102,11 @@ const PROVIDER_ALIAS_MAP: Record<string, PlatformId> = {
   codebuddy_cn: 'codebuddy_cn',
   codebuddycn: 'codebuddy_cn',
   qoder: 'qoder',
+  qoder_cn: 'qoder_cn',
+  qodercn: 'qoder_cn',
   zcode: 'zcode',
+  t3code: 't3code',
+  t3: 't3code',
   trae: 'trae',
   trae_solo: 'trae_solo',
   traesolo: 'trae_solo',
@@ -187,16 +193,6 @@ export function normalizeExternalProviderImportPayload(
   const page =
     providerId === 'antigravity' ? 'overview' : resolvePage(providerId, payload.page);
 
-  console.info('[ExternalImport][Utils] payload 归一化结果', {
-    providerId,
-    page,
-    autoImport: parseBooleanLike(payload.autoImport ?? payload.autoSubmit),
-    tokenLength: token.length,
-    hasImportUrl: Boolean(importUrl),
-    apiBaseUrl: apiBaseUrl ?? null,
-    minAppVersion,
-  });
-
   return {
     providerId,
     page,
@@ -212,40 +208,15 @@ export function normalizeExternalProviderImportPayload(
 }
 
 export function queueExternalProviderImport(payload: ExternalProviderImportPayload): void {
-  console.info('[ExternalImport][Utils] 写入队列', {
-    providerId: payload.providerId,
-    page: payload.page,
-    autoImport: payload.autoImport,
-    tokenLength: payload.token.length,
-    apiBaseUrl: payload.apiBaseUrl ?? null,
-    minAppVersion: payload.minAppVersion ?? null,
-  });
   pendingExternalProviderImport = payload;
 }
 
 export function consumeQueuedExternalProviderImportForPlatform(
   platformId: PlatformId,
 ): ExternalProviderImportPayload | null {
-  if (!pendingExternalProviderImport) {
-    console.info('[ExternalImport][Utils] 消费队列: 当前为空', { platformId });
-    return null;
-  }
-  if (pendingExternalProviderImport.providerId !== platformId) {
-    console.info('[ExternalImport][Utils] 消费队列: 平台不匹配', {
-      platformId,
-      queuedProviderId: pendingExternalProviderImport.providerId,
-    });
-    return null;
-  }
+  if (pendingExternalProviderImport?.providerId !== platformId) return null;
   const payload = pendingExternalProviderImport;
   pendingExternalProviderImport = null;
-  console.info('[ExternalImport][Utils] 消费队列成功', {
-    platformId,
-    page: payload.page,
-    autoImport: payload.autoImport,
-    tokenLength: payload.token.length,
-    apiBaseUrl: payload.apiBaseUrl ?? null,
-  });
   return payload;
 }
 

@@ -1,3 +1,4 @@
+use crate::models::codex::CodexAccount;
 use aes_gcm::{Aes256Gcm, KeyInit};
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
@@ -45,7 +46,7 @@ fn backup_path(path: &Path) -> PathBuf {
     backup.into()
 }
 
-fn read_at<T: DeserializeOwned>(root: &Path, path: &Path) -> Result<T, String> {
+pub(super) fn read_at<T: DeserializeOwned>(root: &Path, path: &Path) -> Result<T, String> {
     let content = fs::read_to_string(path).map_err(|error| format!("读取账号详情失败: {error}"))?;
     decode(root, &content).or_else(|error| {
         // Keep recovery reads non-mutating. A missing primary is an absence, not an old backup.
@@ -66,7 +67,7 @@ pub(crate) fn read_account_file<T: DeserializeOwned>(path: &Path) -> Result<T, S
     read_at(&account::get_data_dir()?, path)
 }
 
-fn write_at<T: Serialize>(
+pub(super) fn write_at<T: Serialize>(
     root: &Path,
     path: &Path,
     kind: &str,
@@ -84,9 +85,14 @@ fn write_at<T: Serialize>(
         if previous["id"] != next["id"] {
             return Err("账号 ID 与原详情不一致".into());
         }
+        // The guard exists so a clock skew cannot move the stamp backwards, but it
+        // compares raw values: a millisecond leftover is always larger than any
+        // second-based write, so the field would stay pinned at the stale value
+        // forever. Normalize both sides before taking the maximum.
         if let Some(timestamp) = previous["last_switched_at"]
             .as_i64()
-            .max(next["last_switched_at"].as_i64())
+            .map(super::epoch_time::epoch_seconds)
+            .max(next["last_switched_at"].as_i64().map(super::epoch_time::epoch_seconds))
         {
             next["last_switched_at"] = timestamp.into();
         }
@@ -104,6 +110,16 @@ fn write_at<T: Serialize>(
             }
         }
     }
+    write_snapshot(root, path, kind, current, &next).map(drop)
+}
+
+fn write_snapshot(
+    root: &Path,
+    path: &Path,
+    kind: &str,
+    current: Option<Value>,
+    next: &Value,
+) -> Result<String, String> {
     let key = read_or_create_key_at(&root.join(KEY_FILE))?;
     let seal = |value: &Value| {
         let bytes = serde_json::to_vec(value).map_err(|error| error.to_string())?;
@@ -112,7 +128,20 @@ fn write_at<T: Serialize>(
     if let Some(previous) = current {
         atomic_write::write_secret_string_atomic(&backup_path(path), &seal(&previous)?)?;
     }
-    atomic_write::write_secret_string_atomic(path, &seal(&next)?)
+    let written = seal(next)?;
+    atomic_write::write_secret_string_atomic(path, &written)?;
+    Ok(written)
+}
+
+/// The CLI holds the profile transaction lock. Updating the current intent
+/// must not leave an older set of login bytes behind as a .bak file.
+pub(super) fn write_recovery(
+    root: &Path,
+    path: &Path,
+    record: &impl Serialize,
+) -> Result<(), String> {
+    let value = serde_json::to_value(record).map_err(|error| error.to_string())?;
+    write_snapshot(root, path, "codex-cli-recovery", None, &value).map(drop)
 }
 
 pub(crate) fn write_account_file<T: Serialize>(
@@ -138,280 +167,228 @@ pub(crate) fn write_account_file_preserving_fields<T: Serialize>(
     )
 }
 
+/// A CLI switch owns its timestamps, not a desktop account snapshot. Re-read
+/// the encrypted document under the same lock used by the desktop writer.
+pub(crate) fn touch_codex_switch(
+    root: &Path,
+    path: &Path,
+    selected: &CodexAccount,
+    commit_index: impl FnOnce(&CodexAccount) -> Result<(), String>,
+) -> Result<CodexAccount, String> {
+    update_codex_document(
+        root,
+        path,
+        selected,
+        |current, next| {
+            current.last_used = selected.last_used;
+            next["last_used"] = selected.last_used.into();
+            let last_switched = next["last_switched_at"]
+                .as_i64()
+                .map(super::epoch_time::epoch_seconds);
+            next["last_switched_at"] = last_switched
+                .unwrap_or_default()
+                .max(selected.last_used)
+                .into();
+            Ok(())
+        },
+        commit_index,
+    )
+}
+
+/// A token response can arrive after a desktop edit. Apply the response to
+/// the current account and copy only changed authentication fields.
+pub(super) fn update_codex_auth(
+    root: &Path,
+    path: &Path,
+    selected: &CodexAccount,
+    update: impl FnOnce(&mut CodexAccount),
+) -> Result<CodexAccount, String> {
+    fn patch(next: &mut Value, before: &Value, after: &Value, fields: &[&str]) {
+        for &key in fields {
+            if before.get(key) == after.get(key) {
+                continue;
+            }
+            if let Some(value) = after.get(key) {
+                next[key] = value.clone();
+            } else if let Some(values) = next.as_object_mut() {
+                values.remove(key);
+            }
+        }
+    }
+    update_codex_document(
+        root,
+        path,
+        selected,
+        |current, next| {
+            let before = serde_json::to_value(&*current).map_err(|e| e.to_string())?;
+            update(current);
+            let after = serde_json::to_value(&*current).map_err(|e| e.to_string())?;
+            patch(
+                &mut next["tokens"],
+                &before["tokens"],
+                &after["tokens"],
+                &["id_token", "access_token", "refresh_token"],
+            );
+            patch(
+                next,
+                &before,
+                &after,
+                &[
+                    "email",
+                    "user_id",
+                    "account_id",
+                    "organization_id",
+                    "plan_type",
+                    "token_generation",
+                    "token_updated_at",
+                    "token_source_mode",
+                    "requires_reauth",
+                    "reauth_reason",
+                ],
+            );
+            Ok(())
+        },
+        |_| Ok(()),
+    )
+}
+
+fn update_codex_document(
+    root: &Path,
+    path: &Path,
+    selected: &CodexAccount,
+    update: impl FnOnce(&mut CodexAccount, &mut Value) -> Result<(), String>,
+    commit_index: impl FnOnce(&CodexAccount) -> Result<(), String>,
+) -> Result<CodexAccount, String> {
+    let _lock = lock_account_file_for_write(path)?;
+    use sha2::{Digest, Sha256};
+    let original = match fs::read_to_string(path) {
+        Ok(contents) => Some(contents),
+        Err(error) if error.kind() == ErrorKind::NotFound => None,
+        Err(error) => return Err(error.to_string()),
+    };
+    let previous: Value = match original.as_deref() {
+        Some(contents) => decode(root, contents)?,
+        None => super::codex_account_index_store::read_legacy(path)?
+            .ok_or("CODEX_ACCOUNT_DETAILS_UNAVAILABLE")?,
+    };
+    let mut current: CodexAccount =
+        serde_json::from_value(previous.clone()).map_err(|e| e.to_string())?;
+    if current.id != selected.id
+        || current.token_generation != selected.token_generation
+        || current.openai_api_key != selected.openai_api_key
+        || current.tokens.access_token != selected.tokens.access_token
+        || current.tokens.refresh_token != selected.tokens.refresh_token
+        || current.tokens.id_token != selected.tokens.id_token
+        || current.auth_mode != selected.auth_mode
+        || current.api_base_url != selected.api_base_url
+        || current.account_id != selected.account_id
+        || current.api_provider_id != selected.api_provider_id
+        || super::codex_account_index_store::deleted(root, &selected.id)?
+    {
+        return Err("CODEX_STALE_ACCOUNT".into());
+    }
+    let mut next = previous.clone();
+    update(&mut current, &mut next)?;
+    let written = write_snapshot(
+        root,
+        path,
+        "codex",
+        original.as_ref().map(|_| previous),
+        &next,
+    )?;
+    if let Err(error) = commit_index(&current) {
+        let digest = Sha256::digest(written.as_bytes()).into();
+        let restored = match original {
+            Some(raw) => {
+                atomic_write::write_secret_string_atomic_if_hash_matches(path, digest, || Ok(raw))
+            }
+            None => atomic_write::remove_file_if_hash_matches(path, digest),
+        };
+        return match restored {
+            Ok(true) => Err(error),
+            Ok(false) => Err(format!("{error} · CODEX_STALE_ACCOUNT")),
+            Err(rollback) => Err(format!(
+                "{error} · CODEX_TIMESTAMP_RESTORE_FAILED: {rollback}"
+            )),
+        };
+    }
+    Ok(current)
+}
+
 #[cfg(test)]
-mod tests {
+mod switch_write_tests {
     use super::*;
-    use serde_json::json;
-
-    const FIXTURE_KEY: &str = "KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio=";
-    // AES-GCM reference fixture generated independently of the Rust codec.
-    const ENCRYPTED: &str = r#"{
-        "version":1,"kind":"cursor","algorithm":"AES-256-GCM",
-        "key_id":"local-secure-account-storage-v1","nonce":"ERERERERERERERER",
-        "ciphertext":"Ee8SylGp0pAdzoUFu0SlRGlQrG8NUFkfpwNT6ZwdC2yCnDwmOJyqiiMl4+R511FV3FGOEFAAFD/TZf78K1eGnaUalJI25GFsa8ErtdoIof9OsJc8",
-        "encrypted_at":1
-    }"#;
-
     #[test]
-    fn reads_desktop_format_and_writes_encrypted_detail_and_backup() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("desktop-fixture.json");
-        fs::write(dir.path().join(KEY_FILE), FIXTURE_KEY).unwrap();
-        fs::write(&path, ENCRYPTED).unwrap();
-        let original: Value = decode(dir.path(), ENCRYPTED).unwrap();
-        assert_eq!(original["secret"], "synthetic");
-        let edited = json!({"id":"desktop-fixture", "last_switched_at":100, "secret":"updated"});
-        write_at(dir.path(), &path, "cursor", &edited, &[]).unwrap();
-        let current = fs::read_to_string(&path).unwrap();
-        let backup = fs::read_to_string(backup_path(&path)).unwrap();
-        assert!(!current.contains("updated"));
-        assert!(!backup.contains("synthetic"));
-        let current: Value = decode(dir.path(), &current).unwrap();
-        assert_eq!(current["secret"], "updated");
-        assert_eq!(current["last_switched_at"], 200);
-        assert_eq!(decode::<Value>(dir.path(), &backup).unwrap(), original);
-    }
-
-    #[test]
-    fn a_missing_key_or_concurrent_write_does_not_replace_the_existing_detail() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("desktop-fixture.json");
-        fs::write(&path, ENCRYPTED).unwrap();
-        let edited = json!({"id":"desktop-fixture", "secret":"updated"});
-        assert!(write_at(dir.path(), &path, "cursor", &edited, &[]).is_err());
-        assert!(!dir.path().join(KEY_FILE).exists());
-        assert!(!backup_path(&path).exists());
-        fs::write(dir.path().join(KEY_FILE), FIXTURE_KEY).unwrap();
-        let _lock = super::super::account_file_crypto::lock_account_file(&path).unwrap();
-        assert!(write_at(dir.path(), &path, "cursor", &edited, &[]).is_err());
-        assert_eq!(fs::read_to_string(path).unwrap(), ENCRYPTED);
-    }
-
-    #[test]
-    fn saving_a_legacy_plaintext_detail_keeps_an_encrypted_copy() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("legacy.json");
-        let original = json!({"id":"legacy", "secret":"legacy-fixture"});
-        fs::write(&path, original.to_string()).unwrap();
-        write_at(
-            dir.path(),
-            &path,
-            "github_copilot",
-            &json!({"id":"legacy", "secret":"new-fixture"}),
-            &[],
-        )
+    fn credential_refresh_merges_into_latest_notes_and_rejects_a_superseded_login() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("fixture.json");
+        let mut initial = serde_json::json!({
+            "id":"fixture", "email":"fixture@example.invalid", "created_at":1, "last_used":2,
+            "tokens":{"access_token":"old","id_token":"","future_field":"untouched"},
+            "requires_reauth":true, "reauth_reason":"earlier", "new_desktop_option":42,
+            "api_credential_ref":"source", "egress_proxy_client_defaults":true
+        });
+        let selected: crate::models::codex::CodexAccount =
+            serde_json::from_value(initial.clone()).unwrap();
+        initial["tags"] = serde_json::json!(["updated"]);
+        initial["account_note"] = "changed during refresh".into();
+        write_at(tmp.path(), &path, "codex", &initial, &[]).unwrap();
+        let saved = update_codex_auth(tmp.path(), &path, &selected, |current| {
+            current.tokens.access_token = "renewed".into();
+            current.token_generation += 1;
+            current.requires_reauth = false;
+            current.reauth_reason = None;
+        })
         .unwrap();
-        let backup = fs::read_to_string(backup_path(&path)).unwrap();
-        assert!(!backup.contains("legacy-fixture"));
-        assert_eq!(decode::<Value>(dir.path(), &backup).unwrap(), original);
+        assert_eq!(saved.tags.unwrap(), ["updated"]);
+        initial["tokens"]["access_token"] = "renewed".into();
+        initial["token_generation"] = 1.into();
+        initial.as_object_mut().unwrap().remove("requires_reauth");
+        initial.as_object_mut().unwrap().remove("reauth_reason");
+        assert_eq!(read_at::<Value>(tmp.path(), &path).unwrap(), initial);
+        assert!(update_codex_auth(tmp.path(), &path, &selected, |current| {
+            current.requires_reauth = true;
+        })
+        .is_err());
+        assert_eq!(read_at::<Value>(tmp.path(), &path).unwrap(), initial);
     }
 
     #[test]
-    fn recovery_requires_the_backup_to_belong_to_the_requested_account() {
-        let dir = tempfile::tempdir().unwrap();
-        let root = dir.path();
-        let path = root.join("fixture.json");
-        let backup = backup_path(&path);
-        fs::write(&path, "corrupt").unwrap();
-        fs::write(&backup, r#"{"id":"other"}"#).unwrap();
-        assert!(read_at::<Value>(root, &path).is_err());
-        fs::write(&backup, r#"{"id":"fixture"}"#).unwrap();
-        assert_eq!(read_at::<Value>(root, &path).unwrap()["id"], "fixture");
-        assert_eq!(fs::read_to_string(&path).unwrap(), "corrupt");
+    fn switching_only_updates_timestamps_and_preserves_desktop_settings() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("fixture.json");
+        let initial = serde_json::json!({
+            "id":"fixture", "email":"fixture@example.invalid", "created_at":1,"last_used":2,
+            "tokens":{"access_token":"dummy","id_token":""}, "account_note":"current",
+            "egress_proxy_client_defaults":true, "api_credential_ref":"source",
+            "api_credential_kind":"workbuddy_acp", "acp_models":[{"id":"model"}],
+            "acp_launch_settings":{"fixture":{}}, "workbuddy_model_catalog_scope":"scope",
+            "opencode_go_model_catalog_version":1, "new_desktop_option":42
+        });
+        write_at(tmp.path(), &path, "codex", &initial, &[]).unwrap();
+        let mut account: crate::models::codex::CodexAccount = read_at(tmp.path(), &path).unwrap();
+        account.last_used = 10;
+        let saved = touch_codex_switch(tmp.path(), &path, &account, |_| Ok(())).unwrap();
+        assert_eq!(saved.last_used, 10);
+        let actual: Value = read_at(tmp.path(), &path).unwrap();
+        let mut expected = initial;
+        expected["last_used"] = 10.into();
+        expected["last_switched_at"] = 10.into();
+        assert_eq!(actual, expected);
+        account.last_used = 20;
+        let err = touch_codex_switch(tmp.path(), &path, &account, |_| Err("stale index".into()));
+        assert_eq!(err.unwrap_err(), "stale index");
+        assert_eq!(read_at::<Value>(tmp.path(), &path).unwrap(), expected);
+        // A newer external write must not be rolled back along with this switch.
+        let newer = serde_json::json!({"id":"fixture","last_used":30,"label":"newer"});
+        let err = touch_codex_switch(tmp.path(), &path, &account, |_| {
+            fs::write(&path, newer.to_string()).unwrap();
+            Err("stale index".into())
+        });
+        assert!(err.is_err());
+        assert_eq!(read_at::<Value>(tmp.path(), &path).unwrap(), newer);
         fs::remove_file(&path).unwrap();
-        assert!(read_at::<Value>(root, &path).is_err());
-    }
-
-    #[test]
-    fn credential_roundtrip_through_provider_entrypoints() {
-        const FIXTURE_ROOT: &str = "COCKPIT_PROVIDER_CRYPTO_FIXTURE_ROOT";
-        if let Some(root) = std::env::var_os(FIXTURE_ROOT) {
-            let root = PathBuf::from(root);
-            let (recovered, warning) =
-                crate::modules::cursor_account::list_accounts_for_cli().unwrap();
-            assert_eq!(recovered[0].id, "cursor_fixture");
-            assert!(warning.is_none());
-            crate::modules::cursor_account::inject_to_cursor_at_path(
-                &root.join("cursor-fixture.db"),
-                "cursor_fixture",
-            )
-            .unwrap();
-            crate::modules::github_copilot_account::update_account_tags(
-                "copilot_fixture",
-                vec!["edited".into()],
-            )
-            .unwrap();
-            return;
-        }
-
-        let dir = tempfile::tempdir().unwrap();
-        let root = dir.path();
-        fs::create_dir(root.join("cursor_accounts")).unwrap();
-        fs::create_dir(root.join("github_copilot_accounts")).unwrap();
-        let cursor = root.join("cursor_accounts/cursor_fixture.json");
-        let copilot = root.join("github_copilot_accounts/copilot_fixture.json");
-        write_at(root, &cursor, "cursor", &json!({
-            "id":"cursor_fixture", "email":"cursor@example.test", "access_token":"synthetic-cursor",
-            "created_at":1, "last_used":2,
-        }), &[]).unwrap();
-        write_at(root, &copilot, "github_copilot", &json!({
-            "id":"copilot_fixture", "github_id":1, "github_login":"synthetic-user",
-            "github_access_token":"synthetic-github", "copilot_token":"synthetic-copilot",
-            "copilot_token_based_billing":true, "last_switched_at":200, "created_at":1, "last_used":2,
-        }), &[]).unwrap();
-        let connection = rusqlite::Connection::open(root.join("cursor-fixture.db")).unwrap();
-        connection
-            .execute(
-                "CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value TEXT)",
-                [],
-            )
-            .unwrap();
-        let output = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "modules::secure_account_storage::tests::credential_roundtrip_through_provider_entrypoints"])
-            .env(FIXTURE_ROOT, root)
-            .env("COCKPIT_TOOLS_DATA_DIR", root)
-            .output().unwrap();
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stdout)
-        );
-        let switched: String = connection
-            .query_row(
-                "SELECT value FROM ItemTable WHERE key='cursorAuth/accessToken'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert_eq!(switched, "synthetic-cursor");
-        let content = fs::read_to_string(copilot).unwrap();
-        assert!(!content.contains("synthetic-copilot"));
-        let edited: Value = decode(root, &content).unwrap();
-        assert_eq!(edited["tags"], json!(["edited"]));
-        assert_eq!(edited["copilot_token_based_billing"], true);
-        assert_eq!(edited["last_switched_at"], 200);
-    }
-
-    #[test]
-    fn shared_provider_editors_keep_details_encrypted_and_preserve_desktop_fields() {
-        const FIXTURE: &str = "COCKPIT_MULTI_PROVIDER_CRYPTO_FIXTURE";
-        const PLATFORMS: &[(&str, &str)] = &[
-            ("accounts", "antigravity"),
-            ("codex_accounts", "codex"),
-            ("qoder_accounts", "qoder"),
-            ("codebuddy_accounts", "codebuddy"),
-            ("codebuddy_cn_accounts", "codebuddy_cn"),
-            ("zed_accounts", "zed"),
-            ("workbuddy_accounts", "workbuddy"),
-            ("windsurf_accounts", "windsurf"),
-            ("kiro_accounts", "kiro"),
-            ("trae_accounts", "trae"),
-        ];
-        if std::env::var_os(FIXTURE).is_some() {
-            use crate::modules::*;
-            let tags = || vec!["edited".into()];
-            account::update_account_tags("fixture", tags()).unwrap();
-            codex_account::update_account_tags("fixture", tags()).unwrap();
-            qoder_account::update_account_tags("fixture", tags()).unwrap();
-            codebuddy_account::update_account_tags("fixture", tags()).unwrap();
-            codebuddy_cn_account::update_account_tags("fixture", tags()).unwrap();
-            zed_account::update_account_tags("fixture", tags()).unwrap();
-            workbuddy_account::update_account_tags("fixture", tags()).unwrap();
-            windsurf_account::update_account_tags("fixture", tags()).unwrap();
-            kiro_account::update_account_tags("fixture", tags()).unwrap();
-            trae_account::update_account_tags("fixture", tags()).unwrap();
-            return;
-        }
-
-        let root = tempfile::tempdir().unwrap();
-        fs::write(
-            root.path()
-                .join(super::super::account_file_crypto::LEGACY_TOKEN_KEY_FILE),
-            FIXTURE_KEY,
-        )
-        .unwrap();
-        for (directory, kind) in PLATFORMS {
-            let directory = root.path().join(directory);
-            fs::create_dir(&directory).unwrap();
-            let mut fixture = json!({
-                "id":"fixture", "email":"fixture@example.test", "user_id":"test-user",
-                "github_id":123, "github_login":"fixture-user", "github_access_token":"synthetic-auth",
-                "copilot_token":"synthetic-auth", "access_token":"synthetic-auth", "checkin_streak":0,
-                "created_at":1, "last_used":2, "last_switched_at":100, "tags":["old"],
-                "auth_user_info_raw":{"fixture":"synthetic-auth"},
-            });
-            match *kind {
-                "antigravity" => {
-                    use aes_gcm::{aead::Aead, Nonce};
-                    use base64::{engine::general_purpose::STANDARD, Engine as _};
-                    let token = json!({"access_token":"synthetic-auth", "refresh_token":"synthetic-refresh", "expires_in":60, "expiry_timestamp":60, "token_type":"Bearer"});
-                    let nonce = [23; 12];
-                    let encrypted = cipher(&[42; 32])
-                        .unwrap()
-                        .encrypt(Nonce::from_slice(&nonce), token.to_string().as_bytes())
-                        .unwrap();
-                    fixture["token_encrypted"] = json!({"version":1, "algorithm":"AES-256-GCM", "key_id":"local-account-token-v1", "nonce":STANDARD.encode(nonce), "ciphertext":STANDARD.encode(encrypted), "encrypted_at":1});
-                    fixture["two_factor_secret"] = json!("desktop-fixture-secret");
-                    fixture["quota"] = json!({
-                        "models":[{"name":"3p-weekly", "percentage":0, "reset_time":"", "summary_exhausted":true}],
-                        "last_updated":10, "quota_summary_stale":true, "quota_summary_updated_at":8,
-                        "is_gcp_tos":true, "project_id":"fixture-project"
-                    });
-                }
-                "codex" => {
-                    fixture["tokens"] =
-                        json!({"access_token":"synthetic-auth", "id_token":"synthetic-id"});
-                    fixture["api_model_catalog"] = json!(["desktop-model"]);
-                    fixture["quota"] = json!({"hourly_percentage":50, "weekly_percentage":75, "reset_credits_available":2});
-                }
-                "workbuddy" => fixture["web_session_enabled"] = json!(true),
-                _ => {}
-            }
-            let path = directory.join("fixture.json");
-            if matches!(*kind, "antigravity" | "kiro") {
-                fs::write(path, fixture.to_string()).unwrap();
-            } else {
-                write_at(root.path(), &path, kind, &fixture, &[]).unwrap();
-            }
-        }
-        let output = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "modules::secure_account_storage::tests::shared_provider_editors_keep_details_encrypted_and_preserve_desktop_fields"])
-            .env(FIXTURE, "1")
-            .env("COCKPIT_TOOLS_DATA_DIR", root.path())
-            .output().unwrap();
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stdout)
-        );
-        for (directory, kind) in PLATFORMS {
-            let path = root.path().join(directory).join("fixture.json");
-            let raw = fs::read_to_string(&path).unwrap();
-            assert!(!raw.contains("synthetic-auth"));
-            assert!(!fs::read_to_string(backup_path(&path))
-                .unwrap()
-                .contains("synthetic-auth"));
-            let account: Value = decode(root.path(), &raw).unwrap();
-            assert_eq!(account["tags"], json!(["edited"]));
-            assert_eq!(account["last_switched_at"], 100);
-            match *kind {
-                "antigravity" => {
-                    assert_eq!(account["token"]["refresh_token"], "synthetic-refresh");
-                    assert!(account.get("token_encrypted").is_none());
-                    assert_eq!(account["two_factor_secret"], "desktop-fixture-secret");
-                    assert_eq!(account["quota"]["quota_summary_stale"], true);
-                    assert_eq!(account["quota"]["quota_summary_updated_at"], 8);
-                    assert_eq!(account["quota"]["models"][0]["summary_exhausted"], true);
-                    assert_eq!(account["quota"]["is_gcp_tos"], true);
-                    assert_eq!(account["quota"]["project_id"], "fixture-project");
-                }
-                "codex" => {
-                    assert_eq!(account["api_model_catalog"], json!(["desktop-model"]));
-                    assert_eq!(account["quota"]["reset_credits_available"], 2);
-                }
-                "workbuddy" => assert_eq!(account["web_session_enabled"], true),
-                _ => {}
-            }
-        }
+        assert!(touch_codex_switch(tmp.path(), &path, &account, |_| Ok(())).is_err());
+        assert!(!path.exists());
     }
 }

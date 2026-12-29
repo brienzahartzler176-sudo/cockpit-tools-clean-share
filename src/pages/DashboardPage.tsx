@@ -1,8 +1,24 @@
-import { getRecommendedWorkbuddyAccount } from '../utils/floatingCardSelectors';
+import { resetCreditCount } from '../utils/codexResetCreditExpiry';
+import { brieflyShowQuotaMessage, classifyQuotaFailure, quotaRefreshFeedback } from '../utils/antigravityQuotaIssue';
+import { AntigravityRecoveryCancelled, withQuotaRecovery } from '../services/antigravityRecovery';
+import { refreshAccountBatch, refreshCodexCardAccounts } from '../utils/accountRefreshBatch';
+import { AntigravityLaunchDialog } from '../components/AntigravityLaunchDialog';
+import * as antigravityLaunchService from '../services/accountService';
+import {
+  getRecommendedClaudeAccount,
+  canSwitchCodexFromCard,
+  getRecommendedCodexAccount,
+  getRecommendedCodebuddyAccount,
+  getRecommendedCodebuddyCnAccount,
+  getRecommendedQoderAccount,
+  getRecommendedWorkbuddyAccount,
+  getRecommendedZcodeAccount,
+  getRecommendedT3codeAccount,
+} from '../utils/floatingCardSelectors';
 import { useWorkbuddyAiAccountStore } from '../stores/useWorkbuddyAiAccountStore';
 import { resolveCodexAccountDisplayName } from "../utils/codexAccountDisplayName";
 import { codexWakeupResultLabel, useCodexAccountWakeupResults } from '../hooks/useCodexAccountWakeupResults';
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAccountStore } from '../stores/useAccountStore';
 import { useCodexAccountStore } from '../stores/useCodexAccountStore';
@@ -15,7 +31,9 @@ import { useClaudeAccountStore } from '../stores/useClaudeAccountStore';
 import { useCodebuddyAccountStore } from '../stores/useCodebuddyAccountStore';
 import { useCodebuddyCnAccountStore } from '../stores/useCodebuddyCnAccountStore';
 import { useQoderAccountStore } from '../stores/useQoderAccountStore';
+import { useQoderCnAccountStore } from '../stores/useQoderCnAccountStore';
 import { useZcodeAccountStore } from '../stores/useZcodeAccountStore';
+import { useT3codeAccountStore } from '../stores/useT3codeAccountStore';
 import { useTraeAccountStore } from '../stores/useTraeAccountStore';
 import { useWorkbuddyAccountStore } from '../stores/useWorkbuddyAccountStore';
 import { useMinimaxCodeAccountStore } from '../stores/useMinimaxCodeAccountStore';
@@ -23,66 +41,76 @@ import { useZedAccountStore } from '../stores/useZedAccountStore';
 import { useSponsorStore } from '../stores/useSponsorStore';
 import { useRemoteConfigStore } from '../stores/useRemoteConfigStore';
 import {
-  API_RELAY_LAYOUT_ENTRY_ID,
-  ApiRelayLayoutEntryId,
-  parseGroupEntryId,
-  PlatformLayoutEntryId,
-  resolveEntryDefaultPlatformId,
   resolveEntryPlatformIds,
-  resolveGroupChildName,
   usePlatformLayoutStore,
 } from '../stores/usePlatformLayoutStore';
 import { Page } from '../types/navigation';
-import { Users, CheckCircle2, Sparkles, RotateCw, Play, Github, Tag, ChevronDown, EyeOff, X } from 'lucide-react';
+import { CheckCircle2, Sparkles, RotateCw, ChevronDown, X } from 'lucide-react';
 import { TagEditModal } from '../components/TagEditModal';
 import { Account } from '../types/account';
 import {
-  CodebuddyAccount,
-  getCodebuddyResourceSummary,
-  getCodebuddyExtraCreditSummary,
-  getCodebuddyOfficialQuotaModel,
+  resolveEffectiveAntigravityQuota,
+  scheduleNextAntigravityQuotaReset,
+} from '../utils/antigravityQuotaReset';
+import { useStaticCountdownNow } from '../hooks/useStaticCountdownNow';
+import {
+  collectAntigravityResetTargetMs,
+  collectCodexResetTargetMs,
+} from '../utils/staticCountdownClock';
+import {
+  type CodebuddyAccount,
   getCodebuddyQuotaCategoryGroups,
+  getCodebuddyAccountDisplayEmail,
 } from '../types/codebuddy';
+import { type QoderAccount, getQoderAccountDisplayEmail } from '../types/qoder';
+import { type ZcodeAccount, getZcodeAccountDisplayEmail } from '../types/zcode';
+import { T3codeDashboardCard } from '../components/t3code/T3codeDashboardCard';
+import { OrcaDashboardCard } from '../components/orca/OrcaDashboardCard';
+import { type TraeAccount, getTraeAccountPlatformId, getTraeAccountDisplayName } from '../types/trae';
+import { type WorkbuddyAccount, getWorkbuddyAccountDisplayEmail } from '../types/workbuddy';
 import {
-  QoderAccount,
-  getQoderSubscriptionInfo,
-} from '../types/qoder';
-import type { ZcodeAccount } from '../types/zcode';
-import {
-  TraeAccount,
-  getTraeAccountPlatformId,
-  getTraeUsage,
-} from '../types/trae';
-import {
-  WorkbuddyAccount,
-} from '../types/workbuddy';
-import { CodexAccount, getCodexQuotaWindows, isCodexAgentIdentityAccount } from '../types/codex';
-import type { MinimaxCodeAccount } from '../types/minimaxCode';
-import { getMiniMaxCodeQuotaGroups } from '../utils/minimaxCode/parser';
-import { GitHubCopilotAccount } from '../types/githubCopilot';
-import {
-  WindsurfAccount,
-  getWindsurfCreditsSummary,
-} from '../types/windsurf';
-import {
-  KiroAccount,
-  getKiroCreditsSummary,
-  isKiroAccountBanned,
-} from '../types/kiro';
-import { CursorAccount, getCursorUsage } from '../types/cursor';
-import { GrokAccount, getGrokUsage } from '../types/grok';
-import { ClaudeAccount } from '../types/claude';
-import { ZedAccount, getZedUsage } from '../types/zed';
-import {
+  type CodexAccount,
+  isCodexAgentIdentityAccount,
   isCodexApiKeyAccount,
   isCodexChatCompletionsApiKeyAccount,
   isCodexNewApiAccount,
+  isCodexPendingOAuthAccount,
 } from '../types/codex';
+import { type MinimaxCodeAccount, getMinimaxCodeAccountDisplayEmail } from '../types/minimaxCode';
+import { getMiniMaxCodeQuotaGroups } from '../utils/minimaxCode/parser';
+import { GitHubCopilotAccount } from '../types/githubCopilot';
+import {
+  type WindsurfAccount,
+  getWindsurfCreditsSummary,
+  getWindsurfAccountDisplayEmail,
+} from '../types/windsurf';
+import {
+  type KiroAccount,
+  getKiroCreditsSummary,
+  isKiroAccountBanned,
+  getKiroAccountDisplayEmail,
+} from '../types/kiro';
+import {
+  type CursorAccount,
+  getCursorUsage,
+  getCursorAccountDisplayEmail,
+  isCursorAccountBanned,
+} from '../types/cursor';
+import { GeminiDashboardAccountContent, GeminiDashboardCard, recommendedGeminiAccount } from '../components/gemini/GeminiDashboardCard';
+import { useGeminiAccountStore } from '../stores/useGeminiAccountStore';
+import { type GrokAccount, getGrokUsage, getGrokAccountDisplayEmail } from '../types/grok';
+import {
+  type ClaudeAccount,
+  isClaudeProviderApiKeyAccount,
+  isClaudeSessionInvalid,
+  getClaudeAccountDisplayEmail,
+} from '../types/claude';
+import { type ZedAccount, getZedAccountDisplayEmail } from '../types/zed';
 import { useCodexRelayBalanceDisabled } from '../hooks/useCodexRelayBalanceDisabled';
-import { canShowCodexProviderBalance, isDeepSeekAccount, isMoonshotBalanceUrl } from '../utils/codexDeepSeekAccess';
-import { ModelProviderUsagePanel } from '../components/model-provider/ModelProviderUsagePanel';
+import { isDeepSeekAccount } from '../utils/codexDeepSeekAccess';
+import { listCodexModelProviders, type CodexModelProvider } from '../services/codexModelProviderService';
+import { useDashboardAccountActions } from './useDashboardAccountActions';
 import './DashboardPage.css';
-import apiKeyFunIcon from '../assets/icons/apikey-fun.png';
 import { RobotIcon } from '../components/icons/RobotIcon';
 import { CodexIcon } from '../components/icons/CodexIcon';
 import { requestCodexResetCreditDetails } from '../utils/codexResetCreditNavigation';
@@ -92,20 +120,19 @@ import { KiroIcon } from '../components/icons/KiroIcon';
 import { CursorIcon } from '../components/icons/CursorIcon';
 import { ClaudeIcon } from '../components/icons/ClaudeIcon';
 import { CodebuddyIcon } from '../components/icons/CodebuddyIcon';
-import { QoderIcon } from '../components/icons/QoderIcon';
 import { ZcodeIcon } from '../components/icons/ZcodeIcon';
 import { WorkbuddyIcon } from '../components/icons/WorkbuddyIcon';
 import { MinimaxCodeIcon } from '../components/icons/MinimaxCodeIcon';
-import { isAccountPlatform, PlatformId, PLATFORM_PAGE_MAP } from '../types/platform';
+import { isAccountPlatform, isPlatformAvailable, PlatformId, PLATFORM_PAGE_MAP } from '../types/platform';
 import { getPlatformLabel, renderPlatformIcon } from '../utils/platformMeta';
 import { useAntigravityRuntimeTarget } from '../hooks/useAntigravityRuntimeTarget';
-import { ManualHelpIconButton } from '../components/ManualHelpIconButton';
-import { AnnouncementCenter } from '../components/AnnouncementCenter';
 import { isPrivacyModeEnabledByDefault, maskSensitiveValue } from '../utils/privacy';
 import { DisplayGroup, getDisplayGroups } from '../services/groupService';
 import {
+  antigravityAuthAction,
   buildAntigravityAccountPresentation,
   buildClaudeAccountPresentation,
+  getClaudeQuotaErrorMessage,
   buildCodebuddyAccountPresentation,
   buildCodexAccountPresentation,
   buildCursorAccountPresentation,
@@ -114,11 +141,11 @@ import {
   buildKiroAccountPresentation,
   buildQoderAccountPresentation,
   buildZcodeAccountPresentation,
+  buildT3codeAccountPresentation,
   buildTraeAccountPresentation,
   buildWorkbuddyAccountPresentation,
   buildMiniMaxCodeAccountPresentation,
   buildZedAccountPresentation,
-  UnifiedAccountPresentation,
   buildWindsurfAccountPresentation,
   UnifiedQuotaMetric,
 } from '../presentation/platformAccountPresentation';
@@ -126,156 +153,43 @@ import {
   CODEX_API_KEY_USAGE_REFRESHED_EVENT,
   readCodexApiKeyUsageCache,
   refreshCodexApiKeyUsageForAccounts,
+  type CodexApiKeyUsageState,
 } from '../services/codexApiKeyUsageRefreshService';
 import {
   isModelProviderUsageUnavailableError,
-  presentNewApiQuota,
-  type ModelProviderUsageSummary,
+  isRelayBalanceDisabledError,
 } from '../services/modelProviderUsageService';
 import * as traeService from '../services/traeService';
 import type { TraePlatformId } from '../services/traeService';
-import { DashboardAllAccounts, dashboardAccountCards } from './DashboardAllAccounts';
-import { prefetchDashboardAccounts } from './dashboardAccountPrefetch';
+import { useCodexPelicanStore } from '../stores/useCodexPelicanStore';
+import { acpSource } from '../services/acpCodexService';
+import { linkedPresentation } from '../components/workspace/features/linkedAccount';
+import { workspaceProviderQuota } from '../components/workspace/workspaceProviderQuota';
+import { WorkspaceHome } from '../components/workspace/WorkspaceHome';
+import { useWorkspaceCodexService } from '../components/workspace/useWorkspaceCodexService';
+import { WorkspaceCodexServiceStatus } from '../components/workspace/WorkspaceCodexServiceStatus';
+import { WorkspaceAccountSummary, type DashboardAccountContent } from '../components/workspace/WorkspaceAccountSummary';
+import { useWorkspace } from '../components/workspace/WorkspaceProvider';
+import { accountRows, confirmedCurrent, workspaceMessage, workspaceReadScope, workspaceReadSource } from '../components/workspace/workspaceAccountModel';
+import { getPlatformPlanBadge, platformPlanBadgeClasses } from '../presentation/platformPlanBadge';
+import { presentGeminiAccount, getGeminiAccountIdentity } from '../presentation/geminiAccountPresentation';
+import { getCodexAccountAlias } from '../utils/codexAccountAlias';
+import { workbuddyNeedsReauthorization } from '../utils/workbuddyAuth';
+import { prefetchDashboardAccounts, storeAccountRead, type AccountRead, type AccountReadState } from './dashboardAccountPrefetch';
+import {
+  buildEmptyTraeCurrentIdsByPlatform,
+  getZedRecommendationScore,
+  isTraeSuitePlatform,
+  pickRecommendedTraeAccount,
+  resolveDashboardCodexBalance,
+  toFiniteNumber,
+  TRAE_SUITE_DASHBOARD_PLATFORM_IDS,
+} from './dashboardAccountHelpers';
 
 interface DashboardPageProps {
   onNavigate: (page: Page) => void;
   onOpenPlatformLayout: () => void;
   onEasterEggTriggerClick: () => void;
-}
-
-function normalizeDashboardCardPlatformId(platformId: PlatformId): PlatformId {
-  return platformId === 'antigravity_ide' ? 'antigravity' : platformId;
-}
-
-function isTraeSuitePlatform(platformId: PlatformId): boolean {
-  return (
-    platformId === 'trae' ||
-    platformId === 'trae_solo' ||
-    platformId === 'trae_cn' ||
-    platformId === 'trae_solo_cn'
-  );
-}
-
-const TRAE_SUITE_DASHBOARD_PLATFORM_IDS: TraePlatformId[] = [
-  'trae',
-  'trae_solo',
-  'trae_cn',
-  'trae_solo_cn',
-];
-
-function buildEmptyTraeCurrentIdsByPlatform(): Record<TraePlatformId, string | null> {
-  return {
-    trae: null,
-    trae_solo: null,
-    trae_cn: null,
-    trae_solo_cn: null,
-  };
-}
-
-function pickRecommendedTraeAccount(accounts: TraeAccount[], currentId?: string | null): TraeAccount | null {
-  if (accounts.length <= 1) return null;
-  const others = accounts.filter((account) => account.id !== currentId);
-  if (others.length === 0) return null;
-
-  const getScore = (account: TraeAccount) => {
-    const usage = getTraeUsage(account);
-    const usedPercent = usage.usedPercent ?? 101;
-    return {
-      remaining: 100 - usedPercent,
-      freshness: account.last_used || account.created_at || 0,
-    };
-  };
-
-  return others.reduce((best, candidate) => {
-    const bestScore = getScore(best);
-    const candidateScore = getScore(candidate);
-    if (candidateScore.remaining !== bestScore.remaining) {
-      return candidateScore.remaining > bestScore.remaining ? candidate : best;
-    }
-    return candidateScore.freshness > bestScore.freshness ? candidate : best;
-  });
-}
-
-function toFiniteNumber(value: number | null | undefined): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
-
-function resolveDashboardCodexApiUsageMode(
-  summary?: ModelProviderUsageSummary | null,
-): 'new_api' | 'sub2api' | 'deepseek' | null {
-  if (!summary) return null;
-  if (
-    summary.mode === 'new_api' ||
-    summary.mode === 'sub2api' ||
-    summary.mode === 'deepseek'
-  ) {
-    return summary.mode;
-  }
-  if (
-    typeof summary.todayRequests === 'number' ||
-    typeof summary.todayTotalTokens === 'number'
-  ) {
-    return 'sub2api';
-  }
-  const detailKeys = new Set((summary.details ?? []).map((item) => item.key));
-  if (
-    detailKeys.has('todayRequests') ||
-    detailKeys.has('todayTokens') ||
-    detailKeys.has('remaining')
-  ) {
-    return 'sub2api';
-  }
-  if (
-    detailKeys.has('totalGranted') ||
-    detailKeys.has('totalAvailable') ||
-    detailKeys.has('expiresAt')
-  ) {
-    return 'new_api';
-  }
-  return null;
-}
-
-function resolveDashboardCurrentAccount<T extends { id: string }>(
-  accounts: T[],
-  currentId: string | null | undefined,
-  currentAccount?: T | null,
-): T | null {
-  const normalizedCurrentId = currentId?.trim();
-  if (normalizedCurrentId) {
-    const matched = accounts.find((account) => account.id === normalizedCurrentId);
-    if (matched) return matched;
-    if (currentAccount?.id === normalizedCurrentId) return currentAccount;
-  }
-  return accounts[0] ?? null;
-}
-
-function getZedRecommendationScore(account: ZedAccount): { remainingPercent: number; freshness: number } {
-  const usage = getZedUsage(account);
-  const remainingValues: number[] = [];
-
-  if (
-    usage.remainingCompletions != null &&
-    usage.totalCompletions != null &&
-    usage.totalCompletions > 0
-  ) {
-    remainingValues.push((usage.remainingCompletions / usage.totalCompletions) * 100);
-  }
-
-  if (
-    usage.remainingChat != null &&
-    usage.totalChat != null &&
-    usage.totalChat > 0
-  ) {
-    remainingValues.push((usage.remainingChat / usage.totalChat) * 100);
-  }
-
-  return {
-    remainingPercent:
-      remainingValues.length > 0
-        ? remainingValues.reduce((sum, value) => sum + value, 0) / remainingValues.length
-        : -1,
-    freshness: account.last_used || account.created_at || 0,
-  };
 }
 
 interface DashboardCardCollapseState {
@@ -284,18 +198,110 @@ interface DashboardCardCollapseState {
   minimaxcode: boolean;
 }
 
-type DashboardEntryId = PlatformLayoutEntryId | ApiRelayLayoutEntryId;
+
+const fetchAgAccounts = storeAccountRead(useAccountStore);
+const fetchCodexAccounts = storeAccountRead(useCodexAccountStore);
+const fetchCodexCurrent = () => useCodexAccountStore.getState().fetchCurrentAccount({ throwOnError: true });
+const fetchClaudeAccounts = storeAccountRead(useClaudeAccountStore);
+const fetchZedAccounts = storeAccountRead(useZedAccountStore);
+const fetchGitHubCopilotAccounts = storeAccountRead(useGitHubCopilotAccountStore);
+const fetchWindsurfAccounts = storeAccountRead(useWindsurfAccountStore);
+const fetchKiroAccounts = storeAccountRead(useKiroAccountStore);
+const fetchCursorAccounts = storeAccountRead(useCursorAccountStore);
+const fetchGrokAccounts = storeAccountRead(useGrokAccountStore);
+const fetchCodebuddyAccounts = storeAccountRead(useCodebuddyAccountStore);
+const fetchCodebuddyCnAccounts = storeAccountRead(useCodebuddyCnAccountStore);
+const fetchQoderAccounts = storeAccountRead(useQoderAccountStore);
+const fetchQoderCnAccounts = storeAccountRead(useQoderCnAccountStore);
+const fetchZcodeAccounts = storeAccountRead(useZcodeAccountStore);
+const fetchT3codeAccounts = storeAccountRead(useT3codeAccountStore);
+const fetchTraeAccounts = storeAccountRead(useTraeAccountStore);
+const fetchWorkbuddyAccounts = storeAccountRead(useWorkbuddyAccountStore);
+const fetchWorkbuddyAiAccounts = storeAccountRead(useWorkbuddyAiAccountStore);
+const fetchMinimaxCodeAccounts = storeAccountRead(useMinimaxCodeAccountStore);
+const dashboardReads: Array<[PlatformId, AccountRead]> = [
+  ['antigravity', fetchAgAccounts],
+  ['codex', fetchCodexAccounts],
+  ['codex', fetchCodexCurrent],
+  ['claude_manager', fetchClaudeAccounts],
+  ['zed', fetchZedAccounts],
+  ['github-copilot', fetchGitHubCopilotAccounts],
+  ['windsurf', fetchWindsurfAccounts],
+  ['kiro', fetchKiroAccounts],
+  ['cursor', fetchCursorAccounts],
+  ['grok', fetchGrokAccounts],
+  ['codebuddy', fetchCodebuddyAccounts],
+  ['codebuddy_cn', fetchCodebuddyCnAccounts],
+  ['qoder', fetchQoderAccounts],
+  ['qoder_cn', fetchQoderCnAccounts],
+  ['zcode', fetchZcodeAccounts],
+  ['t3code', fetchT3codeAccounts],
+  ['trae', fetchTraeAccounts],
+  ['workbuddy', fetchWorkbuddyAccounts],
+  ['workbuddy_ai', fetchWorkbuddyAiAccounts],
+  ['minimaxcode', fetchMinimaxCodeAccounts],
+];
+
+// Gemini reports a boolean failure flag, unlike the error messages in the other stores.
+const fetchGeminiAccounts = async () => {
+  await useGeminiAccountStore.getState().fetchAccounts();
+  if (useGeminiAccountStore.getState().error) throw new Error('gemini_account_read_failed');
+};
+const workspaceReads: typeof dashboardReads = isPlatformAvailable('gemini_desktop')
+  ? [...dashboardReads, ['gemini_desktop', fetchGeminiAccounts]] : dashboardReads;
 
 export function DashboardPage({
   onNavigate,
   onOpenPlatformLayout,
   onEasterEggTriggerClick: _onEasterEggTriggerClick,
 }: DashboardPageProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const { view, scope, platform: filterPlatform } = useWorkspace();
   const antigravityRuntimeTarget = useAntigravityRuntimeTarget();
   const relayBalanceDisabled = useCodexRelayBalanceDisabled();
-  const [showAllAccounts, setShowAllAccounts] = React.useState(false);
-  const [prefetchLoading, setPrefetchLoading] = React.useState(true);
+  const viewingAccounts = view === 'accounts' || view === 'home';
+  const [readStates, setReadStates] = React.useState(() => new Map<AccountRead, AccountReadState>());
+  const readController = React.useRef<AbortController | null>(null);
+  const reportRead = React.useCallback((read: AccountRead, status: AccountReadState) => {
+    setReadStates(previous => new Map(previous).set(read, status));
+  }, []);
+  const remoteHiddenPlatformIds = useRemoteConfigStore((state) => state.hiddenPlatformIds);
+  const remoteHiddenPlatformSet = useMemo(
+    () => new Set(remoteHiddenPlatformIds),
+    [remoteHiddenPlatformIds],
+  );
+  const scopedPlatform = view === 'accounts' ? filterPlatform : '';
+  const accountReads = useMemo(() => {
+    const sources = workspaceReadScope(scopedPlatform, remoteHiddenPlatformSet);
+    return workspaceReads.filter(([id]) => sources.has(id));
+  }, [scopedPlatform, remoteHiddenPlatformSet]);
+  const reloadReads = useCallback((reads: AccountRead[]) => {
+    if (!reads.length) return;
+    setReadStates(previous => {
+      const next = new Map(previous);
+      reads.forEach(read => next.delete(read));
+      return next;
+    });
+    void prefetchDashboardAccounts(reads, reportRead, { signal: readController.current?.signal });
+  }, [reportRead]);
+  // A tray or another window can switch back without updating this account store.
+  const reloadAfterService = useCallback(() => reloadReads([fetchCodexCurrent]), [reloadReads]);
+  const codexService = useWorkspaceCodexService(
+    scope === 'local' && accountReads.some(([id]) => id === 'codex'), reloadAfterService,
+  );
+  const bindingFailed = codexService?.failed && codexService.current === undefined;
+  const pendingPlatforms = accountReads.filter(([, read]) => !readStates.has(read)).map(([id]) => id);
+  if (codexService && codexService.current === undefined && !bindingFailed) pendingPlatforms.push('codex');
+  const unavailable = accountReads.filter(([, read]) => {
+    const state = readStates.get(read);
+    return state && state !== 'ready';
+  });
+  const unavailablePlatforms = unavailable.map(([id]) => id);
+  if (bindingFailed) unavailablePlatforms.push('codex');
+  const retryReads = () => {
+    if (bindingFailed) codexService.retry();
+    reloadReads(unavailable.filter(([, read]) => readStates.get(read) === 'failed').map(([, read]) => read));
+  };
 
   const [tagModalState, setTagModalState] = React.useState<{ accountId: string; platform: PlatformId | 'codebuddy_cn'; tags: string[] } | null>(null);
   const [dashboardCardCollapse, setDashboardCardCollapse] = React.useState<DashboardCardCollapseState>({
@@ -313,64 +319,65 @@ export function DashboardPage({
 
   const handleSaveTags = async (newTags: string[]) => {
     if (!tagModalState) return;
-    try {
-      const accountId = tagModalState.accountId;
-      switch (tagModalState.platform) {
-        case 'antigravity':
-          await useAccountStore.getState().updateAccountTags(accountId, newTags);
-          break;
-        case 'codex':
-          await useCodexAccountStore.getState().updateAccountTags(accountId, newTags);
-          break;
-        case 'claude_manager':
-          await useClaudeAccountStore.getState().updateAccountTags(accountId, newTags);
-          break;
-        case 'github-copilot':
-          await useGitHubCopilotAccountStore.getState().updateAccountTags(accountId, newTags);
-          break;
-        case 'windsurf':
-          await useWindsurfAccountStore.getState().updateAccountTags(accountId, newTags);
-          break;
-        case 'kiro':
-          await useKiroAccountStore.getState().updateAccountTags(accountId, newTags);
-          break;
-        case 'cursor':
-          await useCursorAccountStore.getState().updateAccountTags(accountId, newTags);
-          break;
-        case 'grok':
-          await useGrokAccountStore.getState().updateAccountTags(accountId, newTags);
-          break;
-        case 'codebuddy':
-          await useCodebuddyAccountStore.getState().updateAccountTags(accountId, newTags);
-          break;
-        case 'codebuddy_cn':
-          await useCodebuddyCnAccountStore.getState().updateAccountTags(accountId, newTags);
-          break;
-        case 'qoder':
-          await useQoderAccountStore.getState().updateAccountTags(accountId, newTags);
-          break;
-        case 'zcode':
-          await useZcodeAccountStore.getState().updateAccountTags(accountId, newTags);
-          break;
-        case 'trae':
-          await useTraeAccountStore.getState().updateAccountTags(accountId, newTags);
-          break;
-        case 'workbuddy_ai':
-          await useWorkbuddyAiAccountStore.getState().updateAccountTags(accountId, newTags);
-          break;
-        case 'workbuddy':
-          await useWorkbuddyAccountStore.getState().updateAccountTags(accountId, newTags);
-          break;
-        case 'minimaxcode':
-          await useMinimaxCodeAccountStore.getState().updateAccountTags(accountId, newTags);
-          break;
-        case 'zed':
-          await useZedAccountStore.getState().updateAccountTags(accountId, newTags);
-          break;
-      }
-      setTagModalState(null);
-    } catch (error) {
-      console.error('Save tags failed:', error);
+    const accountId = tagModalState.accountId;
+    switch (tagModalState.platform) {
+      case 'antigravity':
+        await useAccountStore.getState().updateAccountTags(accountId, newTags);
+        break;
+      case 'codex':
+        await useCodexAccountStore.getState().updateAccountTags(accountId, newTags);
+        break;
+      case 'claude_manager':
+        await useClaudeAccountStore.getState().updateAccountTags(accountId, newTags);
+        break;
+      case 'github-copilot':
+        await useGitHubCopilotAccountStore.getState().updateAccountTags(accountId, newTags);
+        break;
+      case 'windsurf':
+        await useWindsurfAccountStore.getState().updateAccountTags(accountId, newTags);
+        break;
+      case 'kiro':
+        await useKiroAccountStore.getState().updateAccountTags(accountId, newTags);
+        break;
+      case 'cursor':
+        await useCursorAccountStore.getState().updateAccountTags(accountId, newTags);
+        break;
+      case 'grok':
+        await useGrokAccountStore.getState().updateAccountTags(accountId, newTags);
+        break;
+      case 'codebuddy':
+        await useCodebuddyAccountStore.getState().updateAccountTags(accountId, newTags);
+        break;
+      case 'codebuddy_cn':
+        await useCodebuddyCnAccountStore.getState().updateAccountTags(accountId, newTags);
+        break;
+      case 'qoder':
+        await useQoderAccountStore.getState().updateAccountTags(accountId, newTags);
+        break;
+      case 'qoder_cn':
+        await useQoderCnAccountStore.getState().updateAccountTags(accountId, newTags);
+        break;
+      case 'zcode':
+        await useZcodeAccountStore.getState().updateAccountTags(accountId, newTags);
+        break;
+      case 't3code':
+        await useT3codeAccountStore.getState().updateAccountTags(accountId, newTags);
+        break;
+      case 'trae':
+        await useTraeAccountStore.getState().updateAccountTags(accountId, newTags);
+        break;
+      case 'workbuddy_ai':
+        await useWorkbuddyAiAccountStore.getState().updateAccountTags(accountId, newTags);
+        break;
+      case 'workbuddy':
+        await useWorkbuddyAccountStore.getState().updateAccountTags(accountId, newTags);
+        break;
+      case 'minimaxcode':
+        await useMinimaxCodeAccountStore.getState().updateAccountTags(accountId, newTags);
+        break;
+      case 'zed':
+        await useZedAccountStore.getState().updateAccountTags(accountId, newTags);
+        break;
     }
   };
 
@@ -379,17 +386,10 @@ export function DashboardPage({
     hiddenEntryIds,
     platformGroups,
     apiRelayDashboardVisible,
-    apiRelayEntryOrder,
-    setHiddenEntry,
   } = usePlatformLayoutStore();
   const apiRelayEntryEnabled = useSponsorStore((state) => Boolean(state.state.sponsorModule));
-  const remoteHiddenPlatformIds = useRemoteConfigStore((state) => state.hiddenPlatformIds);
   const apiRelayDashboardEnabled = apiRelayEntryEnabled && apiRelayDashboardVisible;
   const hiddenEntrySet = useMemo(() => new Set(hiddenEntryIds), [hiddenEntryIds]);
-  const remoteHiddenPlatformSet = useMemo(
-    () => new Set(remoteHiddenPlatformIds),
-    [remoteHiddenPlatformIds],
-  );
   const visibleEntryOrder = useMemo(
     () =>
       orderedEntryIds.filter((entryId) => {
@@ -403,19 +403,11 @@ export function DashboardPage({
     [orderedEntryIds, hiddenEntrySet, platformGroups, remoteHiddenPlatformSet],
   );
   const wakeupResults = useCodexAccountWakeupResults(
-    showAllAccounts || (!remoteHiddenPlatformSet.has('codex') && visibleEntryOrder.some(
+    viewingAccounts || (!remoteHiddenPlatformSet.has('codex') && visibleEntryOrder.some(
       entryId => resolveEntryPlatformIds(entryId, platformGroups).includes('codex'),
     )),
   );
-  const visibleDashboardEntryOrder = useMemo<DashboardEntryId[]>(() => {
-    const result: DashboardEntryId[] = [...visibleEntryOrder];
-    if (!apiRelayDashboardEnabled) {
-      return result;
-    }
-    const insertIndex = Math.max(0, Math.min(apiRelayEntryOrder, result.length));
-    result.splice(insertIndex, 0, API_RELAY_LAYOUT_ENTRY_ID);
-    return result;
-  }, [apiRelayDashboardEnabled, apiRelayEntryOrder, visibleEntryOrder]);
+  const [launchAgAccount, setLaunchAgAccount] = React.useState<Account | null>(null);
   const [privacyModeEnabled, setPrivacyModeEnabled] = React.useState<boolean>(() =>
     isPrivacyModeEnabledByDefault()
   );
@@ -453,28 +445,28 @@ export function DashboardPage({
   // Antigravity Data
   const {
     accounts: agAccounts,
-    loading: agAccountsLoading,
     currentAccountsByTarget: agCurrentAccountsByTarget,
     switchAccount: switchAgAccount,
-    fetchAccounts: fetchAgAccounts,
     fetchCurrentAccount: fetchAgCurrent
   } = useAccountStore();
   const agCurrent = agCurrentAccountsByTarget[antigravityRuntimeTarget] ?? null;
+  const [agQuotaResetTick, setAgQuotaResetTick] = useState(0);
+  useEffect(
+    () => scheduleNextAntigravityQuotaReset(agAccounts, () => setAgQuotaResetTick((tick) => tick + 1)),
+    [agAccounts, agQuotaResetTick],
+  );
 
   // Codex Data
   const {
     accounts: codexAccounts,
     currentAccount: codexCurrent,
     switchAccount: switchCodexAccount,
-    fetchAccounts: fetchCodexAccounts,
-    fetchCurrentAccount: fetchCodexCurrent
   } = useCodexAccountStore();
 
   // Claude Code Data
   const {
     accounts: claudeAccounts,
     currentAccountId: claudeCurrentId,
-    fetchAccounts: fetchClaudeAccounts,
     switchAccount: switchClaudeAccount,
   } = useClaudeAccountStore();
 
@@ -482,7 +474,6 @@ export function DashboardPage({
   const {
     accounts: githubCopilotAccounts,
     currentAccountId: githubCopilotCurrentId,
-    fetchAccounts: fetchGitHubCopilotAccounts,
     switchAccount: switchGitHubCopilotAccount,
   } = useGitHubCopilotAccountStore();
 
@@ -490,7 +481,6 @@ export function DashboardPage({
   const {
     accounts: windsurfAccounts,
     currentAccountId: windsurfCurrentId,
-    fetchAccounts: fetchWindsurfAccounts,
     switchAccount: switchWindsurfAccount,
   } = useWindsurfAccountStore();
 
@@ -498,7 +488,6 @@ export function DashboardPage({
   const {
     accounts: kiroAccounts,
     currentAccountId: kiroCurrentId,
-    fetchAccounts: fetchKiroAccounts,
     switchAccount: switchKiroAccount,
   } = useKiroAccountStore();
 
@@ -506,7 +495,6 @@ export function DashboardPage({
   const {
     accounts: cursorAccounts,
     currentAccountId: cursorCurrentId,
-    fetchAccounts: fetchCursorAccounts,
     switchAccount: switchCursorAccount,
   } = useCursorAccountStore();
 
@@ -514,42 +502,47 @@ export function DashboardPage({
   const {
     accounts: grokAccounts,
     currentAccountId: grokCurrentId,
-    fetchAccounts: fetchGrokAccounts,
     switchAccount: switchGrokAccount,
   } = useGrokAccountStore();
 
   const {
     accounts: codebuddyAccounts,
     currentAccountId: codebuddyCurrentId,
-    fetchAccounts: fetchCodebuddyAccounts,
     switchAccount: switchCodebuddyAccount,
   } = useCodebuddyAccountStore();
 
   const {
     accounts: codebuddyCnAccounts,
     currentAccountId: codebuddyCnCurrentId,
-    fetchAccounts: fetchCodebuddyCnAccounts,
     switchAccount: switchCodebuddyCnAccount,
   } = useCodebuddyCnAccountStore();
 
   const {
     accounts: qoderAccounts,
     currentAccountId: qoderCurrentId,
-    fetchAccounts: fetchQoderAccounts,
     switchAccount: switchQoderAccount,
   } = useQoderAccountStore();
 
   const {
+    accounts: qoderCnAccounts,
+    currentAccountId: qoderCnCurrentId,
+    switchAccount: switchQoderCnAccount,
+  } = useQoderCnAccountStore();
+
+  const {
     accounts: zcodeAccounts,
     currentAccountId: zcodeCurrentId,
-    fetchAccounts: fetchZcodeAccounts,
     switchAccount: switchZcodeAccount,
   } = useZcodeAccountStore();
 
   const {
+    accounts: t3codeAccounts,
+    currentAccountId: t3codeCurrentId,
+  } = useT3codeAccountStore();
+
+  const {
     accounts: traeAccounts,
     currentAccountId: traeCurrentId,
-    fetchAccounts: fetchTraeAccounts,
   } = useTraeAccountStore();
   const [traeCurrentIdsByPlatform, setTraeCurrentIdsByPlatform] = React.useState<
     Record<TraePlatformId, string | null>
@@ -587,39 +580,37 @@ export function DashboardPage({
   const {
     accounts: workbuddyAccounts,
     currentAccountId: workbuddyCurrentId,
-    fetchAccounts: fetchWorkbuddyAccounts,
     switchAccount: switchWorkbuddyAccount,
   } = useWorkbuddyAccountStore();
-  const { accounts: workbuddyAiAccounts, currentAccountId: workbuddyAiCurrentId, fetchAccounts: fetchWorkbuddyAiAccounts } = useWorkbuddyAiAccountStore();
+  const { accounts: workbuddyAiAccounts, currentAccountId: workbuddyAiCurrentId } = useWorkbuddyAiAccountStore();
 
   const {
     accounts: minimaxCodeAccounts,
     currentAccountId: minimaxCodeCurrentId,
-    fetchAccounts: fetchMinimaxCodeAccounts,
     switchAccount: switchMinimaxCodeAccount,
   } = useMinimaxCodeAccountStore();
 
   const {
     accounts: zedAccounts,
     currentAccountId: zedCurrentId,
-    fetchAccounts: fetchZedAccounts,
     switchAccount: switchZedAccount,
   } = useZedAccountStore();
 
+  const resolveCurrent = confirmedCurrent;
   const agCurrentId = agCurrent?.id;
-  const codexCurrentId = codexCurrent?.id;
+  const codexCurrentId = codexService?.current ? undefined : codexCurrent?.id;
 
   const agCurrentAccount = useMemo(() => {
-    return resolveDashboardCurrentAccount(agAccounts, agCurrentId, agCurrent);
-  }, [agAccounts, agCurrent, agCurrentId]);
+    return resolveCurrent(agAccounts, agCurrentId, agCurrent);
+  }, [agAccounts, agCurrent, agCurrentId, resolveCurrent]);
 
   const codexCurrentAccount = useMemo(() => {
-    return resolveDashboardCurrentAccount(codexAccounts, codexCurrentId, codexCurrent);
-  }, [codexAccounts, codexCurrent, codexCurrentId]);
+    return resolveCurrent(codexAccounts, codexCurrentId, codexCurrent);
+  }, [codexAccounts, codexCurrent, codexCurrentId, resolveCurrent]);
 
   const claudeCurrent = useMemo(
-    () => resolveDashboardCurrentAccount(claudeAccounts, claudeCurrentId),
-    [claudeAccounts, claudeCurrentId],
+    () => resolveCurrent(claudeAccounts, claudeCurrentId),
+    [claudeAccounts, claudeCurrentId, resolveCurrent],
   );
 
   React.useEffect(() => {
@@ -637,38 +628,21 @@ export function DashboardPage({
         });
     };
 
-    // 首屏优先：先拉 Antigravity 数据，其它平台延后，避免启动期并发请求过多。
-    void Promise.allSettled([fetchAgAccounts(), fetchAgCurrent(antigravityRuntimeTarget)]);
     loadDisplayGroups();
-
-    const deferredTasks: Array<() => Promise<unknown>> = [
-      fetchCodexAccounts,
-      fetchCodexCurrent,
-      fetchClaudeAccounts,
-      fetchZedAccounts,
-      fetchGitHubCopilotAccounts,
-      fetchWindsurfAccounts,
-      fetchKiroAccounts,
-      fetchCursorAccounts,
-      fetchGrokAccounts,
-      fetchCodebuddyAccounts,
-      fetchCodebuddyCnAccounts,
-      fetchQoderAccounts,
-      fetchZcodeAccounts,
-      fetchTraeAccounts,
-      fetchWorkbuddyAccounts,
-      fetchWorkbuddyAiAccounts,
-      fetchMinimaxCodeAccounts,
-    ];
-
-    void prefetchDashboardAccounts(deferredTasks).then(() => {
-      if (!disposed) setPrefetchLoading(false);
-    });
+    const order = visibleEntryOrder.flatMap((entry) => resolveEntryPlatformIds(entry, platformGroups))
+      .map(workspaceReadSource);
+    if (scopedPlatform) order.unshift(workspaceReadSource(scopedPlatform));
+    const rank = (id: PlatformId) => order.includes(id) ? order.indexOf(id) : order.length;
+    const reads = [...dashboardReads].sort(([a], [b]) => rank(a) - rank(b)).map(([, read]) => read);
+    const controller = new AbortController();
+    readController.current = controller;
+    void prefetchDashboardAccounts(reads, reportRead, { signal: controller.signal });
 
     return () => {
       disposed = true;
+      controller.abort();
     };
-  }, []);
+  }, [reportRead]);
 
   React.useEffect(() => {
     void fetchAgCurrent(antigravityRuntimeTarget);
@@ -687,11 +661,22 @@ export function DashboardPage({
     return result;
   }, [traeAccounts]);
 
+  const geminiAccounts = useGeminiAccountStore((state) => state.accounts);
+  const geminiAccountCount = geminiAccounts.length;
+  const geminiCurrentId = useGeminiAccountStore(state => state.currentAccountId);
+  const geminiUsage = useGeminiAccountStore(state => state.lastSuccessfulUsage);
+  React.useEffect(() => {
+    if (!isPlatformAvailable('gemini_desktop')) return;
+    const controller = new AbortController();
+    void prefetchDashboardAccounts([fetchGeminiAccounts], reportRead, { signal: controller.signal });
+    return () => controller.abort();
+  }, [reportRead]);
+
   // Statistics
   const stats = useMemo(() => {
     return {
       total:
-        agAccounts.length +
+        geminiAccountCount + agAccounts.length +
         codexAccounts.length +
         claudeAccounts.length +
         zedAccounts.length +
@@ -702,7 +687,9 @@ export function DashboardPage({
         codebuddyAccounts.length +
         codebuddyCnAccounts.length +
         qoderAccounts.length +
+        qoderCnAccounts.length +
         zcodeAccounts.length +
+        t3codeAccounts.length +
         traeAccounts.length +
         workbuddyAccounts.length +
         workbuddyAiAccounts.length +
@@ -718,7 +705,9 @@ export function DashboardPage({
       codebuddy: codebuddyAccounts.length,
       codebuddy_cn: codebuddyCnAccounts.length,
       qoder: qoderAccounts.length,
+      qoder_cn: qoderCnAccounts.length,
       zcode: zcodeAccounts.length,
+      t3code: t3codeAccounts.length,
       trae: traeAccountsByPlatform.trae.length,
       trae_solo: traeAccountsByPlatform.trae_solo.length,
       trae_cn: traeAccountsByPlatform.trae_cn.length,
@@ -726,7 +715,7 @@ export function DashboardPage({
       workbuddy: workbuddyAccounts.length,
       minimaxcode: minimaxCodeAccounts.length,
     };
-  }, [agAccounts, codexAccounts, claudeAccounts, zedAccounts, githubCopilotAccounts, windsurfAccounts, kiroAccounts, cursorAccounts, grokAccounts, codebuddyAccounts, codebuddyCnAccounts, qoderAccounts, zcodeAccounts, traeAccounts, traeAccountsByPlatform, workbuddyAccounts, workbuddyAiAccounts, minimaxCodeAccounts]);
+  }, [geminiAccountCount, agAccounts, codexAccounts, claudeAccounts, zedAccounts, githubCopilotAccounts, windsurfAccounts, kiroAccounts, cursorAccounts, grokAccounts, codebuddyAccounts, codebuddyCnAccounts, qoderAccounts, qoderCnAccounts, zcodeAccounts, t3codeAccounts, traeAccounts, traeAccountsByPlatform, workbuddyAccounts, workbuddyAiAccounts, minimaxCodeAccounts]);
 
   const dashboardAvailableTags = useMemo(() => {
     const tagSet = new Set<string>();
@@ -742,7 +731,9 @@ export function DashboardPage({
       ...codebuddyAccounts,
       ...codebuddyCnAccounts,
       ...qoderAccounts,
+      ...qoderCnAccounts,
       ...zcodeAccounts,
+      ...t3codeAccounts,
       ...traeAccounts,
       ...workbuddyAccounts,
       ...workbuddyAiAccounts,
@@ -756,23 +747,17 @@ export function DashboardPage({
       }
     }
     return Array.from(tagSet).sort((a, b) => a.localeCompare(b));
-  }, [agAccounts, codexAccounts, claudeAccounts, zedAccounts, githubCopilotAccounts, windsurfAccounts, kiroAccounts, cursorAccounts, grokAccounts, codebuddyAccounts, codebuddyCnAccounts, qoderAccounts, zcodeAccounts, traeAccounts, workbuddyAccounts, workbuddyAiAccounts, minimaxCodeAccounts]);
+  }, [agAccounts, codexAccounts, claudeAccounts, zedAccounts, githubCopilotAccounts, windsurfAccounts, kiroAccounts, cursorAccounts, grokAccounts, codebuddyAccounts, codebuddyCnAccounts, qoderAccounts, qoderCnAccounts, zcodeAccounts, t3codeAccounts, traeAccounts, workbuddyAccounts, workbuddyAiAccounts, minimaxCodeAccounts]);
 
 
   // Refresh States
   const [refreshing, setRefreshing] = React.useState<Set<string>>(new Set());
-  const [switching, setSwitching] = React.useState<Set<string>>(new Set());
-  const [grokActionMessage, setGrokActionMessage] = React.useState<{
+  const [dashboardActionMessage, setDashboardActionMessage] = React.useState<{
     text: string;
-    tone: 'error';
+    tone?: 'error';
   } | null>(null);
-  const [codexApiUsageMap, setCodexApiUsageMap] = React.useState<Record<string, {
-    loading: boolean;
-    summary?: ModelProviderUsageSummary;
-    error?: string;
-    unavailable?: boolean;
-    updatedAt?: number;
-  }>>(() => readCodexApiKeyUsageCache());
+  const [codexApiUsageMap, setCodexApiUsageMap] =
+    React.useState<Record<string, CodexApiKeyUsageState>>(() => readCodexApiKeyUsageCache());
   const [cardRefreshing, setCardRefreshing] = React.useState<{
     ag: boolean;
     codex: boolean;
@@ -781,14 +766,20 @@ export function DashboardPage({
     githubCopilot: boolean;
     windsurf: boolean;
     kiro: boolean;
-    cursor: boolean;    grok: boolean;
+    cursor: boolean;
+    grok: boolean;
     codebuddy: boolean;
     codebuddyCn: boolean;
     qoder: boolean;
+    qoderCn: boolean;
     zcode: boolean;
+    t3code: boolean;
     trae: boolean;
+    trae_cn: boolean;
+    trae_solo: boolean;
+    trae_solo_cn: boolean;
     workbuddy: boolean;
-  workbuddy_ai: boolean;
+    workbuddy_ai: boolean;
     minimaxcode: boolean;
   }>({
     ag: false,
@@ -798,12 +789,18 @@ export function DashboardPage({
     githubCopilot: false,
     windsurf: false,
     kiro: false,
-    cursor: false,    grok: false,
+    cursor: false,
+    grok: false,
     codebuddy: false,
     codebuddyCn: false,
     qoder: false,
+    qoderCn: false,
     zcode: false,
+    t3code: false,
     trae: false,
+    trae_cn: false,
+    trae_solo: false,
+    trae_solo_cn: false,
     workbuddy: false,
     workbuddy_ai: false,
     minimaxcode: false,
@@ -814,8 +811,13 @@ export function DashboardPage({
     if (refreshing.has(accountId)) return;
     setRefreshing(prev => new Set(prev).add(accountId));
     try {
-      await useAccountStore.getState().refreshQuota(accountId, antigravityRuntimeTarget);
+      await withQuotaRecovery(accountId, () => useAccountStore.getState().refreshQuota(accountId, antigravityRuntimeTarget));
     } catch (error) {
+      if (error instanceof AntigravityRecoveryCancelled) return;
+      const issue = classifyQuotaFailure(error);
+      const current = useAccountStore.getState().accounts.find(a => a.id === accountId);
+      brieflyShowQuotaMessage(setDashboardActionMessage,
+        t(issue.kind === 'temporary' ? quotaRefreshFeedback(current) : issue.key));
       console.error('Refresh failed:', error);
     } finally {
       setRefreshing(prev => {
@@ -826,109 +828,75 @@ export function DashboardPage({
     }
   };
 
-  const handleRefreshCodex = async (accountId: string) => {
-    if (refreshing.has(accountId)) return;
-    setRefreshing(prev => new Set(prev).add(accountId));
-    try {
-      await useCodexAccountStore.getState().refreshQuota(accountId);
-    } catch (error) {
-      console.error('Refresh failed:', error);
-    } finally {
-      setRefreshing(prev => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
-  };
+  const accountActions = useDashboardAccountActions(
+    () => setDashboardActionMessage(null),
+    (action, platform, accountId, error) => {
+      const detail = String(error).replace(/^Error:\s*/, '').trim();
+      if (action === 'switch' && platform === 'claude_manager' && detail.startsWith('APP_PATH_NOT_FOUND:claude')) {
+        window.dispatchEvent(new CustomEvent('app-path-missing', {
+          detail: { app: 'claude', retry: { kind: 'switchAccount', accountId } },
+        }));
+        return;
+      }
+      const message = action === 'refresh'
+        ? t('common.shared.refreshFailed', { error: detail })
+        : t('messages.switchFailed', { error: detail });
+      setDashboardActionMessage({ text: `${getPlatformLabel(platform, t)} · ${message}`, tone: 'error' });
+    },
+  );
 
-  const handleRefreshClaude = async (accountId: string) => {
-    if (refreshing.has(accountId)) return;
-    setRefreshing((prev) => new Set(prev).add(accountId));
-    try {
-      await useClaudeAccountStore.getState().refreshToken(accountId);
-    } catch (error) {
-      console.error('Refresh failed:', error);
-    } finally {
-      setRefreshing((prev) => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
-  };
+  const [codexBalanceProviders, setCodexBalanceProviders] = useState<CodexModelProvider[]>();
+  useEffect(() => {
+    if (!codexAccounts.some(isCodexChatCompletionsApiKeyAccount) &&
+        !(codexCurrentAccount && isCodexChatCompletionsApiKeyAccount(codexCurrentAccount))) return;
+    let active = true;
+    void listCodexModelProviders().then((providers) => {
+      if (active) setCodexBalanceProviders(providers);
+    }).catch((error) => console.error('Failed to load dashboard balance providers:', error));
+    return () => { active = false; };
+  }, [codexAccounts, codexCurrentAccount]);
 
-  const handleRefreshZed = async (accountId: string) => {
-    if (refreshing.has(accountId)) return;
-    setRefreshing((prev) => new Set(prev).add(accountId));
-    try {
-      await useZedAccountStore.getState().refreshToken(accountId);
-    } catch (error) {
-      console.error('Refresh failed:', error);
-    } finally {
-      setRefreshing((prev) => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
-  };
-
-  const showCodexBalance = useCallback((account: CodexAccount) =>
-    !isCodexApiKeyAccount(account) || (!isCodexNewApiAccount(account)
-      ? canShowCodexProviderBalance(relayBalanceDisabled, account.api_base_url, codexApiUsageMap[account.id]?.summary?.mode)
-      : !relayBalanceDisabled), [codexApiUsageMap, relayBalanceDisabled]);
+  const getCodexBalance = useCallback((account: CodexAccount) =>
+    resolveDashboardCodexBalance(account, relayBalanceDisabled, codexBalanceProviders, codexApiUsageMap[account.id]),
+  [codexApiUsageMap, codexBalanceProviders, relayBalanceDisabled]);
 
   const refreshCodexApiUsage = useCallback(async (
     account: CodexAccount,
     options?: { force?: boolean },
   ) => {
-    if (!showCodexBalance(account)) return;
-    if (
-      isCodexChatCompletionsApiKeyAccount(account) &&
-      !isDeepSeekAccount(account) && !isMoonshotBalanceUrl(account.api_base_url)
-    ) {
-      return;
-    }
-    const apiKey = (account.openai_api_key || '').trim();
-    const baseUrl = (account.api_base_url || '').trim();
-    if (!apiKey || !baseUrl) return;
+    const { visible, usage, sourceBinding } = getCodexBalance(account);
+    if (!visible) return;
     setCodexApiUsageMap((prev) => ({
       ...prev,
       [account.id]: {
-        ...prev[account.id],
+        ...usage,
+        sourceBinding,
         loading: true,
         error: undefined,
         unavailable: false,
       },
     }));
+    let result: CodexApiKeyUsageState | undefined;
     try {
-      await refreshCodexApiKeyUsageForAccounts([account], {
-        force: options?.force,
-      });
-      const usageState = readCodexApiKeyUsageCache()[account.id];
-      setCodexApiUsageMap((prev) => ({
-        ...prev,
-        [account.id]: {
-          ...usageState,
-          loading: false,
-        },
-      }));
+      const updates = await refreshCodexApiKeyUsageForAccounts([account], options);
+      result = updates[account.id];
     } catch (error) {
-      setCodexApiUsageMap((prev) => ({
-        ...prev,
-        [account.id]: {
+      if (!isRelayBalanceDisabledError(error)) {
+        const unavailable = isModelProviderUsageUnavailableError(error);
+        result = {
           loading: false,
-          summary: prev[account.id]?.summary,
-          error: isModelProviderUsageUnavailableError(error)
-            ? undefined
-            : String(error).replace(/^Error:\s*/, ''),
-          unavailable: isModelProviderUsageUnavailableError(error),
+          error: unavailable ? undefined : String(error).replace(/^Error:\s*/, ''),
+          unavailable,
           updatedAt: Date.now(),
-        },
-      }));
+        };
+      }
     }
-  }, [showCodexBalance]);
+    setCodexApiUsageMap((prev) => ({
+      ...prev,
+      [account.id]: { ...prev[account.id], ...result, loading: false },
+    }));
+    return result;
+  }, [getCodexBalance]);
 
   React.useEffect(() => {
     const syncUsageCache = () => {
@@ -943,687 +911,125 @@ export function DashboardPage({
       );
   }, []);
 
-  const handleRefreshGitHubCopilot = async (accountId: string) => {
-    if (refreshing.has(accountId)) return;
-    setRefreshing(prev => new Set(prev).add(accountId));
+  const refreshCardTargets = async <T,>(
+    key: keyof typeof cardRefreshing,
+    targets: readonly T[],
+    refresh: (items: T[]) => ReturnType<typeof refreshAccountBatch>,
+  ) => {
+    if (cardRefreshing[key] || !targets.length) return;
+    setDashboardActionMessage(null);
+    setCardRefreshing((prev) => ({ ...prev, [key]: true }));
     try {
-      await useGitHubCopilotAccountStore.getState().refreshToken(accountId);
+      const result = await refresh([...new Set(targets)]);
+      if (result.failed && key === 'ag') {
+        brieflyShowQuotaMessage(setDashboardActionMessage,
+          t(result.succeeded ? 'common.codexUsage.refreshPartial' : 'common.codexUsage.accountRefreshFailed'));
+      } else if (result.failed) {
+        setDashboardActionMessage({
+          text: result.succeeded
+            ? t('common.codexUsage.refreshPartial')
+            : t('common.shared.refreshFailed', { error: result.firstError }),
+          tone: 'error',
+        });
+      }
     } catch (error) {
-      console.error('Refresh failed:', error);
-    } finally {
-      setRefreshing(prev => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
-  };
-
-  const handleRefreshWindsurf = async (accountId: string) => {
-    if (refreshing.has(accountId)) return;
-    setRefreshing((prev) => new Set(prev).add(accountId));
-    try {
-      await useWindsurfAccountStore.getState().refreshToken(accountId);
-    } catch (error) {
-      console.error('Refresh failed:', error);
-    } finally {
-      setRefreshing((prev) => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
-  };
-
-  const handleRefreshKiro = async (accountId: string) => {
-    if (refreshing.has(accountId)) return;
-    setRefreshing((prev) => new Set(prev).add(accountId));
-    try {
-      await useKiroAccountStore.getState().refreshToken(accountId);
-    } catch (error) {
-      console.error('Refresh failed:', error);
-    } finally {
-      setRefreshing((prev) => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
-  };
-
-  const handleRefreshCursor = async (accountId: string) => {
-    if (refreshing.has(accountId)) return;
-    setRefreshing((prev) => new Set(prev).add(accountId));
-    try {
-      await useCursorAccountStore.getState().refreshToken(accountId);
-    } catch (error) {
-      console.error('Refresh failed:', error);
-    } finally {
-      setRefreshing((prev) => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
-  };
-
-  const handleRefreshGrok = async (accountId: string) => {
-    if (refreshing.has(accountId)) return;
-    setGrokActionMessage(null);
-    setRefreshing((prev) => new Set(prev).add(accountId));
-    try {
-      await useGrokAccountStore.getState().refreshToken(accountId);
-    } catch (error) {
-      console.error('Refresh failed:', error);
-      setGrokActionMessage({
-        text: t('messages.refreshFailed', {
-          error: String(error).replace(/^Error:\s*/, ''),
-        }),
+      setDashboardActionMessage({
+        text: t('common.shared.refreshFailed', { error: String(error).replace(/^Error:\s*/, '') }),
         tone: 'error',
       });
     } finally {
-      setRefreshing((prev) => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
+      setCardRefreshing((prev) => ({ ...prev, [key]: false }));
     }
   };
 
-  const handleRefreshAgCard = async () => {
-    if (cardRefreshing.ag) return;
-    setCardRefreshing(prev => ({ ...prev, ag: true }));
+  const handleRefreshAgCard = () => {
     const idsToRefresh = Array.from(new Set([agCurrentAccount?.id, agRecommended?.id].filter(Boolean))) as string[];
-    try {
-      for (const id of idsToRefresh) {
-        await useAccountStore.getState().refreshQuota(id, antigravityRuntimeTarget);
-      }
-    } catch (error) {
-      console.error('Card refresh failed:', error);
-    } finally {
-      setCardRefreshing(prev => ({ ...prev, ag: false }));
-    }
+    return refreshCardTargets('ag', idsToRefresh, (ids) =>
+      refreshAccountBatch(ids, async (id) => {
+        try {
+          await withQuotaRecovery(id, () => useAccountStore.getState().refreshQuota(id, antigravityRuntimeTarget));
+        } catch (error) {
+          if (error instanceof AntigravityRecoveryCancelled) return 'skipped';
+          throw error;
+        }
+      }));
   };
 
-  const handleRefreshClaudeCard = async () => {
-    if (cardRefreshing.claude) return;
-    setCardRefreshing((prev) => ({ ...prev, claude: true }));
-    const idsToRefresh = Array.from(new Set([claudeCurrent?.id, claudeRecommended?.id].filter(Boolean))) as string[];
-    try {
-      for (const id of idsToRefresh) {
-        await useClaudeAccountStore.getState().refreshToken(id);
-      }
-    } catch (error) {
-      console.error('Card refresh failed:', error);
-    } finally {
-      setCardRefreshing((prev) => ({ ...prev, claude: false }));
-    }
-  };
-
-  const handleRefreshZedCard = async () => {
-    if (cardRefreshing.zed) return;
-    setCardRefreshing((prev) => ({ ...prev, zed: true }));
+  const handleRefreshZedCard = () => {
     const idsToRefresh = [zedCurrent?.id, zedRecommended?.id].filter(Boolean) as string[];
-    try {
-      for (const id of idsToRefresh) {
-        await useZedAccountStore.getState().refreshToken(id);
-      }
-    } catch (error) {
-      console.error('Card refresh failed:', error);
-    } finally {
-      setCardRefreshing((prev) => ({ ...prev, zed: false }));
-    }
+    return refreshCardTargets('zed', idsToRefresh, useZedAccountStore.getState().refreshSelectedTokens);
   };
 
-  const handleRefreshGitHubCopilotCard = async () => {
-    if (cardRefreshing.githubCopilot) return;
-    setCardRefreshing(prev => ({ ...prev, githubCopilot: true }));
+  const handleRefreshGitHubCopilotCard = () => {
     const idsToRefresh = [githubCopilotCurrent?.id, githubCopilotRecommended?.id].filter(Boolean) as string[];
-    try {
-      for (const id of idsToRefresh) {
-        await useGitHubCopilotAccountStore.getState().refreshToken(id);
-      }
-    } catch (error) {
-      console.error('Card refresh failed:', error);
-    } finally {
-      setCardRefreshing(prev => ({ ...prev, githubCopilot: false }));
-    }
+    return refreshCardTargets('githubCopilot', idsToRefresh, useGitHubCopilotAccountStore.getState().refreshSelectedTokens);
   };
 
-  const handleRefreshWindsurfCard = async () => {
-    if (cardRefreshing.windsurf) return;
-    setCardRefreshing((prev) => ({ ...prev, windsurf: true }));
+  const handleRefreshWindsurfCard = () => {
     const idsToRefresh = [windsurfCurrent?.id, windsurfRecommended?.id].filter(Boolean) as string[];
-    try {
-      for (const id of idsToRefresh) {
-        await useWindsurfAccountStore.getState().refreshToken(id);
-      }
-    } catch (error) {
-      console.error('Card refresh failed:', error);
-    } finally {
-      setCardRefreshing((prev) => ({ ...prev, windsurf: false }));
-    }
+    return refreshCardTargets('windsurf', idsToRefresh, useWindsurfAccountStore.getState().refreshSelectedTokens);
   };
 
-  const handleRefreshKiroCard = async () => {
-    if (cardRefreshing.kiro) return;
-    setCardRefreshing((prev) => ({ ...prev, kiro: true }));
+  const handleRefreshKiroCard = () => {
     const idsToRefresh = [kiroCurrent?.id, kiroRecommended?.id].filter(Boolean) as string[];
-    try {
-      for (const id of idsToRefresh) {
-        await useKiroAccountStore.getState().refreshToken(id);
-      }
-    } catch (error) {
-      console.error('Card refresh failed:', error);
-    } finally {
-      setCardRefreshing((prev) => ({ ...prev, kiro: false }));
-    }
+    return refreshCardTargets('kiro', idsToRefresh, useKiroAccountStore.getState().refreshSelectedTokens);
   };
 
-  const handleRefreshCursorCard = async () => {
-    if (cardRefreshing.cursor) return;
-    setCardRefreshing((prev) => ({ ...prev, cursor: true }));
+  const handleRefreshCursorCard = () => {
     const idsToRefresh = [cursorCurrent?.id, cursorRecommended?.id].filter(Boolean) as string[];
-    try {
-      for (const id of idsToRefresh) {
-        await useCursorAccountStore.getState().refreshToken(id);
-      }
-    } catch (error) {
-      console.error('Card refresh failed:', error);
-    } finally {
-      setCardRefreshing((prev) => ({ ...prev, cursor: false }));
-    }
+    return refreshCardTargets('cursor', idsToRefresh, useCursorAccountStore.getState().refreshSelectedTokens);
   };
 
-  const handleRefreshGrokCard = async () => {
-    if (cardRefreshing.grok) return;
-    setGrokActionMessage(null);
-    setCardRefreshing((prev) => ({ ...prev, grok: true }));
+  const handleRefreshGrokCard = () => {
     const idsToRefresh = [grokCurrent?.id, grokRecommended?.id].filter(Boolean) as string[];
-    try {
-      for (const id of idsToRefresh) {
-        await useGrokAccountStore.getState().refreshToken(id);
-      }
-    } catch (error) {
-      console.error('Card refresh failed:', error);
-      setGrokActionMessage({
-        text: t('messages.refreshFailed', {
-          error: String(error).replace(/^Error:\s*/, ''),
-        }),
-        tone: 'error',
-      });
-    } finally {
-      setCardRefreshing((prev) => ({ ...prev, grok: false }));
-    }
+    return refreshCardTargets('grok', idsToRefresh, useGrokAccountStore.getState().refreshSelectedTokens);
   };
 
-  const handleSwitchGitHubCopilot = async (accountId: string) => {
-    if (switching.has(accountId)) return;
-    setSwitching((prev) => new Set(prev).add(accountId));
-    try {
-      await switchGitHubCopilotAccount(accountId);
-    } catch (error) {
-      console.error('Switch failed:', error);
-    } finally {
-      setSwitching((prev) => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
-  };
-
-  const handleSwitchClaude = async (accountId: string) => {
-    if (switching.has(accountId)) return;
-    setSwitching((prev) => new Set(prev).add(accountId));
-    try {
-      await switchClaudeAccount(accountId);
-    } catch (error) {
-      if (String(error ?? '').startsWith('APP_PATH_NOT_FOUND:claude')) {
-        window.dispatchEvent(
-          new CustomEvent('app-path-missing', {
-            detail: {
-              app: 'claude',
-              retry: { kind: 'switchAccount', accountId },
-            },
-          }),
-        );
-        return;
-      }
-      console.error('Switch failed:', error);
-    } finally {
-      setSwitching((prev) => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
-  };
-
-  const handleSwitchZed = async (accountId: string) => {
-    if (switching.has(accountId)) return;
-    setSwitching((prev) => new Set(prev).add(accountId));
-    try {
-      await switchZedAccount(accountId);
-    } catch (error) {
-      console.error('Switch failed:', error);
-    } finally {
-      setSwitching((prev) => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
-  };
-
-  const handleSwitchWindsurf = async (accountId: string) => {
-    if (switching.has(accountId)) return;
-    setSwitching((prev) => new Set(prev).add(accountId));
-    try {
-      await switchWindsurfAccount(accountId);
-    } catch (error) {
-      console.error('Switch failed:', error);
-    } finally {
-      setSwitching((prev) => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
-  };
-
-  const handleSwitchKiro = async (accountId: string) => {
-    if (switching.has(accountId)) return;
-    setSwitching((prev) => new Set(prev).add(accountId));
-    try {
-      await switchKiroAccount(accountId);
-    } catch (error) {
-      console.error('Switch failed:', error);
-    } finally {
-      setSwitching((prev) => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
-  };
-
-  const handleSwitchCursor = async (accountId: string) => {
-    if (switching.has(accountId)) return;
-    setSwitching((prev) => new Set(prev).add(accountId));
-    try {
-      await switchCursorAccount(accountId);
-    } catch (error) {
-      console.error('Switch failed:', error);
-    } finally {
-      setSwitching((prev) => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
-  };
-
-  const handleSwitchGrok = async (accountId: string) => {
-    if (switching.has(accountId)) return;
-    setGrokActionMessage(null);
-    setSwitching((prev) => new Set(prev).add(accountId));
-    try {
-      await switchGrokAccount(accountId);
-    } catch (error) {
-      console.error('Switch failed:', error);
-      setGrokActionMessage({
-        text: t('messages.switchFailed', {
-          error: String(error).replace(/^Error:\s*/, ''),
-        }),
-        tone: 'error',
-      });
-    } finally {
-      setSwitching((prev) => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
-  };
-
-  const handleRefreshCodebuddy = async (accountId: string) => {
-    if (refreshing.has(accountId)) return;
-    setRefreshing((prev) => new Set(prev).add(accountId));
-    try {
-      await useCodebuddyAccountStore.getState().refreshToken(accountId);
-    } catch (error) {
-      console.error('Refresh failed:', error);
-    } finally {
-      setRefreshing((prev) => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
-  };
-
-  const handleRefreshCodebuddyCn = async (accountId: string) => {
-    if (refreshing.has(accountId)) return;
-    setRefreshing((prev) => new Set(prev).add(accountId));
-    try {
-      await useCodebuddyCnAccountStore.getState().refreshToken(accountId);
-    } catch (error) {
-      console.error('Refresh failed:', error);
-    } finally {
-      setRefreshing((prev) => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
-  };
-
-  const handleRefreshQoder = async (accountId: string) => {
-    if (refreshing.has(accountId)) return;
-    setRefreshing((prev) => new Set(prev).add(accountId));
-    try {
-      await useQoderAccountStore.getState().refreshToken(accountId);
-    } catch (error) {
-      console.error('Refresh failed:', error);
-    } finally {
-      setRefreshing((prev) => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
-  };
-
-  const handleRefreshZcode = async (accountId: string) => {
-    if (refreshing.has(accountId)) return;
-    setRefreshing((prev) => new Set(prev).add(accountId));
-    try {
-      await useZcodeAccountStore.getState().refreshToken(accountId);
-    } catch (error) {
-      console.error('Refresh failed:', error);
-    } finally {
-      setRefreshing((prev) => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
-  };
-
-  const handleRefreshTrae = async (accountId: string) => {
-    if (refreshing.has(accountId)) return;
-    setRefreshing((prev) => new Set(prev).add(accountId));
-    try {
-      await useTraeAccountStore.getState().refreshToken(accountId);
-    } catch (error) {
-      console.error('Refresh failed:', error);
-    } finally {
-      setRefreshing((prev) => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
-  };
-
-  const handleRefreshWorkbuddy = async (accountId: string, international = false) => {
-    if (refreshing.has(accountId)) return;
-    setRefreshing((prev) => new Set(prev).add(accountId));
-    try {
-      await (international ? useWorkbuddyAiAccountStore : useWorkbuddyAccountStore).getState().refreshToken(accountId);
-    } catch (error) {
-      console.error('Refresh failed:', error);
-    } finally {
-      setRefreshing((prev) => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
-  };
-
-  const handleRefreshMinimaxCode = async (accountId: string) => {
-    if (refreshing.has(accountId)) return;
-    setRefreshing((prev) => new Set(prev).add(accountId));
-    try {
-      await useMinimaxCodeAccountStore.getState().refreshToken(accountId);
-    } catch (error) {
-      console.error('Refresh failed:', error);
-    } finally {
-      setRefreshing((prev) => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
-  };
-
-  const handleRefreshCodebuddyCard = async () => {
-    if (cardRefreshing.codebuddy) return;
-    setCardRefreshing((prev) => ({ ...prev, codebuddy: true }));
+  const handleRefreshCodebuddyCard = () => {
     const idsToRefresh = [codebuddyCurrent?.id, codebuddyRecommended?.id].filter(Boolean) as string[];
-    try {
-      for (const id of idsToRefresh) {
-        await useCodebuddyAccountStore.getState().refreshToken(id);
-      }
-    } catch (error) {
-      console.error('Card refresh failed:', error);
-    } finally {
-      setCardRefreshing((prev) => ({ ...prev, codebuddy: false }));
-    }
+    return refreshCardTargets('codebuddy', idsToRefresh, useCodebuddyAccountStore.getState().refreshSelectedTokens);
   };
 
-  const handleRefreshCodebuddyCnCard = async () => {
-    if (cardRefreshing.codebuddyCn) return;
-    setCardRefreshing((prev) => ({ ...prev, codebuddyCn: true }));
+  const handleRefreshCodebuddyCnCard = () => {
     const idsToRefresh = Array.from(new Set([codebuddyCnCurrent?.id, codebuddyCnRecommended?.id].filter(Boolean))) as string[];
-    try {
-      for (const id of idsToRefresh) {
-        await useCodebuddyCnAccountStore.getState().refreshToken(id);
-      }
-    } catch (error) {
-      console.error('Card refresh failed:', error);
-    } finally {
-      setCardRefreshing((prev) => ({ ...prev, codebuddyCn: false }));
-    }
+    return refreshCardTargets('codebuddyCn', idsToRefresh, useCodebuddyCnAccountStore.getState().refreshSelectedTokens);
   };
 
-  const handleRefreshQoderCard = async () => {
-    if (cardRefreshing.qoder) return;
-    setCardRefreshing((prev) => ({ ...prev, qoder: true }));
+  const handleRefreshQoderCard = () => {
     const idsToRefresh = [qoderCurrent?.id, qoderRecommended?.id].filter(Boolean) as string[];
-    try {
-      for (const id of idsToRefresh) {
-        await useQoderAccountStore.getState().refreshToken(id);
-      }
-    } catch (error) {
-      console.error('Card refresh failed:', error);
-    } finally {
-      setCardRefreshing((prev) => ({ ...prev, qoder: false }));
-    }
+    return refreshCardTargets('qoder', idsToRefresh, useQoderAccountStore.getState().refreshSelectedTokens);
   };
 
-  const handleRefreshZcodeCard = async () => {
-    if (cardRefreshing.zcode) return;
-    setCardRefreshing((prev) => ({ ...prev, zcode: true }));
+  const handleRefreshQoderCnCard = () => {
+    const idsToRefresh = [qoderCnCurrent?.id, qoderCnRecommended?.id].filter(Boolean) as string[];
+    return refreshCardTargets('qoderCn', idsToRefresh, useQoderCnAccountStore.getState().refreshSelectedTokens);
+  };
+
+  const handleRefreshZcodeCard = () => {
     const idsToRefresh = Array.from(
       new Set([zcodeCurrent?.id, zcodeRecommended?.id].filter(Boolean)),
     ) as string[];
-    try {
-      for (const id of idsToRefresh) {
-        await useZcodeAccountStore.getState().refreshToken(id);
-      }
-    } catch (error) {
-      console.error('Card refresh failed:', error);
-    } finally {
-      setCardRefreshing((prev) => ({ ...prev, zcode: false }));
-    }
+    return refreshCardTargets('zcode', idsToRefresh, useZcodeAccountStore.getState().refreshSelectedTokens);
   };
 
-  const handleRefreshTraeCard = async (platformId: TraePlatformId = 'trae') => {
-    if (cardRefreshing.trae) return;
-    setCardRefreshing((prev) => ({ ...prev, trae: true }));
+  const handleRefreshTraeCard = (platformId: TraePlatformId = 'trae') => {
     const current = getTraeCurrentForPlatform(platformId);
     const recommended = getTraeRecommendedForPlatform(platformId);
     const idsToRefresh = [current?.id, recommended?.id].filter(Boolean) as string[];
-    try {
-      for (const id of idsToRefresh) {
-        await useTraeAccountStore.getState().refreshToken(id);
-      }
-    } catch (error) {
-      console.error('Card refresh failed:', error);
-    } finally {
-      setCardRefreshing((prev) => ({ ...prev, trae: false }));
-    }
+    return refreshCardTargets(platformId, idsToRefresh, useTraeAccountStore.getState().refreshSelectedTokens);
   };
 
-  const handleRefreshWorkbuddyCard = async (platformId: 'workbuddy' | 'workbuddy_ai') => {
-    if (cardRefreshing[platformId]) return;
-    setCardRefreshing((prev) => ({ ...prev, [platformId]: true }));
+  const handleRefreshWorkbuddyCard = (platformId: 'workbuddy' | 'workbuddy_ai') => {
     const international = platformId === 'workbuddy_ai';
     const current = international ? workbuddyAiCurrent : workbuddyCurrent;
     const recommended = international ? workbuddyAiRecommended : workbuddyRecommended;
     const idsToRefresh = Array.from(new Set([current?.id, recommended?.id].filter(Boolean))) as string[];
-    try {
-      for (const id of idsToRefresh) {
-        await (international ? useWorkbuddyAiAccountStore : useWorkbuddyAccountStore).getState().refreshToken(id);
-      }
-    } catch (error) {
-      console.error('Card refresh failed:', error);
-    } finally {
-      setCardRefreshing((prev) => ({ ...prev, [platformId]: false }));
-    }
+    return refreshCardTargets(platformId, idsToRefresh, (international ? useWorkbuddyAiAccountStore : useWorkbuddyAccountStore).getState().refreshSelectedTokens);
   };
 
-  const handleRefreshMinimaxCodeCard = async () => {
-    if (cardRefreshing.minimaxcode) return;
-    setCardRefreshing((prev) => ({ ...prev, minimaxcode: true }));
+  const handleRefreshMinimaxCodeCard = () => {
     const idsToRefresh = Array.from(new Set([minimaxCodeCurrent?.id, minimaxCodeRecommended?.id].filter(Boolean))) as string[];
-    try {
-      for (const id of idsToRefresh) {
-        await useMinimaxCodeAccountStore.getState().refreshToken(id);
-      }
-    } catch (error) {
-      console.error('Card refresh failed:', error);
-    } finally {
-      setCardRefreshing((prev) => ({ ...prev, minimaxcode: false }));
-    }
-  };
-
-  const handleSwitchCodebuddy = async (accountId: string) => {
-    if (switching.has(accountId)) return;
-    setSwitching((prev) => new Set(prev).add(accountId));
-    try {
-      await switchCodebuddyAccount(accountId);
-    } catch (error) {
-      console.error('Switch failed:', error);
-    } finally {
-      setSwitching((prev) => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
-  };
-
-  const handleSwitchCodebuddyCn = async (accountId: string) => {
-    if (switching.has(accountId)) return;
-    setSwitching((prev) => new Set(prev).add(accountId));
-    try {
-      await switchCodebuddyCnAccount(accountId);
-    } catch (error) {
-      console.error('Switch failed:', error);
-    } finally {
-      setSwitching((prev) => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
-  };
-
-  const handleSwitchQoder = async (accountId: string) => {
-    if (switching.has(accountId)) return;
-    setSwitching((prev) => new Set(prev).add(accountId));
-    try {
-      await switchQoderAccount(accountId);
-    } catch (error) {
-      console.error('Switch failed:', error);
-    } finally {
-      setSwitching((prev) => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
-  };
-
-  const handleSwitchZcode = async (accountId: string) => {
-    if (switching.has(accountId)) return;
-    setSwitching((prev) => new Set(prev).add(accountId));
-    try {
-      await switchZcodeAccount(accountId);
-    } catch (error) {
-      console.error('Switch failed:', error);
-    } finally {
-      setSwitching((prev) => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
-  };
-
-  const handleSwitchTrae = async (accountId: string, platformId: TraePlatformId = 'trae') => {
-    if (switching.has(accountId)) return;
-    setSwitching((prev) => new Set(prev).add(accountId));
-    try {
-      await traeService.injectTraeAccount(accountId, platformId);
-      await useTraeAccountStore.getState().fetchAccounts();
-      await refreshTraeCurrentIdsByPlatform();
-    } catch (error) {
-      console.error('Switch failed:', error);
-    } finally {
-      setSwitching((prev) => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
-  };
-
-  const handleSwitchWorkbuddy = async (accountId: string, international = false) => {
-    if (switching.has(accountId)) return;
-    setSwitching((prev) => new Set(prev).add(accountId));
-    try {
-      const switchAccount = international ? useWorkbuddyAiAccountStore.getState().switchAccount : switchWorkbuddyAccount;
-      await switchAccount(accountId);
-    } catch (error) {
-      console.error('Switch failed:', error);
-    } finally {
-      setSwitching((prev) => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
-  };
-
-  const handleSwitchMinimaxCode = async (accountId: string) => {
-    if (switching.has(accountId)) return;
-    setSwitching((prev) => new Set(prev).add(accountId));
-    try {
-      await switchMinimaxCodeAccount(accountId);
-    } catch (error) {
-      console.error('Switch failed:', error);
-    } finally {
-      setSwitching((prev) => {
-        const next = new Set(prev);
-        next.delete(accountId);
-        return next;
-      });
-    }
+    return refreshCardTargets('minimaxcode', idsToRefresh, useMinimaxCodeAccountStore.getState().refreshSelectedTokens);
   };
 
   // Antigravity Recommendation Logic
@@ -1642,165 +1048,125 @@ export function DashboardPage({
     if (others.length === 0) return null;
 
     return others.reduce((prev, curr) => {
-      // Calculate a score based on quotas
+      // Calculate a score based on effective quotas (including locally restored resets).
       const getScore = (acc: Account) => {
-        if (!acc.quota?.models) return -1;
+        const effectiveQuota = resolveEffectiveAntigravityQuota(
+          acc.quota,
+          Date.now(),
+          Boolean(acc.disabled),
+        );
+        if (!effectiveQuota?.models?.length) return -1;
         // Average percentage of all models
-        const total = acc.quota.models.reduce((sum, m) => sum + m.percentage, 0);
-        return total / acc.quota.models.length;
+        const total = effectiveQuota.models.reduce((sum, m) => sum + m.percentage, 0);
+        return total / effectiveQuota.models.length;
       };
 
       return getScore(curr) > getScore(prev) ? curr : prev;
     });
-  }, [agAccounts, agCurrentAccount?.id]);
+  }, [agAccounts, agCurrentAccount?.id, agQuotaResetTick]);
 
-  // Codex Recommendation Logic
-  const codexRecommended = useMemo(() => {
-    if (codexAccounts.length <= 1) return null;
-    const currentId = codexCurrentAccount?.id;
-
-    const others = codexAccounts.filter((a) => {
-      if (a.id === currentId) return false;
-      if (isCodexChatCompletionsApiKeyAccount(a) && !isDeepSeekAccount(a)) {
-        return false;
-      }
-      if (!a.quota) return false;
-      return true;
-    });
-    if (others.length === 0) return null;
-
-    return others.reduce((prev, curr) => {
-      const getScore = (acc: CodexAccount) => {
-        if (!acc.quota) return -1;
-        // Use effective primary/secondary windows instead of absent-window defaults.
-        const windows = getCodexQuotaWindows(acc.quota);
-        return windows.reduce((sum, window) => sum + window.percentage, 0) / windows.length;
-      };
-      return getScore(curr) > getScore(prev) ? curr : prev;
-    });
-  }, [codexAccounts, codexCurrentAccount?.id]);
+  const codexRecommended = useMemo(
+    () => getRecommendedCodexAccount(
+      codexAccounts.filter((account) => !isCodexChatCompletionsApiKeyAccount(account) || isDeepSeekAccount(account)),
+      codexCurrentAccount?.id,
+    ),
+    [codexAccounts, codexCurrentAccount?.id],
+  );
 
   const codexCardRefreshTargets = useMemo(() => {
     const deduped = new Map<string, CodexAccount>();
     [codexCurrentAccount, codexRecommended].forEach((account) => {
-      if (
-        !account || !showCodexBalance(account) ||
-        (isCodexChatCompletionsApiKeyAccount(account) &&
-          !isDeepSeekAccount(account) && !isMoonshotBalanceUrl(account.api_base_url))
-      ) {
-        return;
-      }
+      if (!account || !getCodexBalance(account).visible) return;
       deduped.set(account.id, account);
     });
     return Array.from(deduped.values());
-  }, [codexCurrentAccount, codexRecommended, showCodexBalance]);
+  }, [codexCurrentAccount, codexRecommended, getCodexBalance]);
 
   const canRefreshCodexCard = codexCardRefreshTargets.length > 0;
+  const countdownNowMs = useStaticCountdownNow([
+    ...collectAntigravityResetTargetMs([agCurrentAccount, agRecommended]),
+    ...collectCodexResetTargetMs([codexCurrentAccount, codexRecommended]),
+  ]);
 
-  const handleRefreshCodexCard = async () => {
-    if (cardRefreshing.codex || !canRefreshCodexCard) return;
-    setCardRefreshing(prev => ({ ...prev, codex: true }));
-    try {
-      for (const account of codexCardRefreshTargets) {
-        if (isCodexApiKeyAccount(account) && !isCodexNewApiAccount(account)) {
-          await refreshCodexApiUsage(account);
-        } else {
-          await useCodexAccountStore.getState().refreshQuota(account.id);
-        }
-      }
-    } catch (error) {
-      console.error('Card refresh failed:', error);
-    } finally {
-      setCardRefreshing(prev => ({ ...prev, codex: false }));
-    }
-  };
-
-  const claudeRecommended = useMemo(() => {
-    if (claudeAccounts.length <= 1) return null;
-    const currentId = claudeCurrent?.id;
-    const others = claudeAccounts.filter((account) => account.id !== currentId);
-    if (others.length === 0) return null;
-
-    const getScore = (account: ClaudeAccount) => {
-      const usedValues = [
-        account.quota?.five_hour_percentage,
-        account.quota?.seven_day_percentage,
-      ].filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
-      const remaining = usedValues.length > 0 ? 100 - Math.max(...usedValues) : -1;
-      return {
-        remaining,
-        freshness: account.last_used || account.created_at || 0,
-      };
-    };
-
-    return others.reduce((best, candidate) => {
-      const bestScore = getScore(best);
-      const candidateScore = getScore(candidate);
-      if (candidateScore.remaining !== bestScore.remaining) {
-        return candidateScore.remaining > bestScore.remaining ? candidate : best;
-      }
-      return candidateScore.freshness > bestScore.freshness ? candidate : best;
+  const handleRefreshCodexCard = () => refreshCardTargets('codex', codexCardRefreshTargets, (targets) => {
+    const store = useCodexAccountStore.getState();
+    return refreshCodexCardAccounts(targets, {
+      refreshProvider: (account) => refreshCodexApiUsage(account, { force: true }),
+      refreshQuota: (id) => store.refreshQuota(id, { deferRefresh: true }),
+      reload: async () => { await Promise.all([store.fetchAccounts(), store.fetchCurrentAccount()]); },
+      unavailable: t('codex.modelProviders.usage.noKey'),
     });
-  }, [claudeAccounts, claudeCurrent?.id]);
+  });
+
+  const claudeRecommended = useMemo(
+    () => getRecommendedClaudeAccount(claudeAccounts, claudeCurrent?.id),
+    [claudeAccounts, claudeCurrent?.id],
+  );
+
+  // This card presents subscription quotas. Provider keys use a separate balance query.
+  const claudeCardRefreshIds = [claudeCurrent, claudeRecommended].flatMap((account) =>
+    account && !isClaudeProviderApiKeyAccount(account) ? [account.id] : []);
+  const handleRefreshClaudeCard = () =>
+    refreshCardTargets('claude', claudeCardRefreshIds, useClaudeAccountStore.getState().refreshSelectedTokens);
 
   const githubCopilotCurrent = useMemo(
-    () => resolveDashboardCurrentAccount(githubCopilotAccounts, githubCopilotCurrentId),
-    [githubCopilotAccounts, githubCopilotCurrentId],
+    () => resolveCurrent(githubCopilotAccounts, githubCopilotCurrentId),
+    [githubCopilotAccounts, githubCopilotCurrentId, resolveCurrent],
   );
 
   const windsurfCurrent = useMemo(
-    () => resolveDashboardCurrentAccount(windsurfAccounts, windsurfCurrentId),
-    [windsurfAccounts, windsurfCurrentId],
+    () => resolveCurrent(windsurfAccounts, windsurfCurrentId),
+    [windsurfAccounts, windsurfCurrentId, resolveCurrent],
   );
 
   const kiroCurrent = useMemo(
-    () => resolveDashboardCurrentAccount(kiroAccounts, kiroCurrentId),
-    [kiroAccounts, kiroCurrentId],
+    () => resolveCurrent(kiroAccounts, kiroCurrentId),
+    [kiroAccounts, kiroCurrentId, resolveCurrent],
   );
 
   const cursorCurrent = useMemo(
-    () => resolveDashboardCurrentAccount(cursorAccounts, cursorCurrentId),
-    [cursorAccounts, cursorCurrentId],
+    () => resolveCurrent(cursorAccounts, cursorCurrentId),
+    [cursorAccounts, cursorCurrentId, resolveCurrent],
   );
 
   const grokCurrent = useMemo(
-    () => resolveDashboardCurrentAccount(grokAccounts, grokCurrentId),
-    [grokAccounts, grokCurrentId],
+    () => resolveCurrent(grokAccounts, grokCurrentId),
+    [grokAccounts, grokCurrentId, resolveCurrent],
   );
 
   const codebuddyCurrent = useMemo(
-    () => resolveDashboardCurrentAccount(codebuddyAccounts, codebuddyCurrentId),
-    [codebuddyAccounts, codebuddyCurrentId],
+    () => resolveCurrent(codebuddyAccounts, codebuddyCurrentId),
+    [codebuddyAccounts, codebuddyCurrentId, resolveCurrent],
   );
 
   const codebuddyCnCurrent = useMemo(
-    () => resolveDashboardCurrentAccount(codebuddyCnAccounts, codebuddyCnCurrentId),
-    [codebuddyCnAccounts, codebuddyCnCurrentId],
+    () => resolveCurrent(codebuddyCnAccounts, codebuddyCnCurrentId),
+    [codebuddyCnAccounts, codebuddyCnCurrentId, resolveCurrent],
   );
 
   const qoderCurrent = useMemo(
-    () => resolveDashboardCurrentAccount(qoderAccounts, qoderCurrentId),
-    [qoderAccounts, qoderCurrentId],
+    () => resolveCurrent(qoderAccounts, qoderCurrentId),
+    [qoderAccounts, qoderCurrentId, resolveCurrent],
   );
 
   const zcodeCurrent = useMemo(
-    () => resolveDashboardCurrentAccount(zcodeAccounts, zcodeCurrentId),
-    [zcodeAccounts, zcodeCurrentId],
+    () => resolveCurrent(zcodeAccounts, zcodeCurrentId),
+    [zcodeAccounts, zcodeCurrentId, resolveCurrent],
   );
 
   const workbuddyCurrent = useMemo(
-    () => resolveDashboardCurrentAccount(workbuddyAccounts, workbuddyCurrentId),
-    [workbuddyAccounts, workbuddyCurrentId],
+    () => resolveCurrent(workbuddyAccounts, workbuddyCurrentId),
+    [workbuddyAccounts, workbuddyCurrentId, resolveCurrent],
   );
 
   const minimaxCodeCurrent = useMemo(
-    () => resolveDashboardCurrentAccount(minimaxCodeAccounts, minimaxCodeCurrentId),
-    [minimaxCodeAccounts, minimaxCodeCurrentId],
+    () => resolveCurrent(minimaxCodeAccounts, minimaxCodeCurrentId),
+    [minimaxCodeAccounts, minimaxCodeCurrentId, resolveCurrent],
   );
 
   const zedCurrent = useMemo(
-    () => resolveDashboardCurrentAccount(zedAccounts, zedCurrentId),
-    [zedAccounts, zedCurrentId],
+    () => resolveCurrent(zedAccounts, zedCurrentId),
+    [zedAccounts, zedCurrentId, resolveCurrent],
   );
 
   const githubCopilotRecommended = useMemo(() => {
@@ -1883,7 +1249,7 @@ export function DashboardPage({
   const cursorRecommended = useMemo(() => {
     if (cursorAccounts.length <= 1) return null;
     const currentId = cursorCurrent?.id;
-    const others = cursorAccounts.filter((a) => a.id !== currentId);
+    const others = cursorAccounts.filter((a) => a.id !== currentId && !isCursorAccountBanned(a));
     if (others.length === 0) return null;
 
     const getScore = (account: CursorAccount) => {
@@ -1975,126 +1341,39 @@ export function DashboardPage({
     });
   }, [grokAccounts, grokCurrent?.id]);
 
-  const codebuddyRecommended = useMemo(() => {
-    if (codebuddyAccounts.length <= 1) return null;
-    const currentId = codebuddyCurrent?.id;
-    const others = codebuddyAccounts.filter((a) => a.id !== currentId);
-    if (others.length === 0) return null;
+  const codebuddyRecommended = useMemo(
+    () => getRecommendedCodebuddyAccount(codebuddyAccounts, codebuddyCurrent?.id),
+    [codebuddyAccounts, codebuddyCurrent?.id],
+  );
 
-    const getScore = (account: CodebuddyAccount) => {
-      const resource = getCodebuddyResourceSummary(account);
-      const extra = getCodebuddyExtraCreditSummary(account);
-      const remain = resource?.remainPercent ?? (extra.remainPercent ?? -1);
-      return {
-        remainPercent: remain,
-        freshness: account.last_used || account.created_at || 0,
-      };
-    };
+  const codebuddyCnRecommended = useMemo(
+    () => getRecommendedCodebuddyCnAccount(codebuddyCnAccounts, codebuddyCnCurrent?.id),
+    [codebuddyCnAccounts, codebuddyCnCurrent?.id],
+  );
 
-    return others.reduce((best, candidate) => {
-      const bestScore = getScore(best);
-      const candidateScore = getScore(candidate);
-      if (candidateScore.remainPercent !== bestScore.remainPercent) {
-        return candidateScore.remainPercent > bestScore.remainPercent ? candidate : best;
-      }
-      return candidateScore.freshness > bestScore.freshness ? candidate : best;
-    });
-  }, [codebuddyAccounts, codebuddyCurrent?.id]);
+  const qoderRecommended = useMemo(
+    () => getRecommendedQoderAccount(qoderAccounts, qoderCurrent?.id),
+    [qoderAccounts, qoderCurrent?.id],
+  );
 
+  const zcodeRecommended = useMemo(
+    () => getRecommendedZcodeAccount(zcodeAccounts, zcodeCurrent?.id),
+    [zcodeAccounts, zcodeCurrent?.id],
+  );
 
-  const codebuddyCnRecommended = useMemo(() => {
-    if (codebuddyCnAccounts.length <= 1) return null;
-    const currentId = codebuddyCnCurrent?.id;
-    const others = codebuddyCnAccounts.filter((a) => a.id !== currentId);
-    if (others.length === 0) return null;
+  const qoderCnCurrent = useMemo(
+    () => resolveCurrent(qoderCnAccounts, qoderCnCurrentId),
+    [qoderCnAccounts, qoderCnCurrentId, resolveCurrent],
+  );
 
-    const getScore = (account: CodebuddyAccount) => {
-      const model = getCodebuddyOfficialQuotaModel(account);
-      // 只使用基础包进行计算，不包含加量包
-      const baseResources = model.resources.filter(r => r.total > 0 || r.remain > 0);
-
-      // 计算平均剩余百分比（剩余越多越好）
-      let avgRemainPercent = -1;
-      if (baseResources.length > 0) {
-        const totalRemainPercent = baseResources.reduce((sum, r) => {
-          const pct = r.remainPercent ?? (r.total > 0 ? Math.max(0, (r.remain / r.total) * 100) : 0);
-          return sum + pct;
-        }, 0);
-        avgRemainPercent = totalRemainPercent / baseResources.length;
-      }
-
-      return {
-        remaining: avgRemainPercent, // 剩余百分比越高越好
-        freshness: account.last_used || account.created_at || 0,
-      };
-    };
-
-    return others.reduce((best, candidate) => {
-      const bestScore = getScore(best);
-      const candidateScore = getScore(candidate);
-      if (candidateScore.remaining !== bestScore.remaining) {
-        return candidateScore.remaining > bestScore.remaining ? candidate : best;
-      }
-      return candidateScore.freshness > bestScore.freshness ? candidate : best;
-    });
-  }, [codebuddyCnAccounts, codebuddyCnCurrent?.id]);
-
-  const qoderRecommended = useMemo(() => {
-    if (qoderAccounts.length <= 1) return null;
-    const currentId = qoderCurrent?.id;
-    const others = qoderAccounts.filter((a) => a.id !== currentId);
-    if (others.length === 0) return null;
-
-    const getScore = (account: QoderAccount) => {
-      const sub = getQoderSubscriptionInfo(account);
-      const usedPercent = sub.totalUsagePercentage ?? sub.userQuota.percentage ?? 101;
-      return {
-        remaining: 100 - usedPercent,
-        freshness: account.last_used || account.created_at || 0,
-      };
-    };
-
-    return others.reduce((best, candidate) => {
-      const bestScore = getScore(best);
-      const candidateScore = getScore(candidate);
-      if (candidateScore.remaining !== bestScore.remaining) {
-        return candidateScore.remaining > bestScore.remaining ? candidate : best;
-      }
-      return candidateScore.freshness > bestScore.freshness ? candidate : best;
-    });
-  }, [qoderAccounts, qoderCurrent?.id]);
-
-  const zcodeRecommended = useMemo(() => {
-    if (zcodeAccounts.length <= 1) return null;
-    const currentId = zcodeCurrent?.id;
-    const others = zcodeAccounts.filter((account) => account.id !== currentId);
-    if (others.length === 0) return null;
-
-    const getScore = (account: ZcodeAccount) => {
-      const total = account.quota_total;
-      const remaining = account.quota_remaining;
-      return {
-        remaining:
-          typeof total === 'number' && total > 0 && typeof remaining === 'number'
-            ? (remaining / total) * 100
-            : -1,
-        freshness: account.last_used || account.created_at || 0,
-      };
-    };
-
-    return others.reduce((best, candidate) => {
-      const bestScore = getScore(best);
-      const candidateScore = getScore(candidate);
-      if (candidateScore.remaining !== bestScore.remaining) {
-        return candidateScore.remaining > bestScore.remaining ? candidate : best;
-      }
-      return candidateScore.freshness > bestScore.freshness ? candidate : best;
-    });
-  }, [zcodeAccounts, zcodeCurrent?.id]);
+  const qoderCnRecommended = useMemo(
+    () => getRecommendedQoderAccount(qoderCnAccounts, qoderCnCurrent?.id),
+    [qoderCnAccounts, qoderCnCurrent?.id],
+  );
 
   const getTraeCurrentForPlatform = (platformId: TraePlatformId): TraeAccount | null => {
     const currentId = traeCurrentIdsByPlatform[platformId] ?? (platformId === 'trae' ? traeCurrentId : null);
-    return resolveDashboardCurrentAccount(traeAccountsByPlatform[platformId], currentId);
+    return resolveCurrent(traeAccountsByPlatform[platformId], currentId);
   };
 
   const getTraeRecommendedForPlatform = (platformId: TraePlatformId): TraeAccount | null => {
@@ -2106,8 +1385,8 @@ export function DashboardPage({
     [workbuddyAccounts, workbuddyCurrent?.id],
   );
   const workbuddyAiCurrent = useMemo(
-    () => resolveDashboardCurrentAccount(workbuddyAiAccounts, workbuddyAiCurrentId),
-    [workbuddyAiAccounts, workbuddyAiCurrentId],
+    () => resolveCurrent(workbuddyAiAccounts, workbuddyAiCurrentId),
+    [workbuddyAiAccounts, workbuddyAiCurrentId, resolveCurrent],
   );
   const workbuddyAiRecommended = useMemo(
     () => getRecommendedWorkbuddyAccount(workbuddyAiAccounts, workbuddyAiCurrent?.id),
@@ -2196,352 +1475,109 @@ export function DashboardPage({
       }));
   };
 
-  const renderPresentationQuotaItems = (
-    presentation: UnifiedAccountPresentation,
-    limit = 3,
-  ) => {
-    const quotaItems = showAllAccounts
-      ? presentation.quotaItems
-      : presentation.quotaItems.slice(0, Math.max(0, limit));
-    if (quotaItems.length === 0) {
-      return <span className="no-data-text">{t('dashboard.noData', '暂无数据')}</span>;
-    }
+  const renderUnifiedAccountCard = (options: DashboardAccountContent) => (
+    <WorkspaceAccountSummary {...options} mask={maskAccountText} expanded={viewingAccounts} />
+  );
 
-    return quotaItems.map((item) => {
-      const progressPercent = Math.max(
-        0,
-        Math.min(100, item.progressPercent ?? item.percentage ?? 0),
-      );
-      return (
-        <div key={item.key} className="mini-quota-row-stacked">
-          <div className="mini-quota-header">
-            <span className="model-name">{item.label}</span>
-            <span className={`model-pct ${item.quotaClass || ''}`}>
-              {item.valueText || '-'}
-            </span>
-          </div>
-          {item.showProgress !== false && (
-            <div className="mini-progress-track">
-              <div
-                className={`mini-progress-bar ${item.quotaClass || ''}`}
-                style={{ width: `${progressPercent}%` }}
-              />
-            </div>
-          )}
-          {item.resetText && <div className="mini-reset-time">{item.resetText}</div>}
-        </div>
-      );
+  const emptyAccount = (...reads: AccountRead[]) => (
+    <div className="empty-slot">
+      {reads.some(read => !readStates.has(read))
+        ? t('common.loading')
+        : reads.some(read => readStates.get(read) !== 'ready')
+          ? t('dashboard.readUnavailable')
+          : t('workspaceUi.noCurrent')}
+    </div>
+  );
+
+  const renderAgAccountContent = (account: Account | null) => {
+    if (!account) return emptyAccount(fetchAgAccounts);
+
+    const presentation = buildAntigravityAccountPresentation(account, agDisplayGroups, t, countdownNowMs);
+    return renderUnifiedAccountCard({
+      presentation, maxMetrics: 4,
+      isSwitching: false,
+      onSwitch: () => setLaunchAgAccount(account),
+      isRefreshing: refreshing.has(account.id),
+      onRefresh: () => handleRefreshAg(account.id),
+      onEditTags: () => setTagModalState({ accountId: account.id, platform: 'antigravity', tags: account.tags ?? [] }),
     });
   };
 
-  const renderUnifiedAccountCard = ({
-    presentation,
-    onRefresh,
-    onSwitch,
-    isRefreshing,
-    isSwitching,
-    switchDisabled = false,
-    sublineText,
-    sublineTitle,
-    maxMetrics = 3,
-    showMetrics = true,
-    onEditTags,
-    extraContent,
-  }: {
-    presentation: UnifiedAccountPresentation;
-    onRefresh?: () => void;
-    onSwitch: () => void;
-    isRefreshing: boolean;
-    isSwitching: boolean;
-    switchDisabled?: boolean;
-    sublineText?: string;
-    sublineTitle?: string;
-    maxMetrics?: number;
-    showMetrics?: boolean;
-    onEditTags?: () => void;
-    extraContent?: React.ReactNode;
-  }) => {
-    const resolvedSublineText = sublineText || presentation.sublineText || '';
-    const shouldShowPlan = Boolean(presentation.planLabel) && presentation.planLabel !== 'UNKNOWN';
+  const linkedSources = useMemo(() => {
+    if (!codexAccounts.some(account => acpSource(account))) return null;
+    return {
+      antigravity: new Map(agAccounts.map(row => [row.id, row])),
+      workbuddy: new Map(workbuddyAccounts.map(row => [row.id, row])),
+    };
+  }, [agAccounts, codexAccounts, workbuddyAccounts]);
 
-    return (
-      <div className="account-mini-card">
-        <div className="account-mini-header">
-          <div className="account-info-row">
-            <span className="account-email" title={maskAccountText(presentation.displayName)}>
-              {maskAccountText(presentation.displayName)}
-            </span>
-            {shouldShowPlan && (
-              <span className={`tier-badge ${presentation.planClass}`}>{presentation.planLabel}</span>
-            )}
-          </div>
-        </div>
-
-        {resolvedSublineText && (
-          <div
-            className="account-mini-subline"
-            title={sublineTitle || resolvedSublineText}
-          >
-            {resolvedSublineText}
-          </div>
-        )}
-
-        {showMetrics && <div className="account-mini-quotas">
-          {renderPresentationQuotaItems(presentation, maxMetrics)}
-        </div>}
-
-        {extraContent}
-
-        <div className="account-mini-actions icon-only-row">
-          {onEditTags && (
-            <button
-              className="mini-icon-btn"
-              onClick={onEditTags}
-              title={t('accounts.editTags', '编辑标签')}
-            >
-              <Tag size={14} />
-            </button>
-          )}
-          {onRefresh && <button
-            className="mini-icon-btn"
-            onClick={onRefresh}
-            title={t('common.refresh', '刷新')}
-            disabled={isRefreshing || isSwitching}
-          >
-            <RotateCw size={14} className={isRefreshing ? 'loading-spinner' : ''} />
-          </button>}
-          <button
-            className="mini-icon-btn"
-            onClick={onSwitch}
-            title={t('dashboard.switch', '切换')}
-            disabled={isSwitching || switchDisabled}
-          >
-            {isSwitching ? <RotateCw size={14} className="loading-spinner" /> : <Play size={14} />}
-          </button>
-        </div>
-      </div>
-    );
-  };
-
-  const renderAgAccountContent = (account: Account | null) => {
-    if (!account) return <div className="empty-slot">{t('dashboard.noAccount', '无账号')}</div>;
-
-    const presentation = buildAntigravityAccountPresentation(account, agDisplayGroups, t);
-    const maskedEmail = maskAccountText(presentation.displayName);
-    const displayName = /@gmail\.com$/i.test(presentation.displayName.trim())
-      ? maskedEmail.slice(0, maskedEmail.lastIndexOf('@'))
-      : maskedEmail;
-    const quotaDisplayItems = showAllAccounts ? presentation.quotaItems : presentation.quotaItems.slice(0, 4);
-
-    return (
-      <div className="account-mini-card">
-        <div className="account-mini-header">
-          <div className="account-info-row">
-            <span className="account-email" title={displayName}>
-              {displayName}
-            </span>
-            <span className={`tier-badge ${presentation.planClass}`}>{presentation.planLabel}</span>
-          </div>
-        </div>
-
-        <div className="account-mini-quotas">
-          {quotaDisplayItems.map((item) => (
-            <div key={item.key} className="mini-quota-row-stacked">
-              <div className="mini-quota-header">
-                <span className="model-name">{item.label}</span>
-                <span className={`model-pct ${item.quotaClass}`}>{item.valueText}</span>
-              </div>
-              {item.showProgress !== false && (
-                <div className="mini-progress-track">
-                  <div
-                    className={`mini-progress-bar ${item.quotaClass}`}
-                    style={{ width: `${item.percentage}%` }}
-                  />
-                </div>
-              )}
-              {item.resetText && (
-                <div className="mini-reset-time">
-                  {item.resetText}
-                </div>
-              )}
-            </div>
-          ))}
-          {quotaDisplayItems.length === 0 && <span className="no-data-text">{t('dashboard.noData', '暂无数据')}</span>}
-        </div>
-
-        <div className="account-mini-actions icon-only-row">
-          <button
-            className="mini-icon-btn"
-            onClick={() => setTagModalState({ accountId: account.id, platform: 'antigravity', tags: account.tags || [] })}
-            title={t('accounts.editTags', '编辑标签')}
-          >
-            <Tag size={14} />
-          </button>
-          <button
-            className="mini-icon-btn"
-            onClick={() => handleRefreshAg(account.id)}
-            title={t('common.refresh', '刷新')}
-            disabled={refreshing.has(account.id)}
-          >
-            <RotateCw size={14} className={refreshing.has(account.id) ? 'loading-spinner' : ''} />
-          </button>
-          <button
-            className="mini-icon-btn"
-            onClick={() => switchAgAccount(account.id, antigravityRuntimeTarget)}
-            title={t('dashboard.switch', '切换')}
-          >
-            <Play size={14} />
-          </button>
-        </div>
-      </div>
-    );
+  const workspaceCodexPresentation = (account: CodexAccount) => {
+    const source = acpSource(account);
+    if (source && linkedSources) {
+      return linkedPresentation(account, source, linkedSources, t, countdownNowMs, i18n.resolvedLanguage || i18n.language);
+    }
+    const presentation = buildCodexAccountPresentation(account, t, countdownNowMs);
+    if (!isCodexApiKeyAccount(account)) return presentation;
+    const { visible, usage } = getCodexBalance(account);
+    if (!visible) return { ...presentation, quotaItems: [] };
+    if (isCodexNewApiAccount(account)) return presentation;
+    return { ...presentation, quotaItems: workspaceProviderQuota(usage?.summary, t) };
   };
 
   const renderCodexAccountContent = (account: CodexAccount | null) => {
-    if (!account) return <div className="empty-slot">{t('dashboard.noAccount', '无账号')}</div>;
+    if (!account) return emptyAccount(fetchCodexAccounts, fetchCodexCurrent);
+    const source = acpSource(account);
+    if (source && linkedSources) {
+      const refresh = source.platform === 'antigravity' ? useAccountStore.getState().refreshQuota
+        : useWorkbuddyAccountStore.getState().refreshToken;
+      const actions = accountActions('codex', account.id,
+        async () => useCodexPelicanStore.getState().openAccountPreview(account.id),
+        linkedSources[source.platform].has(source.sourceId) ? () => refresh(source.sourceId) : undefined);
+      return renderUnifiedAccountCard({
+        presentation: workspaceCodexPresentation(account), ...actions, switchLabel: t('instances.actions.start'),
+      });
+    }
+    const actions = accountActions('codex', account.id, switchCodexAccount, useCodexAccountStore.getState().refreshQuota);
     const wakeupResult = wakeupResults.get(account.id);
     const wakeupLabel = wakeupResult ? codexWakeupResultLabel(wakeupResult, t) : undefined;
 
+    const { visible: showBalance, usage: usageState } = getCodexBalance(account);
     if (isCodexApiKeyAccount(account) && !isCodexNewApiAccount(account)) {
-      const isChatCompletionsApiKey =
-        isCodexChatCompletionsApiKeyAccount(account);
-      const usageState = codexApiUsageMap[account.id];
       const usageSummary = usageState?.summary;
-      const usageMode = resolveDashboardCodexApiUsageMode(usageSummary);
-      const formatMiniUsageMoney = (
-        value?: number | null,
-        unit?: string | null,
-      ) => {
-        if (typeof value !== 'number' || !Number.isFinite(value)) return '-';
-        const normalized = (unit || 'CNY').trim();
-        if (normalized === 'USD') return `$${value.toFixed(2)}`;
-        if (normalized === 'CNY') return `¥${value.toFixed(2)}`;
-        return `${value.toFixed(2)} ${normalized}`;
-      };
-      const deepSeekDetailValue = (key: string) => {
-        const item = usageSummary?.details?.find((detail) => detail.key === key);
-        return item?.value || '-';
-      };
-      const newApiQuota = presentNewApiQuota(
-        usageSummary,
-        t('codex.newApi.quota.unlimited', '不限量'),
-        t('dashboard.noData', '暂无数据'),
-      );
-
-      return (
-        <div className={`account-mini-card codex-api-mini-card ${account.api_provider_id ? "sponsor-api-account" : ""}`}>
-          <div className="account-mini-header">
-            <div className="account-info-row">
-              <span className="account-email" title={resolveCodexAccountDisplayName(account, t("common.apiKeyAccount"))}>
-                {resolveCodexAccountDisplayName(account, t("common.apiKeyAccount"))}
-              </span>
-              <span className="tier-badge sponsor-api">
-                {(account.api_provider_name || 'API_KEY').toUpperCase()}
-              </span>
-            </div>
-          </div>
-
-          {wakeupLabel && <div className="account-mini-subline" title={wakeupLabel}>{wakeupLabel}</div>}
-          {showCodexBalance(account) && (!isChatCompletionsApiKey || isDeepSeekAccount(account) || usageSummary?.mode === 'custom') && (
-            <div className="account-mini-quotas codex-api-mini-quotas">
-              {usageSummary?.mode === 'custom' ? (
-                <ModelProviderUsagePanel summary={usageSummary} variant="card" />
-              ) : usageMode === 'new_api' ? (
-                <div className="mini-quota-row-stacked">
-                  <div className="mini-quota-header">
-                    <span className="model-name">{t('codex.cockpitApi.balance', '额度')}</span>
-                    <span className="model-pct high">
-                      {newApiQuota.text}
-                    </span>
-                  </div>
-                  {newApiQuota.percent != null && (
-                    <div className="mini-progress-track">
-                      <div className="mini-progress-bar high" style={{ width: `${newApiQuota.percent}%` }} />
-                    </div>
-                  )}
-                  <div className="mini-reset-time">
-                    {newApiQuota.expiresAt != null && newApiQuota.expiresAt > 0
-                      ? `${t('codex.modelProviders.usage.fields.expiresAt', '过期时间')} ${new Date(newApiQuota.expiresAt * 1000).toLocaleDateString()}`
-                      : t('dashboard.noData', '暂无数据')}
-                  </div>
-                </div>
-              ) : usageMode === 'sub2api' ? (
-                <div className="codex-api-mini-stats">
-                  <div className="codex-api-mini-stat">
-                    <span>{t('codex.modelProviders.usage.accountBalance', '账户余额')}</span>
-                    <strong>{typeof usageSummary?.balance === 'number' || typeof usageSummary?.remaining === 'number' ? `$${(usageSummary?.remaining ?? usageSummary?.balance ?? 0).toFixed(2)}` : '-'}</strong>
-                  </div>
-                  <div className="codex-api-mini-stat">
-                    <span>{t('codex.modelProviders.usage.fields.todayRequests', '今日请求')}</span>
-                    <strong>{usageSummary?.todayRequests ?? '-'}</strong>
-                  </div>
-                  <div className="codex-api-mini-stat">
-                    <span>{t('codex.modelProviders.usage.fields.todayTokens', '今日 Token')}</span>
-                    <strong>{typeof usageSummary?.todayTotalTokens === 'number' ? usageSummary.todayTotalTokens.toLocaleString('en-US') : '-'}</strong>
-                  </div>
-                </div>
-              ) : usageMode === 'deepseek' ? (
-                <div className="codex-api-mini-stats">
-                  <div className="codex-api-mini-stat">
-                    <span>{t('codex.modelProviders.usage.fields.totalBalance', '总余额')}</span>
-                    <strong>{formatMiniUsageMoney(usageSummary?.balance, usageSummary?.unit)}</strong>
-                  </div>
-                  <div className="codex-api-mini-stat">
-                    <span>{t('codex.modelProviders.usage.fields.grantedBalance', '赠金余额')}</span>
-                    <strong>{deepSeekDetailValue('grantedBalance')}</strong>
-                  </div>
-                  <div className="codex-api-mini-stat">
-                    <span>{t('codex.modelProviders.usage.fields.toppedUpBalance', '充值余额')}</span>
-                    <strong>{deepSeekDetailValue('toppedUpBalance')}</strong>
-                  </div>
-                </div>
-              ) : (
-                <span className="no-data-text">{t('dashboard.noData', '暂无数据')}</span>
-              )}
-            </div>
-          )}
-
-          <div className="account-mini-actions icon-only-row">
-            {showCodexBalance(account) && (!isChatCompletionsApiKey || isDeepSeekAccount(account) || usageSummary?.mode === 'custom') && (
-              <button
-                className="mini-icon-btn"
-                onClick={() => void refreshCodexApiUsage(account, { force: true })}
-                title={t('common.refresh', '刷新')}
-                disabled={refreshing.has(account.id) || usageState?.loading}
-              >
-                <RotateCw size={14} className={refreshing.has(account.id) || usageState?.loading ? 'loading-spinner' : ''} />
-              </button>
-            )}
-            <button
-              className="mini-icon-btn"
-              onClick={() => switchCodexAccount(account.id)}
-              title={t('dashboard.switch', '切换')}
-            >
-              <Play size={14} />
-            </button>
-          </div>
-        </div>
-      );
+      const usageFailed = showBalance && (usageState?.error || usageState?.unavailable);
+      const usageWarning = usageSummary
+        ? t('common.shared.quota.cachedRefreshFailed')
+        : t('codex.quotaError.refreshFailedBadge');
+      return renderUnifiedAccountCard({
+        presentation: workspaceCodexPresentation(account),
+        ...actions,
+        onRefresh: showBalance ? () => void refreshCodexApiUsage(account, { force: true }) : undefined,
+        isRefreshing: actions.isRefreshing || Boolean(usageState?.loading),
+        sublineText: [usageFailed ? usageWarning : undefined, wakeupLabel].filter(Boolean).join(' · '),
+        showMetrics: showBalance,
+      });
     }
 
-    const presentation = buildCodexAccountPresentation(account, t);
+    const presentation = buildCodexAccountPresentation(account, t, countdownNowMs);
+    const creditCount = resetCreditCount(account.quota);
     return renderUnifiedAccountCard({
       presentation,
       sublineText: wakeupLabel,
-      showMetrics: showCodexBalance(account),
-      onRefresh: showCodexBalance(account) ? () => handleRefreshCodex(account.id) : undefined,
-      onSwitch: () => switchCodexAccount(account.id),
-      isRefreshing: refreshing.has(account.id),
-      isSwitching: false,
+      showMetrics: showBalance,
+      ...actions,
+      onRefresh: showBalance ? actions.onRefresh : undefined,
+      switchDisabled: !canSwitchCodexFromCard(account),
       maxMetrics: 4,
       extraContent: !isCodexApiKeyAccount(account) ? (
         <div className="account-mini-reset-credits">
-          {!isCodexAgentIdentityAccount(account) && <button type="button" className={`codex-reset-credit-pill ${(account.quota?.reset_credits_available ?? 0) > 0 ? 'is-available' : 'is-unavailable'}`}
+          {!isCodexAgentIdentityAccount(account) && <button type="button" className={`codex-reset-credit-pill ${(creditCount ?? 0) > 0 ? 'is-available' : 'is-unavailable'}`}
+            title={account.quota?.reset_credits_available != null && account.quota.reset_credits_available !== creditCount
+              ? t('codex.quota.resetCreditReported', { count: account.quota.reset_credits_available }) : undefined}
             onClick={() => { requestCodexResetCreditDetails(account.id); onNavigate('codex'); }}>
-            <RotateCw size={13} />{typeof account.quota?.reset_credits_available === 'number' ? t('codex.quota.resetCredits', { count: account.quota.reset_credits_available }) : t('codex.quota.resetCreditDetailsTitle')}
+            <RotateCw size={13} />{creditCount != null ? t('codex.quota.resetCredits', { count: creditCount }) : t('codex.quota.resetCreditDetailsTitle')}
           </button>}
           <CodexResetCreditExpiry key={account.id} accountId={account.id} quota={account.quota}
-            disabled={refreshing.has(account.id)} onClick={() => { requestCodexResetCreditDetails(account.id); onNavigate('codex'); }} />
+            disabled={actions.isRefreshing} onClick={() => { requestCodexResetCreditDetails(account.id); onNavigate('codex'); }} />
         </div>
       ) : undefined,
       onEditTags: () => setTagModalState({ accountId: account.id, platform: 'codex', tags: account.tags || [] }),
@@ -2549,103 +1585,77 @@ export function DashboardPage({
   };
 
   React.useEffect(() => {
-    const targetAccounts = [codexCurrentAccount, codexRecommended].filter(
-      (account): account is CodexAccount =>
-        Boolean(account) && showCodexBalance(account!) &&
-        isCodexApiKeyAccount(account!) &&
-        !isCodexNewApiAccount(account!) &&
-        (!isCodexChatCompletionsApiKeyAccount(account!) ||
-          isDeepSeekAccount(account!) || isMoonshotBalanceUrl(account!.api_base_url)),
-    );
-    targetAccounts.forEach((account) => {
-      const usageState = codexApiUsageMap[account.id];
-      if (
-        usageState?.loading ||
-        usageState?.summary ||
-        usageState?.unavailable ||
-        usageState?.error ||
-        usageState?.updatedAt !== undefined
-      ) {
-        return;
-      }
+    codexCardRefreshTargets.forEach((account) => {
+      if (!isCodexApiKeyAccount(account) || isCodexNewApiAccount(account) || getCodexBalance(account).usage) return;
       void refreshCodexApiUsage(account, { force: false });
     });
-  }, [codexApiUsageMap, codexCurrentAccount, codexRecommended, refreshCodexApiUsage, showCodexBalance]);
+  }, [codexCardRefreshTargets, getCodexBalance, refreshCodexApiUsage]);
 
   const renderClaudeAccountContent = (account: ClaudeAccount | null) => {
-    if (!account) return <div className="empty-slot">{t('dashboard.noAccount', '无账号')}</div>;
+    if (!account) return emptyAccount(fetchClaudeAccounts);
 
     const presentation = buildClaudeAccountPresentation(account, t);
     return renderUnifiedAccountCard({
       presentation,
-      onRefresh: () => handleRefreshClaude(account.id),
-      onSwitch: () => handleSwitchClaude(account.id),
-      isRefreshing: refreshing.has(account.id),
-      isSwitching: switching.has(account.id),
+      ...accountActions('claude_manager', account.id, switchClaudeAccount,
+        isClaudeProviderApiKeyAccount(account) ? undefined : async id => {
+          await useClaudeAccountStore.getState().refreshToken(id);
+          const updated = useClaudeAccountStore.getState().accounts.find(item => item.id === id);
+          const error = updated && getClaudeQuotaErrorMessage(updated, t);
+          if (error) throw new Error(error);
+        }),
       maxMetrics: 3,
       onEditTags: () => setTagModalState({ accountId: account.id, platform: 'claude_manager', tags: account.tags || [] }),
     });
   };
 
   const renderZedAccountContent = (account: ZedAccount | null) => {
-    if (!account) return <div className="empty-slot">{t('dashboard.noAccount', '无账号')}</div>;
+    if (!account) return emptyAccount(fetchZedAccounts);
 
     const presentation = buildZedAccountPresentation(account, t);
     return renderUnifiedAccountCard({
       presentation,
-      onRefresh: () => handleRefreshZed(account.id),
-      onSwitch: () => handleSwitchZed(account.id),
-      isRefreshing: refreshing.has(account.id),
-      isSwitching: switching.has(account.id),
+      ...accountActions('zed', account.id, switchZedAccount, useZedAccountStore.getState().refreshToken),
       onEditTags: () => setTagModalState({ accountId: account.id, platform: 'zed', tags: account.tags || [] }),
     });
   };
 
   const renderGitHubCopilotAccountContent = (account: GitHubCopilotAccount | null) => {
-    if (!account) return <div className="empty-slot">{t('dashboard.noAccount', '无账号')}</div>;
+    if (!account) return emptyAccount(fetchGitHubCopilotAccounts);
 
     const presentation = buildGitHubCopilotAccountPresentation(account, t);
     return renderUnifiedAccountCard({
       presentation,
-      onRefresh: () => handleRefreshGitHubCopilot(account.id),
-      onSwitch: () => handleSwitchGitHubCopilot(account.id),
-      isRefreshing: refreshing.has(account.id),
-      isSwitching: switching.has(account.id),
+      ...accountActions('github-copilot', account.id, switchGitHubCopilotAccount, useGitHubCopilotAccountStore.getState().refreshToken),
       onEditTags: () => setTagModalState({ accountId: account.id, platform: 'github-copilot', tags: account.tags || [] }),
     });
   };
 
   const renderWindsurfAccountContent = (account: WindsurfAccount | null) => {
-    if (!account) return <div className="empty-slot">{t('dashboard.noAccount', '无账号')}</div>;
+    if (!account) return emptyAccount(fetchWindsurfAccounts);
 
     const presentation = buildWindsurfAccountPresentation(account, t);
     return renderUnifiedAccountCard({
       presentation,
-      onRefresh: () => handleRefreshWindsurf(account.id),
-      onSwitch: () => handleSwitchWindsurf(account.id),
-      isRefreshing: refreshing.has(account.id),
-      isSwitching: switching.has(account.id),
+      ...accountActions('windsurf', account.id, switchWindsurfAccount, useWindsurfAccountStore.getState().refreshToken),
       onEditTags: () => setTagModalState({ accountId: account.id, platform: 'windsurf', tags: account.tags || [] }),
     });
   };
 
   const renderKiroAccountContent = (account: KiroAccount | null) => {
-    if (!account) return <div className="empty-slot">{t('dashboard.noAccount', '无账号')}</div>;
+    if (!account) return emptyAccount(fetchKiroAccounts);
 
     const presentation = buildKiroAccountPresentation(account, t);
     return renderUnifiedAccountCard({
       presentation,
-      onRefresh: () => handleRefreshKiro(account.id),
-      onSwitch: () => handleSwitchKiro(account.id),
-      isRefreshing: refreshing.has(account.id),
-      isSwitching: switching.has(account.id),
+      ...accountActions('kiro', account.id, switchKiroAccount, useKiroAccountStore.getState().refreshToken),
       switchDisabled: presentation.isBanned,
       onEditTags: () => setTagModalState({ accountId: account.id, platform: 'kiro', tags: account.tags || [] }),
     });
   };
 
   const renderCursorAccountContent = (account: CursorAccount | null) => {
-    if (!account) return <div className="empty-slot">{t('dashboard.noAccount', '无账号')}</div>;
+    if (!account) return emptyAccount(fetchCursorAccounts);
 
     const presentation = buildCursorAccountPresentation(account, t);
     const authIdText = (account.auth_id || '').trim();
@@ -2653,10 +1663,7 @@ export function DashboardPage({
     return renderUnifiedAccountCard({
       presentation,
       maxMetrics: presentation.quotaItems.length,
-      onRefresh: () => handleRefreshCursor(account.id),
-      onSwitch: () => handleSwitchCursor(account.id),
-      isRefreshing: refreshing.has(account.id),
-      isSwitching: switching.has(account.id),
+      ...accountActions('cursor', account.id, switchCursorAccount, useCursorAccountStore.getState().refreshToken),
       switchDisabled: presentation.isBanned,
       sublineText: `Auth ID: ${maskedAuthIdText}`,
       sublineTitle: `Auth ID: ${maskedAuthIdText}`,
@@ -2665,20 +1672,17 @@ export function DashboardPage({
   };
 
   const renderGrokAccountContent = (account: GrokAccount | null) => {
-    if (!account) return <div className="empty-slot">{t('dashboard.noAccount', '无账号')}</div>;
+    if (!account) return emptyAccount(fetchGrokAccounts);
     const presentation = buildGrokAccountPresentation(account, t);
     return renderUnifiedAccountCard({
       presentation,
-      onRefresh: () => handleRefreshGrok(account.id),
-      onSwitch: () => handleSwitchGrok(account.id),
-      isRefreshing: refreshing.has(account.id),
-      isSwitching: switching.has(account.id),
+      ...accountActions('grok', account.id, switchGrokAccount, useGrokAccountStore.getState().refreshToken),
       onEditTags: () => setTagModalState({ accountId: account.id, platform: 'grok', tags: account.tags || [] }),
     });
   };
 
   const renderCodebuddyAccountContent = (account: CodebuddyAccount | null) => {
-    if (!account) return <div className="empty-slot">{t('dashboard.noAccount', '无账号')}</div>;
+    if (!account) return emptyAccount(fetchCodebuddyAccounts);
 
     const presentation = buildCodebuddyAccountPresentation(account, t);
     const mergedQuotaItems = buildCodebuddyCategoryQuotaItems(account);
@@ -2687,16 +1691,13 @@ export function DashboardPage({
         ...presentation,
         quotaItems: mergedQuotaItems,
       },
-      onRefresh: () => handleRefreshCodebuddy(account.id),
-      onSwitch: () => handleSwitchCodebuddy(account.id),
-      isRefreshing: refreshing.has(account.id),
-      isSwitching: switching.has(account.id),
+      ...accountActions('codebuddy', account.id, switchCodebuddyAccount, useCodebuddyAccountStore.getState().refreshToken),
       onEditTags: () => setTagModalState({ accountId: account.id, platform: 'codebuddy', tags: account.tags || [] }),
     });
   };
 
   const renderCodebuddyCnAccountContent = (account: CodebuddyAccount | null) => {
-    if (!account) return <div className="empty-slot">{t('dashboard.noAccount', '无账号')}</div>;
+    if (!account) return emptyAccount(fetchCodebuddyCnAccounts);
 
     const presentation = buildCodebuddyAccountPresentation(account, t);
     const mergedQuotaItems = buildCodebuddyCategoryQuotaItems(account);
@@ -2705,80 +1706,79 @@ export function DashboardPage({
         ...presentation,
         quotaItems: mergedQuotaItems,
       },
-      onRefresh: () => handleRefreshCodebuddyCn(account.id),
-      onSwitch: () => handleSwitchCodebuddyCn(account.id),
-      isRefreshing: refreshing.has(account.id),
-      isSwitching: switching.has(account.id),
+      ...accountActions('codebuddy_cn', account.id, switchCodebuddyCnAccount, useCodebuddyCnAccountStore.getState().refreshToken),
       onEditTags: () => setTagModalState({ accountId: account.id, platform: 'codebuddy_cn', tags: account.tags || [] }),
     });
   };
 
   const renderQoderAccountContent = (account: QoderAccount | null) => {
-    if (!account) return <div className="empty-slot">{t('dashboard.noAccount', '无账号')}</div>;
+    if (!account) return emptyAccount(fetchQoderAccounts);
 
     const presentation = buildQoderAccountPresentation(account, t);
     return renderUnifiedAccountCard({
       presentation,
-      onRefresh: () => handleRefreshQoder(account.id),
-      onSwitch: () => handleSwitchQoder(account.id),
-      isRefreshing: refreshing.has(account.id),
-      isSwitching: switching.has(account.id),
+      ...accountActions('qoder', account.id, switchQoderAccount, useQoderAccountStore.getState().refreshToken),
       onEditTags: () => setTagModalState({ accountId: account.id, platform: 'qoder', tags: account.tags || [] }),
     });
   };
 
+  const renderQoderCnAccountContent = (account: QoderAccount | null) => {
+    if (!account) return emptyAccount(fetchQoderCnAccounts);
+
+    const presentation = buildQoderAccountPresentation(account, t);
+    return renderUnifiedAccountCard({
+      presentation,
+      ...accountActions('qoder_cn', account.id, switchQoderCnAccount, useQoderCnAccountStore.getState().refreshToken),
+      onEditTags: () => setTagModalState({ accountId: account.id, platform: 'qoder_cn', tags: account.tags || [] }),
+    });
+  };
+
   const renderZcodeAccountContent = (account: ZcodeAccount | null) => {
-    if (!account) return <div className="empty-slot">{t('dashboard.noAccount', '无账号')}</div>;
+    if (!account) return emptyAccount(fetchZcodeAccounts);
 
     const presentation = buildZcodeAccountPresentation(account, t);
     return renderUnifiedAccountCard({
       presentation,
-      onRefresh: () => handleRefreshZcode(account.id),
-      onSwitch: () => handleSwitchZcode(account.id),
-      isRefreshing: refreshing.has(account.id),
-      isSwitching: switching.has(account.id),
+      ...accountActions('zcode', account.id, switchZcodeAccount, useZcodeAccountStore.getState().refreshToken),
       onEditTags: () => setTagModalState({ accountId: account.id, platform: 'zcode', tags: account.tags || [] }),
     });
   };
 
   const renderTraeAccountContent = (account: TraeAccount | null, platformId: TraePlatformId = 'trae') => {
-    if (!account) return <div className="empty-slot">{t('dashboard.noAccount', '无账号')}</div>;
+    if (!account) return emptyAccount(fetchTraeAccounts);
 
     const presentation = buildTraeAccountPresentation(account, t);
     return renderUnifiedAccountCard({
       presentation,
-      onRefresh: () => handleRefreshTrae(account.id),
-      onSwitch: () => handleSwitchTrae(account.id, platformId),
-      isRefreshing: refreshing.has(account.id),
-      isSwitching: switching.has(account.id),
+      ...accountActions(platformId, account.id, async id => {
+        await traeService.injectTraeAccount(id, platformId);
+        await useTraeAccountStore.getState().fetchAccounts();
+        await refreshTraeCurrentIdsByPlatform();
+      }, useTraeAccountStore.getState().refreshToken),
       onEditTags: () => setTagModalState({ accountId: account.id, platform: 'trae', tags: account.tags || [] }),
     });
   };
 
   const renderWorkbuddyAccountContent = (account: WorkbuddyAccount | null, platformId: 'workbuddy' | 'workbuddy_ai' = 'workbuddy') => {
-    if (!account) return <div className="empty-slot">{t('dashboard.noAccount', '无账号')}</div>;
+    if (!account) return emptyAccount(platformId === 'workbuddy_ai' ? fetchWorkbuddyAiAccounts : fetchWorkbuddyAccounts);
 
     const presentation = buildWorkbuddyAccountPresentation(account, t, false, platformId === 'workbuddy_ai');
     return renderUnifiedAccountCard({
       presentation,
-      onRefresh: () => handleRefreshWorkbuddy(account.id, platformId === 'workbuddy_ai'),
-      onSwitch: () => handleSwitchWorkbuddy(account.id, platformId === 'workbuddy_ai'),
-      isRefreshing: refreshing.has(account.id),
-      isSwitching: switching.has(account.id),
+      ...accountActions(platformId, account.id,
+        platformId === 'workbuddy_ai' ? useWorkbuddyAiAccountStore.getState().switchAccount : switchWorkbuddyAccount,
+        (platformId === 'workbuddy_ai' ? useWorkbuddyAiAccountStore : useWorkbuddyAccountStore).getState().refreshToken),
       onEditTags: () => setTagModalState({ accountId: account.id, platform: platformId, tags: account.tags || [] }),
     });
   };
 
   const renderMinimaxCodeAccountContent = (account: MinimaxCodeAccount | null) => {
-    if (!account) return <div className="empty-slot">{t('dashboard.noAccount', '无账号')}</div>;
+    if (!account) return emptyAccount(fetchMinimaxCodeAccounts);
 
     const presentation = buildMiniMaxCodeAccountPresentation(account, t);
     return renderUnifiedAccountCard({
       presentation,
-      onRefresh: () => handleRefreshMinimaxCode(account.id),
-      onSwitch: () => handleSwitchMinimaxCode(account.id),
-      isRefreshing: refreshing.has(account.id),
-      isSwitching: switching.has(account.id),
+      ...accountActions('minimaxcode', account.id, switchMinimaxCodeAccount, useMinimaxCodeAccountStore.getState().refreshToken),
       onEditTags: () => setTagModalState({ accountId: account.id, platform: 'minimaxcode', tags: account.tags || [] }),
     });
   };
@@ -2786,6 +1786,7 @@ export function DashboardPage({
   const platformCounts: Record<PlatformId, number> = {
     antigravity: stats.antigravity,
     antigravity_ide: stats.antigravity,
+    gemini_desktop: geminiAccountCount,
     codex: stats.codex,
     codex_api_service: 0,
     claude_manager: stats.claude,
@@ -2798,7 +1799,10 @@ export function DashboardPage({
     codebuddy: stats.codebuddy,
     codebuddy_cn: stats.codebuddy_cn,
     qoder: stats.qoder,
+    qoder_cn: stats.qoder_cn,
     zcode: stats.zcode,
+    t3code: stats.t3code,
+    orca: 0,
     trae: stats.trae,
     trae_solo: stats.trae_solo,
     trae_cn: stats.trae_cn,
@@ -2808,98 +1812,21 @@ export function DashboardPage({
     minimaxcode: stats.minimaxcode,
   };
 
-  const entryCounts = useMemo(() => {
-    const result = new Map<PlatformLayoutEntryId, number>();
-    for (const entryId of visibleEntryOrder) {
-      const platformIds = resolveEntryPlatformIds(entryId, platformGroups).filter(
-        (platformId) => !remoteHiddenPlatformSet.has(platformId),
+  const renderPlatformCard = (platformId: PlatformId, hideCardButton: React.ReactNode = null) => {
+    if (platformId === 'orca') {
+      return (
+        <OrcaDashboardCard
+          key={platformId}
+          maskAccountText={maskAccountText}
+          hideCardButton={hideCardButton}
+          onNavigate={onNavigate}
+        />
       );
-      const countedPlatformIds = new Set<PlatformId>();
-      const count = platformIds.reduce((sum, platformId) => {
-        const countPlatformId =
-          platformId === 'antigravity_ide'
-            ? 'antigravity'
-              : platformId;
-        if (countedPlatformIds.has(countPlatformId)) {
-          return sum;
-        }
-        countedPlatformIds.add(countPlatformId);
-        return sum + (platformCounts[countPlatformId] ?? 0);
-      }, 0);
-      result.set(entryId, count);
     }
-    return result;
-  }, [visibleEntryOrder, platformGroups, platformCounts, remoteHiddenPlatformSet]);
-
-  const visibleDashboardCardIds = useMemo(() => {
-    const seen = new Set<PlatformId>();
-    const result: PlatformId[] = [];
-    for (const entryId of visibleDashboardEntryOrder) {
-      if (entryId === API_RELAY_LAYOUT_ENTRY_ID) {
-        continue;
-      }
-      const entryPlatformIds = resolveEntryPlatformIds(entryId, platformGroups).filter(
-        (candidate) => !remoteHiddenPlatformSet.has(candidate),
-      );
-      if (entryPlatformIds.length === 0) {
-        continue;
-      }
-      const defaultPlatformId = resolveEntryDefaultPlatformId(entryId, platformGroups);
-      const preferredPlatformId =
-        defaultPlatformId && entryPlatformIds.includes(defaultPlatformId)
-          ? defaultPlatformId
-          : entryPlatformIds[0];
-      // Account cards need a real account platform; service-only platforms are skipped.
-      const platformId =
-        preferredPlatformId && isAccountPlatform(preferredPlatformId)
-          ? preferredPlatformId
-          : entryPlatformIds.find((candidate) => isAccountPlatform(candidate));
-      if (!platformId) {
-        continue;
-      }
-      const normalizedPlatformId = normalizeDashboardCardPlatformId(platformId);
-      if (seen.has(normalizedPlatformId)) {
-        continue;
-      }
-      seen.add(normalizedPlatformId);
-      result.push(normalizedPlatformId);
-    }
-    return result;
-  }, [platformGroups, remoteHiddenPlatformSet, visibleDashboardEntryOrder]);
-  const isSinglePlatformMode = visibleDashboardCardIds.length === 1;
-  const cardRows = useMemo(() => {
-    const rows: PlatformId[][] = [];
-    for (let i = 0; i < visibleDashboardCardIds.length; i += 2) {
-      rows.push(visibleDashboardCardIds.slice(i, i + 2));
-    }
-    return rows;
-  }, [visibleDashboardCardIds]);
-
-  const handleHidePlatformCard = useCallback((platformId: PlatformId) => {
-    const entryId = orderedEntryIds.find(
-      (candidate) => resolveEntryPlatformIds(candidate, platformGroups).includes(platformId),
-    );
-    if (!entryId) {
-      return;
-    }
-    setHiddenEntry(entryId, true);
-  }, [orderedEntryIds, platformGroups, setHiddenEntry]);
-
-  const renderHideCardButton = (platformId: PlatformId) => (
-    <button
-      className="header-action-btn header-icon-btn"
-      onClick={() => handleHidePlatformCard(platformId)}
-      title={t('accounts.compact.hide', '隐藏')}
-      aria-label={t('accounts.compact.hide', '隐藏')}
-    >
-      <EyeOff size={14} />
-    </button>
-  );
-
-  const renderPlatformCard = (platformId: PlatformId) => {
     if (!isAccountPlatform(platformId)) {
       return null;
     }
+    if (platformId === 'gemini_desktop') return <GeminiDashboardCard key={platformId} onNavigate={onNavigate} maskAccountText={maskAccountText} hideCardButton={hideCardButton} />;
     if (platformId === 'antigravity') {
       return (
         <div className="main-card antigravity-card" key={platformId}>
@@ -2909,6 +1836,7 @@ export function DashboardPage({
               <h3>{getPlatformLabel(platformId, t)}</h3>
             </div>
             <div className="header-action-group">
+              {hideCardButton}
               <button
                 className="header-action-btn"
                 onClick={handleRefreshAgCard}
@@ -2918,7 +1846,6 @@ export function DashboardPage({
                 <RotateCw size={14} className={cardRefreshing.ag ? 'loading-spinner' : ''} />
                 <span>{t('common.refresh', '刷新')}</span>
               </button>
-              {renderHideCardButton(platformId)}
             </div>
           </div>
 
@@ -2956,6 +1883,7 @@ export function DashboardPage({
               <h3>{getPlatformLabel(platformId, t)}</h3>
             </div>
             <div className="header-action-group">
+              {hideCardButton}
               <button
                 className="header-action-btn"
                 onClick={handleRefreshCodexCard}
@@ -2965,14 +1893,20 @@ export function DashboardPage({
                 <RotateCw size={14} className={cardRefreshing.codex ? 'loading-spinner' : ''} />
                 <span>{t('common.refresh', '刷新')}</span>
               </button>
-              {renderHideCardButton(platformId)}
             </div>
           </div>
 
           <div className="split-content">
             <div className="split-half current-half">
-              <span className="half-label"><CheckCircle2 size={12} /> {t('dashboard.current', '当前账户')}</span>
-              {renderCodexAccountContent(codexCurrentAccount)}
+              <span className="half-label"><CheckCircle2 size={12} /> {t(codexService?.current ? 'codex.current' : 'dashboard.current')}</span>
+              {codexService?.current ? (
+                <div className="workspace-codex-service-preview">
+                  <strong className="workspace-truncate" title={t('codex.localAccess.title')}>{t('codex.localAccess.title')}</strong>
+                  <WorkspaceCodexServiceStatus service={codexService} />
+                </div>
+              ) : !codexCurrentAccount && codexService && codexService.current === undefined ? (
+                <div className="empty-slot">{t(bindingFailed ? 'dashboard.readUnavailable' : 'common.loading')}</div>
+              ) : renderCodexAccountContent(codexCurrentAccount)}
             </div>
 
             <div className="split-divider"></div>
@@ -3003,16 +1937,16 @@ export function DashboardPage({
               <h3>{getPlatformLabel(platformId, t)}</h3>
             </div>
             <div className="header-action-group">
+              {hideCardButton}
               <button
                 className="header-action-btn"
                 onClick={handleRefreshClaudeCard}
-                disabled={cardRefreshing.claude}
+                disabled={cardRefreshing.claude || claudeCardRefreshIds.length === 0}
                 title={t('common.refresh', '刷新')}
               >
                 <RotateCw size={14} className={cardRefreshing.claude ? 'loading-spinner' : ''} />
                 <span>{t('common.refresh', '刷新')}</span>
               </button>
-              {renderHideCardButton(platformId)}
             </div>
           </div>
 
@@ -3050,6 +1984,7 @@ export function DashboardPage({
               <h3>{getPlatformLabel(platformId, t)}</h3>
             </div>
             <div className="header-action-group">
+              {hideCardButton}
               <button
                 className="header-action-btn"
                 onClick={handleRefreshZedCard}
@@ -3059,7 +1994,6 @@ export function DashboardPage({
                 <RotateCw size={14} className={cardRefreshing.zed ? 'loading-spinner' : ''} />
                 <span>{t('common.refresh', '刷新')}</span>
               </button>
-              {renderHideCardButton(platformId)}
             </div>
           </div>
 
@@ -3093,10 +2027,11 @@ export function DashboardPage({
         <div className="main-card github-copilot-card" key={platformId}>
           <div className="main-card-header">
             <div className="header-title">
-              <Github size={18} />
+              {renderPlatformIcon('github-copilot', 18)}
               <h3>{getPlatformLabel(platformId, t)}</h3>
             </div>
             <div className="header-action-group">
+              {hideCardButton}
               <button
                 className="header-action-btn"
                 onClick={handleRefreshGitHubCopilotCard}
@@ -3106,7 +2041,6 @@ export function DashboardPage({
                 <RotateCw size={14} className={cardRefreshing.githubCopilot ? 'loading-spinner' : ''} />
                 <span>{t('common.refresh', '刷新')}</span>
               </button>
-              {renderHideCardButton(platformId)}
             </div>
           </div>
 
@@ -3144,6 +2078,7 @@ export function DashboardPage({
               <h3>Windsurf</h3>
             </div>
             <div className="header-action-group">
+              {hideCardButton}
               <button
                 className="header-action-btn"
                 onClick={handleRefreshWindsurfCard}
@@ -3153,7 +2088,6 @@ export function DashboardPage({
                 <RotateCw size={14} className={cardRefreshing.windsurf ? 'loading-spinner' : ''} />
                 <span>{t('common.refresh', '刷新')}</span>
               </button>
-              {renderHideCardButton(platformId)}
             </div>
           </div>
 
@@ -3191,6 +2125,7 @@ export function DashboardPage({
               <h3>Kiro</h3>
             </div>
             <div className="header-action-group">
+              {hideCardButton}
               <button
                 className="header-action-btn"
                 onClick={handleRefreshKiroCard}
@@ -3200,7 +2135,6 @@ export function DashboardPage({
                 <RotateCw size={14} className={cardRefreshing.kiro ? 'loading-spinner' : ''} />
                 <span>{t('common.refresh', '刷新')}</span>
               </button>
-              {renderHideCardButton(platformId)}
             </div>
           </div>
 
@@ -3238,6 +2172,7 @@ export function DashboardPage({
               <h3>Cursor</h3>
             </div>
             <div className="header-action-group">
+              {hideCardButton}
               <button
                 className="header-action-btn"
                 onClick={handleRefreshCursorCard}
@@ -3247,7 +2182,6 @@ export function DashboardPage({
                 <RotateCw size={14} className={cardRefreshing.cursor ? 'loading-spinner' : ''} />
                 <span>{t('common.refresh', '刷新')}</span>
               </button>
-              {renderHideCardButton(platformId)}
             </div>
           </div>
 
@@ -3285,6 +2219,7 @@ export function DashboardPage({
               <h3>Grok CLI</h3>
             </div>
             <div className="header-action-group">
+              {hideCardButton}
               <button
                 className="header-action-btn"
                 onClick={handleRefreshGrokCard}
@@ -3294,7 +2229,6 @@ export function DashboardPage({
                 <RotateCw size={14} className={cardRefreshing.grok ? 'loading-spinner' : ''} />
                 <span>{t('common.refresh', '刷新')}</span>
               </button>
-              {renderHideCardButton(platformId)}
             </div>
           </div>
 
@@ -3330,6 +2264,7 @@ export function DashboardPage({
               <h3>{getPlatformLabel(platformId, t)}</h3>
             </div>
             <div className="header-action-group">
+              {hideCardButton}
               <button
                 className="header-action-btn"
                 onClick={handleRefreshCodebuddyCard}
@@ -3339,7 +2274,6 @@ export function DashboardPage({
                 <RotateCw size={14} className={cardRefreshing.codebuddy ? 'loading-spinner' : ''} />
                 <span>{t('common.refresh', '刷新')}</span>
               </button>
-              {renderHideCardButton(platformId)}
             </div>
           </div>
 
@@ -3377,6 +2311,7 @@ export function DashboardPage({
               <h3>{getPlatformLabel(platformId, t)}</h3>
             </div>
             <div className="header-action-group">
+              {hideCardButton}
               <button
                 className="header-action-btn"
                 onClick={handleRefreshCodebuddyCnCard}
@@ -3386,7 +2321,6 @@ export function DashboardPage({
                 <RotateCw size={14} className={cardRefreshing.codebuddyCn ? 'loading-spinner' : ''} />
                 <span>{t('common.refresh', '刷新')}</span>
               </button>
-              {renderHideCardButton(platformId)}
             </div>
           </div>
 
@@ -3420,10 +2354,11 @@ export function DashboardPage({
         <div className="main-card windsurf-card" key={platformId}>
           <div className="main-card-header">
             <div className="header-title">
-              <QoderIcon style={{ width: 18, height: 18 }} />
+              {renderPlatformIcon('qoder', 18)}
               <h3>{getPlatformLabel(platformId, t)}</h3>
             </div>
             <div className="header-action-group">
+              {hideCardButton}
               <button
                 className="header-action-btn"
                 onClick={handleRefreshQoderCard}
@@ -3433,7 +2368,6 @@ export function DashboardPage({
                 <RotateCw size={14} className={cardRefreshing.qoder ? 'loading-spinner' : ''} />
                 <span>{t('common.refresh', '刷新')}</span>
               </button>
-              {renderHideCardButton(platformId)}
             </div>
           </div>
 
@@ -3462,6 +2396,53 @@ export function DashboardPage({
       );
     }
 
+    if (platformId === 'qoder_cn') {
+      return (
+        <div className="main-card windsurf-card" key={platformId}>
+          <div className="main-card-header">
+            <div className="header-title">
+              {renderPlatformIcon('qoder_cn', 18)}
+              <h3>{getPlatformLabel(platformId, t)}</h3>
+            </div>
+            <div className="header-action-group">
+              {hideCardButton}
+              <button
+                className="header-action-btn"
+                onClick={handleRefreshQoderCnCard}
+                disabled={cardRefreshing.qoderCn}
+                title={t('common.refresh', '刷新')}
+              >
+                <RotateCw size={14} className={cardRefreshing.qoderCn ? 'loading-spinner' : ''} />
+                <span>{t('common.refresh', '刷新')}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="split-content">
+            <div className="split-half current-half">
+              <span className="half-label"><CheckCircle2 size={12} /> {t('dashboard.current', '当前账户')}</span>
+              {renderQoderCnAccountContent(qoderCnCurrent)}
+            </div>
+
+            <div className="split-divider"></div>
+
+            <div className="split-half recommend-half">
+              <span className="half-label"><Sparkles size={12} /> {t('dashboard.recommended', '推荐账号')}</span>
+              {qoderCnRecommended ? (
+                renderQoderCnAccountContent(qoderCnRecommended)
+              ) : (
+                <div className="empty-slot-text">{t('dashboard.noRecommendation', '暂无更好推荐')}</div>
+              )}
+            </div>
+          </div>
+
+          <button className="card-footer-action" onClick={() => onNavigate('qoder-cn')}>
+            {t('dashboard.viewAllAccounts', '查看所有账号')}
+          </button>
+        </div>
+      );
+    }
+
     if (platformId === 'zcode') {
       return (
         <div className="main-card windsurf-card" key={platformId}>
@@ -3471,6 +2452,7 @@ export function DashboardPage({
               <h3>{getPlatformLabel(platformId, t)}</h3>
             </div>
             <div className="header-action-group">
+              {hideCardButton}
               <button
                 className="header-action-btn"
                 onClick={handleRefreshZcodeCard}
@@ -3480,7 +2462,6 @@ export function DashboardPage({
                 <RotateCw size={14} className={cardRefreshing.zcode ? 'loading-spinner' : ''} />
                 <span>{t('common.refresh', '刷新')}</span>
               </button>
-              {renderHideCardButton(platformId)}
             </div>
           </div>
 
@@ -3509,6 +2490,17 @@ export function DashboardPage({
       );
     }
 
+    if (platformId === 't3code') {
+      return (
+        <T3codeDashboardCard
+          key={platformId}
+          maskAccountText={maskAccountText}
+          hideCardButton={hideCardButton}
+          onNavigate={onNavigate}
+        />
+      );
+    }
+
     if (isTraeSuitePlatform(platformId)) {
       const traePlatformId = platformId as TraePlatformId;
       const current = getTraeCurrentForPlatform(traePlatformId);
@@ -3522,16 +2514,16 @@ export function DashboardPage({
               <h3>{getPlatformLabel(platformId, t)}</h3>
             </div>
             <div className="header-action-group">
+              {hideCardButton}
               <button
                 className="header-action-btn"
                 onClick={() => handleRefreshTraeCard(traePlatformId)}
-                disabled={cardRefreshing.trae}
+                disabled={cardRefreshing[traePlatformId]}
                 title={t('common.refresh', '刷新')}
               >
-                <RotateCw size={14} className={cardRefreshing.trae ? 'loading-spinner' : ''} />
+                <RotateCw size={14} className={cardRefreshing[traePlatformId] ? 'loading-spinner' : ''} />
                 <span>{t('common.refresh', '刷新')}</span>
               </button>
-              {renderHideCardButton(platformId)}
             </div>
           </div>
 
@@ -3566,7 +2558,7 @@ export function DashboardPage({
       const recommended = platformId === 'workbuddy_ai' ? workbuddyAiRecommended : workbuddyRecommended;
       return (
         <div
-          className={`main-card windsurf-card main-card-collapsible ${workbuddyCollapsed ? 'main-card-collapsed' : ''}`}
+          className={`main-card windsurf-card${workbuddyCollapsed ? ' main-card-collapsed' : ''}`}
           key={platformId}
         >
           <div className="main-card-header">
@@ -3575,6 +2567,7 @@ export function DashboardPage({
               <h3>{getPlatformLabel(platformId, t)}</h3>
             </div>
             <div className="header-action-group">
+              {hideCardButton}
               <button
                 className="header-action-btn"
                 onClick={() => handleRefreshWorkbuddyCard(platformId)}
@@ -3584,10 +2577,10 @@ export function DashboardPage({
                 <RotateCw size={14} className={cardRefreshing[platformId] ? 'loading-spinner' : ''} />
                 <span>{t('common.refresh', '刷新')}</span>
               </button>
-              {renderHideCardButton(platformId)}
               <button
                 className="header-action-btn header-collapse-btn"
                 onClick={() => toggleDashboardCardCollapse(platformId)}
+                aria-expanded={!workbuddyCollapsed}
                 title={workbuddyCollapsed ? t('common.expand', '展开') : t('common.collapse', '收起')}
                 aria-label={workbuddyCollapsed ? t('common.expand', '展开') : t('common.collapse', '收起')}
               >
@@ -3625,7 +2618,7 @@ export function DashboardPage({
       const minimaxCodeCollapsed = dashboardCardCollapse.minimaxcode;
       return (
         <div
-          className={`main-card windsurf-card main-card-collapsible ${minimaxCodeCollapsed ? 'main-card-collapsed' : ''}`}
+          className={`main-card windsurf-card${minimaxCodeCollapsed ? ' main-card-collapsed' : ''}`}
           key={platformId}
         >
           <div className="main-card-header">
@@ -3634,6 +2627,7 @@ export function DashboardPage({
               <h3>{getPlatformLabel(platformId, t)}</h3>
             </div>
             <div className="header-action-group">
+              {hideCardButton}
               <button
                 className="header-action-btn"
                 onClick={handleRefreshMinimaxCodeCard}
@@ -3643,10 +2637,10 @@ export function DashboardPage({
                 <RotateCw size={14} className={cardRefreshing.minimaxcode ? 'loading-spinner' : ''} />
                 <span>{t('common.refresh', '刷新')}</span>
               </button>
-              {renderHideCardButton(platformId)}
               <button
                 className="header-action-btn header-collapse-btn"
                 onClick={() => toggleDashboardCardCollapse('minimaxcode')}
+                aria-expanded={!minimaxCodeCollapsed}
                 title={minimaxCodeCollapsed ? t('common.expand', '展开') : t('common.collapse', '收起')}
                 aria-label={minimaxCodeCollapsed ? t('common.expand', '展开') : t('common.collapse', '收起')}
               >
@@ -3689,7 +2683,7 @@ export function DashboardPage({
             <h3>{getPlatformLabel(platformId, t)}</h3>
           </div>
           <div className="header-action-group">
-            {renderHideCardButton(platformId)}
+            {hideCardButton}
           </div>
         </div>
 
@@ -3715,52 +2709,135 @@ export function DashboardPage({
   };
 
   const antigravityPlatform = remoteHiddenPlatformSet.has('antigravity') ? 'antigravity_ide' : 'antigravity';
-  const allAccountCards = showAllAccounts ? [
-    ...dashboardAccountCards(antigravityPlatform, agAccounts, renderAgAccountContent),
-    ...dashboardAccountCards('codex', codexAccounts, renderCodexAccountContent),
-    ...dashboardAccountCards('claude_manager', claudeAccounts, renderClaudeAccountContent),
-    ...dashboardAccountCards('zed', zedAccounts, renderZedAccountContent),
-    ...dashboardAccountCards('github-copilot', githubCopilotAccounts, renderGitHubCopilotAccountContent),
-    ...dashboardAccountCards('windsurf', windsurfAccounts, renderWindsurfAccountContent),
-    ...dashboardAccountCards('kiro', kiroAccounts, renderKiroAccountContent),
-    ...dashboardAccountCards('cursor', cursorAccounts, renderCursorAccountContent),
-    ...dashboardAccountCards('grok', grokAccounts, renderGrokAccountContent),
-    ...dashboardAccountCards('codebuddy', codebuddyAccounts, renderCodebuddyAccountContent),
-    ...dashboardAccountCards('codebuddy_cn', codebuddyCnAccounts, renderCodebuddyCnAccountContent),
-    ...dashboardAccountCards('qoder', qoderAccounts, renderQoderAccountContent),
-    ...dashboardAccountCards('zcode', zcodeAccounts, renderZcodeAccountContent),
-    ...TRAE_SUITE_DASHBOARD_PLATFORM_IDS.flatMap((platformId) =>
-      dashboardAccountCards(platformId, traeAccountsByPlatform[platformId], (account) => renderTraeAccountContent(account, platformId)),
-    ),
-    ...dashboardAccountCards('workbuddy', workbuddyAccounts, renderWorkbuddyAccountContent),
-    ...dashboardAccountCards('minimaxcode', minimaxCodeAccounts, renderMinimaxCodeAccountContent),
-  ].filter((account) => !remoteHiddenPlatformSet.has(account.platformId)) : [];
+  const allAccountCards = viewingAccounts ? [
+    ...accountRows(antigravityPlatform, agAccounts, renderAgAccountContent, {
+      current: agCurrentId, recommended: agRecommended,
+      issue: account => {
+        const action = antigravityAuthAction(account);
+        if (action) return action === 'verify' ? 'verification' : 'authorization';
+        if (account.disabled || account.quota?.is_forbidden) return 'restricted';
+        if (account.quota?.quota_data_stale) return 'quotaError';
+      },
+      present: account => buildAntigravityAccountPresentation(account, agDisplayGroups, t, countdownNowMs),
+    }),
+    ...accountRows('codex', codexAccounts, renderCodexAccountContent, {
+      current: codexCurrentId, recommended: codexRecommended,
+      name: account => acpSource(account) ? workspaceCodexPresentation(account).displayName
+        : getCodexAccountAlias(account) || resolveCodexAccountDisplayName(account, t('common.apiKeyAccount')),
+      issue: account => {
+        if (isCodexPendingOAuthAccount(account) || account.requires_reauth) return 'authorization';
+        if (codexApiUsageMap[account.id]?.error && isCodexApiKeyAccount(account)) {
+          const { visible, usage } = getCodexBalance(account);
+          if (visible && usage?.error) return 'quotaError';
+        }
+      },
+      present: workspaceCodexPresentation,
+    }),
+    ...accountRows('gemini_desktop', geminiAccounts, account =>
+      <GeminiDashboardAccountContent account={account} maskAccountText={maskAccountText} />, {
+      current: geminiCurrentId, name: getGeminiAccountIdentity,
+      recommended: recommendedGeminiAccount(geminiAccounts, geminiCurrentId, geminiUsage),
+      issue: account => account.usage?.status === 'auth_required' ? 'authorization'
+        : account.usage?.status === 'error' ? 'quotaError' : undefined,
+      present: account => presentGeminiAccount(account, t, i18n.resolvedLanguage ?? i18n.language, geminiUsage[account.id]),
+    }),
+    ...accountRows('claude_manager', claudeAccounts, renderClaudeAccountContent, {
+      current: claudeCurrentId, recommended: claudeRecommended, name: getClaudeAccountDisplayEmail,
+      issue: account => isClaudeSessionInvalid(account) ? 'authorization' : undefined,
+      present: account => buildClaudeAccountPresentation(account, t),
+    }),
+    ...accountRows('zed', zedAccounts, renderZedAccountContent, {
+      current: zedCurrentId, recommended: zedRecommended, name: getZedAccountDisplayEmail,
+      present: account => buildZedAccountPresentation(account, t),
+    }),
+    ...accountRows('github-copilot', githubCopilotAccounts, renderGitHubCopilotAccountContent, {
+      current: githubCopilotCurrentId, recommended: githubCopilotRecommended,
+      name: account => account.github_email || account.github_login,
+      present: account => buildGitHubCopilotAccountPresentation(account, t),
+    }),
+    ...accountRows('windsurf', windsurfAccounts, renderWindsurfAccountContent, {
+      current: windsurfCurrentId, recommended: windsurfRecommended, name: getWindsurfAccountDisplayEmail,
+      present: account => buildWindsurfAccountPresentation(account, t),
+    }),
+    ...accountRows('kiro', kiroAccounts, renderKiroAccountContent, {
+      current: kiroCurrentId, recommended: kiroRecommended, name: getKiroAccountDisplayEmail,
+      issue: account => isKiroAccountBanned(account) ? 'restricted' : undefined,
+      present: account => buildKiroAccountPresentation(account, t),
+    }),
+    ...accountRows('cursor', cursorAccounts, renderCursorAccountContent, {
+      current: cursorCurrentId, recommended: cursorRecommended, name: getCursorAccountDisplayEmail,
+      issue: account => isCursorAccountBanned(account) ? 'restricted' : undefined,
+      present: account => buildCursorAccountPresentation(account, t),
+    }),
+    ...accountRows('grok', grokAccounts, renderGrokAccountContent, {
+      current: grokCurrentId, recommended: grokRecommended, name: getGrokAccountDisplayEmail,
+      present: account => buildGrokAccountPresentation(account, t),
+    }),
+    ...accountRows('codebuddy', codebuddyAccounts, renderCodebuddyAccountContent, {
+      current: codebuddyCurrentId, recommended: codebuddyRecommended, name: getCodebuddyAccountDisplayEmail,
+      present: account => ({ ...buildCodebuddyAccountPresentation(account, t), quotaItems: buildCodebuddyCategoryQuotaItems(account) }),
+    }),
+    ...accountRows('codebuddy_cn', codebuddyCnAccounts, renderCodebuddyCnAccountContent, {
+      current: codebuddyCnCurrentId, recommended: codebuddyCnRecommended, name: getCodebuddyAccountDisplayEmail,
+      present: account => ({ ...buildCodebuddyAccountPresentation(account, t), quotaItems: buildCodebuddyCategoryQuotaItems(account) }),
+    }),
+    ...accountRows('qoder', qoderAccounts, renderQoderAccountContent, {
+      current: qoderCurrentId, recommended: qoderRecommended, name: getQoderAccountDisplayEmail,
+      present: account => buildQoderAccountPresentation(account, t),
+    }),
+    ...accountRows('qoder_cn', qoderCnAccounts, renderQoderCnAccountContent, {
+      current: qoderCnCurrentId, recommended: qoderCnRecommended, name: getQoderAccountDisplayEmail,
+      present: account => buildQoderAccountPresentation(account, t),
+    }),
+    ...accountRows('zcode', zcodeAccounts, renderZcodeAccountContent, {
+      current: zcodeCurrentId, recommended: zcodeRecommended, name: getZcodeAccountDisplayEmail,
+      present: account => buildZcodeAccountPresentation(account, t),
+    }),
+    ...(accountRows('t3code', t3codeAccounts, account => {
+      const store = useT3codeAccountStore.getState();
+      return renderUnifiedAccountCard({
+        presentation: buildT3codeAccountPresentation(account, t),
+        ...accountActions('t3code', account.id, store.switchAccount, store.refreshToken),
+        onEditTags: () => setTagModalState({ accountId: account.id, platform: 't3code', tags: account.tags ?? [] }),
+      });
+    }, {
+      current: t3codeCurrentId,
+      recommended: getRecommendedT3codeAccount(t3codeAccounts, t3codeCurrentId),
+      present: account => buildT3codeAccountPresentation(account, t),
+    })),
+    ...TRAE_SUITE_DASHBOARD_PLATFORM_IDS.flatMap(platformId =>
+      accountRows(platformId, traeAccountsByPlatform[platformId], account => renderTraeAccountContent(account, platformId), {
+        current: traeCurrentIdsByPlatform[platformId] ?? (platformId === 'trae' ? traeCurrentId : null),
+        recommended: getTraeRecommendedForPlatform(platformId), name: getTraeAccountDisplayName,
+        present: account => buildTraeAccountPresentation(account, t),
+      })),
+    ...accountRows('workbuddy', workbuddyAccounts, renderWorkbuddyAccountContent, {
+      current: workbuddyCurrentId, recommended: workbuddyRecommended, name: getWorkbuddyAccountDisplayEmail,
+      issue: account => workbuddyNeedsReauthorization(account) ? 'authorization' : undefined,
+      present: account => buildWorkbuddyAccountPresentation(account, t),
+    }),
+    ...accountRows('workbuddy_ai', workbuddyAiAccounts, account => renderWorkbuddyAccountContent(account, 'workbuddy_ai'), {
+      current: workbuddyAiCurrentId, recommended: workbuddyAiRecommended, name: getWorkbuddyAccountDisplayEmail,
+      present: account => buildWorkbuddyAccountPresentation(account, t, false, true),
+    }),
+    ...accountRows('minimaxcode', minimaxCodeAccounts, renderMinimaxCodeAccountContent, {
+      current: minimaxCodeCurrentId, recommended: minimaxCodeRecommended, name: getMinimaxCodeAccountDisplayEmail,
+      present: account => buildMiniMaxCodeAccountPresentation(account, t),
+    }),
+  ].filter(account => !remoteHiddenPlatformSet.has(account.platformId) && isPlatformAvailable(account.platformId)) : [];
 
+  const actionMessage = dashboardActionMessage && (workspaceMessage(dashboardActionMessage.text, maskAccountText));
+  const launchBadge = launchAgAccount ? getPlatformPlanBadge('antigravity', launchAgAccount, t) : null;
   return (
-    <main className="main-content dashboard-page fade-in">
-      <div className="page-tabs-row" style={{ minHeight: '60px' }}>
-        <div className="page-tabs-label dashboard-title-label">
-          <span>{t('nav.dashboard', '仪表盘')}</span>
-          <ManualHelpIconButton className="header-action-btn dashboard-manual-btn dashboard-title-manual-btn" />
-        </div>
-        <div className="dashboard-top-actions">
-          <button type="button" className="header-action-btn" onClick={() => setShowAllAccounts((current) => !current)}>
-            <span>{t(showAllAccounts ? 'common.back' : 'dashboard.viewAllAccounts')}</span>
-          </button>
-          <button className="header-action-btn" onClick={onOpenPlatformLayout}>
-            <span>{t('platformLayout.title', '平台布局')}</span>
-          </button>
-          <AnnouncementCenter onNavigate={onNavigate} variant="inline" trigger="button" />
-        </div>
-      </div>
+    <main className="main-content dashboard-page workspace-home">
 
-      {grokActionMessage && (
-        <div className={`action-message ${grokActionMessage.tone}`} role="alert">
-          <span className="action-message-text">{grokActionMessage.text}</span>
+      {dashboardActionMessage && (
+        <div className={`action-message ${dashboardActionMessage.tone ?? ''}`} role={dashboardActionMessage.tone ? 'alert' : 'status'}>
+          <span className="action-message-text" title={actionMessage ?? undefined}>{actionMessage}</span>
           <button
             type="button"
             className="action-message-close"
-            onClick={() => setGrokActionMessage(null)}
+            onClick={() => setDashboardActionMessage(null)}
             aria-label={t('common.close', '关闭')}
           >
             <X size={14} />
@@ -3768,130 +2845,62 @@ export function DashboardPage({
         </div>
       )}
 
-      {!showAllAccounts && <div className="stats-row">
-        <div className="stat-card">
-          <div className="stat-icon-bg primary"><Users size={24} /></div>
-          <div className="stat-info">
-            <span className="stat-label">{t('dashboard.totalAccounts', '账号总数')}</span>
-            <span className="stat-value">{stats.total}</span>
-          </div>
-        </div>
-
-        {visibleDashboardEntryOrder.map((entryId) => {
-          if (entryId === API_RELAY_LAYOUT_ENTRY_ID) {
-            return (
-              <button
-                className="stat-card stat-card-button"
-                key="api-relay"
-                onClick={() => onNavigate('api-relay')}
-                title={t('dashboard.apiRelay.openLocalConfig', '打开本地配置页')}
-              >
-                <div className="stat-icon-bg info">
-                  <img src={apiKeyFunIcon} alt="" className="dashboard-api-relay-stat-icon" />
-                </div>
-                <div className="stat-info">
-                  <span className="stat-label">{t('nav.apiRelay', '中转站')}</span>
-                  <span className="stat-value">1</span>
-                </div>
-              </button>
-            );
-          }
-
-          const entryPlatformIds = resolveEntryPlatformIds(entryId, platformGroups).filter(
-            (candidate) => !remoteHiddenPlatformSet.has(candidate),
-          );
-          if (entryPlatformIds.length === 0) {
-            return null;
-          }
-          const defaultPlatformId = resolveEntryDefaultPlatformId(entryId, platformGroups);
-          const platformId =
-            defaultPlatformId && entryPlatformIds.includes(defaultPlatformId)
-              ? defaultPlatformId
-              : entryPlatformIds[0];
-          if (!platformId) {
-            return null;
-          }
-          const groupId = parseGroupEntryId(entryId);
-          const group = groupId ? platformGroups.find((item) => item.id === groupId) : null;
-          const groupChildLabels = group
-            ? group.platformIds.filter((childPlatformId) => !remoteHiddenPlatformSet.has(childPlatformId)).map((childPlatformId) =>
-              resolveGroupChildName(group, childPlatformId, getPlatformLabel(childPlatformId, t)),
-            )
-            : [];
-          const groupExtraCount = Math.max(groupChildLabels.length - 1, 0);
-          const groupTooltip = groupChildLabels.join(', ');
-          const label = group
-            ? group.name
-            : getPlatformLabel(platformId, t);
-          const iconClass =
-            platformId === 'antigravity'
-              ? 'success'
-              : platformId === 'codex'
-                ? 'info'
-                : platformId === 'zed'
-                  ? 'info'
-                  : platformId === 'github-copilot'
-                    ? 'github'
-                    : platformId === 'kiro'
-                      ? 'github'
-                      : platformId === 'cursor'
-                        ? 'info'
-                        : 'windsurf';
-          return (
-            <button
-              className="stat-card stat-card-button"
-              key={entryId}
-              onClick={() => navigateToPlatform(platformId)}
-              title={
-                groupExtraCount > 0
-                  ? `${t('dashboard.switchTo', '切换到此账号')} · ${groupTooltip}`
-                  : t('dashboard.switchTo', '切换到此账号')
-              }
-            >
-              {groupExtraCount > 0 && (
-                <span className="stat-group-more-badge stat-group-more-badge-corner" title={groupTooltip} aria-label={groupTooltip}>
-                  +{groupExtraCount}
-                </span>
-              )}
-              <div className={`stat-icon-bg ${iconClass}`}>
-                {group?.iconKind === 'custom' && group.iconCustomDataUrl ? (
-                  <img
-                    src={group.iconCustomDataUrl}
-                    alt={label}
-                    className="dashboard-group-icon"
-                    style={{ width: 24, height: 24 }}
-                  />
-                ) : (
-                  renderPlatformIcon(group?.iconPlatformId ?? platformId, 24)
-                )}
-              </div>
-              <div className="stat-info">
-                <span className="stat-label">{label}</span>
-                <span className="stat-value">{entryCounts.get(entryId) ?? 0}</span>
-              </div>
-            </button>
-          );
-        })}
-
-      </div>}
-
-      {showAllAccounts ? (
-        <DashboardAllAccounts accounts={allAccountCards} loading={prefetchLoading || agAccountsLoading} />
-      ) : (
-        <div className="cards-section">
-          {cardRows.map((row, rowIndex) => (
-            <div
-              className={`cards-split-row${isSinglePlatformMode ? ' single-platform-row' : ''}`}
-              key={`row-${rowIndex}`}
-            >
-              {row.map((cardId) => (
-                renderPlatformCard(cardId)
-              ))}
-              {!isSinglePlatformMode && row.length < 2 && <div className="main-card main-card-placeholder" />}
-            </div>
-          ))}
+      {unavailablePlatforms.length > 0 && (
+        <div className="dashboard-read-status" role="status">
+          {(['failed', 'timeout', 'waiting'] as const).map(state => {
+            const platforms = new Set(unavailable.filter(([, read]) => readStates.get(read) === state)
+              .map(([id]) => getPlatformLabel(scopedPlatform || id, t)));
+            if (state === 'failed' && bindingFailed) platforms.add(t('codex.apiService.navTitle'));
+            if (!platforms.size) return null;
+            const names = [...platforms].join(', ');
+            const label = state === 'failed' ? t('dashboard.readFailed', { names })
+              : state === 'timeout' ? t('dashboard.readSlow', { names }) : t('dashboard.readWaiting', { names });
+            return <span key={state} title={label}>{label}</span>;
+          })}
+          {(bindingFailed || unavailable.some(([, read]) => readStates.get(read) === 'failed')) &&
+            <button type="button" className="btn btn-sm btn-secondary" onClick={retryReads}>{t('common.retry')}</button>}
         </div>
       )}
+
+      <WorkspaceHome
+          accounts={allAccountCards}
+          totalAccounts={stats.total}
+          codexService={codexService}
+          platformCounts={platformCounts}
+          pending={pendingPlatforms}
+          unavailable={unavailablePlatforms}
+          privacy={privacyModeEnabled}
+          mask={maskAccountText}
+          onNavigate={onNavigate}
+          onOpenLayout={onOpenPlatformLayout}
+          renderPlatform={renderPlatformCard}
+          relayVisible={apiRelayDashboardEnabled}
+      />
+
+      {launchAgAccount && <AntigravityLaunchDialog
+        key={launchAgAccount.id}
+        accountId={launchAgAccount.id}
+        initialClient={antigravityRuntimeTarget}
+        desktopGrantedScopes={launchAgAccount.token.granted_scopes}
+        account={{ label: maskAccountText(launchAgAccount.email), badge: launchBadge &&
+          <span className={platformPlanBadgeClasses('antigravity', launchBadge.className)} title={launchBadge.title}>{launchBadge.label}</span> }}
+        onClose={() => setLaunchAgAccount(null)}
+        primaryLabel={() => t('antigravityLaunch.switchAndLaunch')}
+        onLaunch={async (client, options) => {
+          if (client === 'cli') await antigravityLaunchService.switchAntigravityCli(launchAgAccount.id, true, options);
+          else await switchAgAccount(launchAgAccount.id, client, true, true);
+          void useAccountStore.getState().fetchAccounts();
+        }}
+        onSwitchOnly={async (client) => {
+          if (client === 'cli') await antigravityLaunchService.switchAntigravityCli(launchAgAccount.id, false);
+          else await switchAgAccount(launchAgAccount.id, client, false, true);
+          void useAccountStore.getState().fetchAccounts();
+        }}
+        onPrepareCopy={async () => { await antigravityLaunchService.switchAntigravityCli(launchAgAccount.id, false); }}
+        onSyncT3Code={async () => {
+          await antigravityLaunchService.syncAntigravityT3CodeAccount(launchAgAccount.id);
+        }}
+      />}
 
       {tagModalState && (
         <TagEditModal

@@ -5,12 +5,17 @@ import {
   WAKEUP_TASKS_UPDATED,
 } from '../services/antigravityWakeupStateService';
 import { createCodexAutomaticQuotaRefreshPredicate } from '../utils/codexAutoRefreshPlanScope';
+import { normalizeAntigravityRefreshMinutes } from '../utils/antigravityRefreshInterval';
 import { listenSafely as listen, subscribeTauriEvent } from "../utils/tauriEventListener";
 import { useCallback, useEffect, useRef, type MutableRefObject } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { type UnlistenFn } from "@tauri-apps/api/event";
+import { TauriEvent, type UnlistenFn } from "@tauri-apps/api/event";
+import { reconcileAntigravityActiveAccount } from '../services/accountService';
 import { useAccountStore } from '../stores/useAccountStore';
+import { useGeminiAccountStore } from '../stores/useGeminiAccountStore';
+import { GEMINI_DEFAULT_REFRESH_MINUTES, refreshAllGeminiDesktopAccounts, type GeminiRefreshConfig } from '../services/geminiDesktopService';
 import { isPlatformDisabled } from '../stores/usePlatformLayoutStore';
+import { isPlatformAvailable } from '../types/platform';
 import { useCodexAccountStore } from '../stores/useCodexAccountStore';
 import { useClaudeAccountStore } from '../stores/useClaudeAccountStore';
 import { useGitHubCopilotAccountStore } from '../stores/useGitHubCopilotAccountStore';
@@ -21,9 +26,12 @@ import { useGrokAccountStore } from '../stores/useGrokAccountStore';
 import { useCodebuddyAccountStore } from '../stores/useCodebuddyAccountStore';
 import { useCodebuddyCnAccountStore } from '../stores/useCodebuddyCnAccountStore';
 import { useWorkbuddyAccountStore } from '../stores/useWorkbuddyAccountStore';
+import { useWorkbuddyAiAccountStore } from '../stores/useWorkbuddyAiAccountStore';
 import { useMinimaxCodeAccountStore } from '../stores/useMinimaxCodeAccountStore';
 import { useQoderAccountStore } from '../stores/useQoderAccountStore';
+import { useQoderCnAccountStore } from '../stores/useQoderCnAccountStore';
 import { useZcodeAccountStore } from '../stores/useZcodeAccountStore';
+import { useT3codeAccountStore } from '../stores/useT3codeAccountStore';
 import { useTraeAccountStore } from '../stores/useTraeAccountStore';
 import { useZedAccountStore } from '../stores/useZedAccountStore';
 import { getGitHubCopilotAccountDisplayEmail } from '../types/githubCopilot';
@@ -37,22 +45,30 @@ import { getWorkbuddyAccountDisplayEmail } from '../types/workbuddy';
 import { getMinimaxCodeAccountDisplayEmail } from '../types/minimaxCode';
 import { getQoderAccountDisplayEmail } from '../types/qoder';
 import { getZcodeAccountDisplayEmail } from '../types/zcode';
+import { getT3codeAccountDisplayEmail } from '../types/t3code';
 import { getZedAccountDisplayEmail } from '../types/zed';
 import * as traeService from '../services/traeService';
 import {
   CURRENT_ACCOUNT_REFRESH_PREFERENCES_CHANGED_EVENT,
+  loadAccountRefreshOverrides,
   loadCurrentAccountRefreshMinutesMap,
   getAccountRefreshMinutes,
   type CurrentAccountRefreshPlatform,
 } from '../utils/currentAccountRefresh';
 import {
   createAutoRefreshScheduler,
+  refreshPlatformId,
   type AutoRefreshSchedulerHandle,
   type AutoRefreshSchedulerTask,
 } from '../utils/autoRefreshScheduler';
 import {
   ACCOUNTS_CHANGED_EVENT,
   CURRENT_ACCOUNT_CHANGED_EVENT,
+  createImportQuotaSync,
+  createThrottledFocusReconciler,
+  emitCurrentAccountChanged,
+  shouldRefreshAntigravityCurrentAccountFresh,
+  shouldSyncAntigravityAccountsOnChangedEvent,
   type AccountSyncEventPayload,
 } from '../utils/accountSyncEvents';
 import { getAntigravityRuntimeTarget } from '../utils/antigravityRuntimeTarget';
@@ -65,7 +81,7 @@ import {
   resolveCodexGroupQuotaAutoRefreshMinutes,
 } from '../services/codexAccountGroupService';
 
-interface GeneralConfig {
+interface GeneralConfig extends GeminiRefreshConfig {
   language: string;
   theme: string;
   auto_refresh_minutes: number;
@@ -82,9 +98,12 @@ interface GeneralConfig {
   codebuddy_auto_refresh_minutes: number;
   codebuddy_cn_auto_refresh_minutes: number;
   workbuddy_auto_refresh_minutes: number;
+  workbuddy_ai_auto_refresh_minutes: number;
   minimax_code_auto_refresh_minutes: number;
   qoder_auto_refresh_minutes: number;
+  qoder_cn_auto_refresh_minutes: number;
   zcode_auto_refresh_minutes: number;
+  t3code_auto_refresh_minutes: number;
   trae_auto_refresh_minutes: number;
   trae_solo_auto_refresh_minutes: number;
   trae_cn_auto_refresh_minutes: number;
@@ -185,9 +204,12 @@ function getCurrentAccountEmails(): Record<OtherRefreshPlatform, string | null> 
     codebuddy: getProviderEmail(useCodebuddyAccountStore, getCodebuddyAccountDisplayEmail),
     codebuddy_cn: getProviderEmail(useCodebuddyCnAccountStore, getCodebuddyAccountDisplayEmail),
     workbuddy: getProviderEmail(useWorkbuddyAccountStore, getWorkbuddyAccountDisplayEmail),
+    workbuddy_ai: getProviderEmail(useWorkbuddyAiAccountStore, getWorkbuddyAccountDisplayEmail),
     minimaxcode: getProviderEmail(useMinimaxCodeAccountStore, getMinimaxCodeAccountDisplayEmail),
     qoder: getProviderEmail(useQoderAccountStore, getQoderAccountDisplayEmail),
+    qoder_cn: getProviderEmail(useQoderCnAccountStore, getQoderAccountDisplayEmail),
     zcode: getProviderEmail(useZcodeAccountStore, getZcodeAccountDisplayEmail),
+    t3code: getProviderEmail(useT3codeAccountStore, getT3codeAccountDisplayEmail),
     zed: getProviderEmail(useZedAccountStore, getZedAccountDisplayEmail),
   };
 }
@@ -214,24 +236,27 @@ export function useAutoRefresh() {
   const refreshAllGrokTokens = useGrokAccountStore((state) => state.refreshAllTokens);
   const fetchCurrentGrokAccountId = useGrokAccountStore((state) => state.fetchCurrentAccountId);
   const refreshGrokToken = useGrokAccountStore((state) => state.refreshToken);
-  const refreshAllCodebuddyTokens = useCodebuddyAccountStore((state) => state.refreshAllTokens);
-  const fetchCurrentCodebuddyAccountId = useCodebuddyAccountStore((state) => state.fetchCurrentAccountId);
-  const refreshCodebuddyToken = useCodebuddyAccountStore((state) => state.refreshToken);
-  const refreshAllCodebuddyCnTokens = useCodebuddyCnAccountStore((state) => state.refreshAllTokens);
-  const fetchCurrentCodebuddyCnAccountId = useCodebuddyCnAccountStore((state) => state.fetchCurrentAccountId);
-  const refreshCodebuddyCnToken = useCodebuddyCnAccountStore((state) => state.refreshToken);
   const refreshAllWorkbuddyTokens = useWorkbuddyAccountStore((state) => state.refreshAllTokens);
+  const refreshAllWorkbuddyAiTokens = useWorkbuddyAiAccountStore((state) => state.refreshAllTokens);
   const fetchCurrentWorkbuddyAccountId = useWorkbuddyAccountStore((state) => state.fetchCurrentAccountId);
+  const fetchCurrentWorkbuddyAiAccountId = useWorkbuddyAiAccountStore((state) => state.fetchCurrentAccountId);
   const refreshWorkbuddyToken = useWorkbuddyAccountStore((state) => state.refreshToken);
+  const refreshWorkbuddyAiToken = useWorkbuddyAiAccountStore((state) => state.refreshToken);
   const refreshAllMinimaxCodeTokens = useMinimaxCodeAccountStore((state) => state.refreshAllTokens);
   const fetchCurrentMinimaxCodeAccountId = useMinimaxCodeAccountStore((state) => state.fetchCurrentAccountId);
   const refreshMinimaxCodeToken = useMinimaxCodeAccountStore((state) => state.refreshToken);
   const refreshAllQoderTokens = useQoderAccountStore((state) => state.refreshAllTokens);
   const fetchCurrentQoderAccountId = useQoderAccountStore((state) => state.fetchCurrentAccountId);
   const refreshQoderToken = useQoderAccountStore((state) => state.refreshToken);
+  const refreshAllQoderCnTokens = useQoderCnAccountStore((state) => state.refreshAllTokens);
+  const fetchCurrentQoderCnAccountId = useQoderCnAccountStore((state) => state.fetchCurrentAccountId);
+  const refreshQoderCnToken = useQoderCnAccountStore((state) => state.refreshToken);
   const refreshAllZcodeTokens = useZcodeAccountStore((state) => state.refreshAllTokens);
   const fetchCurrentZcodeAccountId = useZcodeAccountStore((state) => state.fetchCurrentAccountId);
   const refreshZcodeToken = useZcodeAccountStore((state) => state.refreshToken);
+  const refreshAllT3codeTokens = useT3codeAccountStore((state) => state.refreshAllTokens);
+  const fetchCurrentT3codeAccountId = useT3codeAccountStore((state) => state.fetchCurrentAccountId);
+  const refreshT3codeToken = useT3codeAccountStore((state) => state.refreshToken);
   const fetchTraeAccounts = useTraeAccountStore((state) => state.fetchAccounts);
   const refreshTraeToken = useTraeAccountStore((state) => state.refreshToken);
   const refreshAllZedTokens = useZedAccountStore((state) => state.refreshAllTokens);
@@ -257,13 +282,19 @@ export function useAutoRefresh() {
   const codebuddyCnRefreshingRef = useRef(false);
   const codebuddyCnCurrentRefreshingRef = useRef(false);
   const workbuddyRefreshingRef = useRef(false);
+  const workbuddyAiRefreshingRef = useRef(false);
   const workbuddyCurrentRefreshingRef = useRef(false);
+  const workbuddyAiCurrentRefreshingRef = useRef(false);
   const minimaxcodeRefreshingRef = useRef(false);
   const minimaxcodeCurrentRefreshingRef = useRef(false);
   const qoderRefreshingRef = useRef(false);
   const qoderCurrentRefreshingRef = useRef(false);
+  const qoderCnRefreshingRef = useRef(false);
+  const qoderCnCurrentRefreshingRef = useRef(false);
   const zcodeRefreshingRef = useRef(false);
   const zcodeCurrentRefreshingRef = useRef(false);
+  const t3codeRefreshingRef = useRef(false);
+  const t3codeCurrentRefreshingRef = useRef(false);
   const traeRefreshingRef = useRef(false);
   const traeCurrentRefreshingRef = useRef(false);
   const traeSoloRefreshingRef = useRef(false);
@@ -346,9 +377,13 @@ export function useAutoRefresh() {
 
           try {
             const wakeup = await loadAntigravityWakeupState();
-            if (hasActiveWakeupQuotaReset(wakeup) && (config.auto_refresh_minutes === -1 || config.auto_refresh_minutes > 2)) {
-              await invoke('save_refresh_interval_config', { autoRefreshMinutes: 2 });
-              config.auto_refresh_minutes = 2;
+            const normalizedRefreshMinutes = normalizeAntigravityRefreshMinutes(
+              config.auto_refresh_minutes,
+              hasActiveWakeupQuotaReset(wakeup),
+            );
+            if (normalizedRefreshMinutes !== config.auto_refresh_minutes) {
+              await invoke('save_refresh_interval_config', { autoRefreshMinutes: normalizedRefreshMinutes });
+              config.auto_refresh_minutes = normalizedRefreshMinutes;
             }
           } catch (error) {
             console.error('[AutoRefresh] 读取唤醒配置或更新刷新间隔失败:', error);
@@ -375,6 +410,16 @@ export function useAutoRefresh() {
 
           const currentRefreshMinutesMap = loadCurrentAccountRefreshMinutesMap();
           const currentAccountEmails = getCurrentAccountEmails();
+          // A cold store has no current ID until the official session is read.
+          // Resolve overrides in the background, without delaying other schedulers.
+          if (config.workbuddy_ai_auto_refresh_minutes > 0 && !isPlatformDisabled('workbuddy_ai')
+              && !currentAccountEmails.workbuddy_ai && loadAccountRefreshOverrides().workbuddy_ai) {
+            const state = useWorkbuddyAiAccountStore.getState();
+            if (!state.loading) {
+              if (state.accounts.length) void state.fetchCurrentAccountId();
+              else void state.fetchAccounts();
+            }
+          }
           const resolveTraeCurrentMinutes = (platform: TraeRefreshPlatform): number =>
             traeCurrentAccounts?.[platform] === undefined
               ? 0
@@ -395,6 +440,23 @@ export function useAutoRefresh() {
               return;
             }
             await refreshProviderToken(accountId);
+          };
+          const runCodebuddyAutomaticRefresh = async (
+            platform: 'codebuddy' | 'codebuddy_cn',
+            currentOnly: boolean,
+          ) => {
+            const store = platform === 'codebuddy'
+              ? useCodebuddyAccountStore.getState()
+              : useCodebuddyCnAccountStore.getState();
+            const accountId = currentOnly ? await store.fetchCurrentAccountId() : null;
+            if (currentOnly && !accountId) {
+              return;
+            }
+            try {
+              await invoke(`refresh_all_${platform}_tokens`, { automatic: true, accountId });
+            } finally {
+              await store.fetchAccounts();
+            }
           };
 
           // Codex 分组额度策略：继承平台 / 自定义间隔 / 不刷新（最高优先级）
@@ -536,7 +598,7 @@ export function useAutoRefresh() {
             },
             {
               key: 'cursor',
-              label: 'Cursor',
+              label: 'Grok Build',
               intervalMinutes: config.cursor_auto_refresh_minutes,
               currentMinutes: resolveCurrentMinutes('cursor', currentAccountEmails.cursor, currentRefreshMinutesMap),
               fullRefreshingRef: cursorRefreshingRef,
@@ -569,32 +631,18 @@ export function useAutoRefresh() {
               currentMinutes: resolveCurrentMinutes('codebuddy', currentAccountEmails.codebuddy, currentRefreshMinutesMap),
               fullRefreshingRef: codebuddyRefreshingRef,
               currentRefreshingRef: codebuddyCurrentRefreshingRef,
-              runFullRefresh: async () => {
-                await refreshAllCodebuddyTokens();
-              },
-              runCurrentRefresh: async () => {
-                await runProviderCurrentRefresh(
-                  fetchCurrentCodebuddyAccountId,
-                  refreshCodebuddyToken,
-                );
-              },
+              runFullRefresh: () => runCodebuddyAutomaticRefresh('codebuddy', false),
+              runCurrentRefresh: () => runCodebuddyAutomaticRefresh('codebuddy', true),
             },
             {
               key: 'codebuddy_cn',
-              label: 'CodeBuddy CN',
+              label: 'WorkBuddy Code CN',
               intervalMinutes: config.codebuddy_cn_auto_refresh_minutes,
               currentMinutes: resolveCurrentMinutes('codebuddy_cn', currentAccountEmails.codebuddy_cn, currentRefreshMinutesMap),
               fullRefreshingRef: codebuddyCnRefreshingRef,
               currentRefreshingRef: codebuddyCnCurrentRefreshingRef,
-              runFullRefresh: async () => {
-                await refreshAllCodebuddyCnTokens();
-              },
-              runCurrentRefresh: async () => {
-                await runProviderCurrentRefresh(
-                  fetchCurrentCodebuddyCnAccountId,
-                  refreshCodebuddyCnToken,
-                );
-              },
+              runFullRefresh: () => runCodebuddyAutomaticRefresh('codebuddy_cn', false),
+              runCurrentRefresh: () => runCodebuddyAutomaticRefresh('codebuddy_cn', true),
             },
             {
               key: 'workbuddy',
@@ -611,6 +659,27 @@ export function useAutoRefresh() {
                   fetchCurrentWorkbuddyAccountId,
                   refreshWorkbuddyToken,
                 );
+              },
+            },
+            {
+              key: 'workbuddy_ai',
+              label: 'WorkBuddy AI',
+              intervalMinutes: config.workbuddy_ai_auto_refresh_minutes,
+              currentMinutes: resolveCurrentMinutes('workbuddy_ai', currentAccountEmails.workbuddy_ai, currentRefreshMinutesMap),
+              fullRefreshingRef: workbuddyAiRefreshingRef,
+              currentRefreshingRef: workbuddyAiCurrentRefreshingRef,
+              runFullRefresh: async () => {
+                await refreshAllWorkbuddyAiTokens();
+              },
+              runCurrentRefresh: async () => {
+                const id = await fetchCurrentWorkbuddyAiAccountId();
+                if (!id) return;
+                const account = useWorkbuddyAiAccountStore.getState().accounts.find(row => row.id === id);
+                if (!account) return;
+                const email = getWorkbuddyAccountDisplayEmail(account);
+                if (resolveCurrentMinutes('workbuddy_ai', email, currentRefreshMinutesMap) > 0) {
+                  await refreshWorkbuddyAiToken(id);
+                }
               },
             },
             {
@@ -645,6 +714,24 @@ export function useAutoRefresh() {
               },
             },
             {
+              key: 'qoder_cn',
+              label: 'Qoder CN',
+              intervalMinutes: config.qoder_cn_auto_refresh_minutes,
+              currentMinutes: resolveCurrentMinutes(
+                'qoder_cn',
+                currentAccountEmails.qoder_cn,
+                currentRefreshMinutesMap,
+              ),
+              fullRefreshingRef: qoderCnRefreshingRef,
+              currentRefreshingRef: qoderCnCurrentRefreshingRef,
+              runFullRefresh: async () => {
+                await refreshAllQoderCnTokens();
+              },
+              runCurrentRefresh: async () => {
+                await runProviderCurrentRefresh(fetchCurrentQoderCnAccountId, refreshQoderCnToken);
+              },
+            },
+            {
               key: 'zcode',
               label: 'ZCode',
               intervalMinutes: config.zcode_auto_refresh_minutes,
@@ -656,6 +743,20 @@ export function useAutoRefresh() {
               },
               runCurrentRefresh: async () => {
                 await runProviderCurrentRefresh(fetchCurrentZcodeAccountId, refreshZcodeToken);
+              },
+            },
+            {
+              key: 't3code',
+              label: 'T3 Code',
+              intervalMinutes: config.t3code_auto_refresh_minutes,
+              currentMinutes: resolveCurrentMinutes('t3code', currentAccountEmails.t3code, currentRefreshMinutesMap),
+              fullRefreshingRef: t3codeRefreshingRef,
+              currentRefreshingRef: t3codeCurrentRefreshingRef,
+              runFullRefresh: async () => {
+                await refreshAllT3codeTokens();
+              },
+              runCurrentRefresh: async () => {
+                await runProviderCurrentRefresh(fetchCurrentT3codeAccountId, refreshT3codeToken);
               },
             },
             {
@@ -728,6 +829,7 @@ export function useAutoRefresh() {
 
           const tasks: AutoRefreshSchedulerTask[] = [];
           for (const descriptor of descriptors) {
+            const canonicalPlatformId = refreshPlatformId(descriptor.key);
             if (descriptor.intervalMinutes > 0) {
               console.log(`[AutoRefresh] ${descriptor.label} 已启用: 每 ${descriptor.intervalMinutes} 分钟`);
               tasks.push({
@@ -735,7 +837,7 @@ export function useAutoRefresh() {
                 label: `${descriptor.label} 全量刷新`,
                 intervalMs: minutesToMs(descriptor.intervalMinutes),
                 // 平台被禁用时跳过一切活动（隐藏只影响显示）
-                shouldSkip: () => isPlatformDisabled(descriptor.key),
+                shouldSkip: () => isPlatformDisabled(canonicalPlatformId),
                 run: () =>
                   executeWithGuard(
                     descriptor.fullRefreshingRef,
@@ -755,7 +857,7 @@ export function useAutoRefresh() {
                 label: `${descriptor.label} 当前账号刷新`,
                 intervalMs: minutesToMs(descriptor.currentMinutes),
                 shouldSkip: () =>
-                  descriptor.fullRefreshingRef.current || isPlatformDisabled(descriptor.key),
+                  descriptor.fullRefreshingRef.current || isPlatformDisabled(canonicalPlatformId),
                 run: () =>
                   executeWithGuard(
                     descriptor.currentRefreshingRef,
@@ -767,6 +869,23 @@ export function useAutoRefresh() {
             } else {
               console.log(`[AutoRefresh] ${descriptor.label} 当前账号刷新已禁用${descriptor.currentMinutes === -1 ? '（账号级覆盖禁用）' : '（配额自动刷新未开启）'}`);
             }
+          }
+
+          const geminiMinutes = config.gemini_desktop_auto_refresh_minutes ?? GEMINI_DEFAULT_REFRESH_MINUTES;
+          if (geminiMinutes > 0 && isPlatformAvailable('gemini_desktop')) {
+            tasks.push({
+              key: 'full:gemini_desktop',
+              label: 'Gemini',
+              intervalMs: minutesToMs(geminiMinutes),
+              shouldSkip: () => isPlatformDisabled('gemini_desktop'),
+              run: async () => {
+                try {
+                  await refreshAllGeminiDesktopAccounts();
+                } finally {
+                  await useGeminiAccountStore.getState().accountsChanged('auto-refresh');
+                }
+              },
+            });
           }
 
           // Codex 分组自定义间隔：独立调度（最高优先级，不依赖平台间隔是否开启）
@@ -849,65 +968,133 @@ export function useAutoRefresh() {
     executeWithGuard,
     fetchCodexAccounts,
     fetchCurrentClaudeAccountId,
-    fetchCurrentCodebuddyAccountId,
-    fetchCurrentCodebuddyCnAccountId,
     fetchCurrentCodexAccount,
     fetchCurrentCursorAccountId,
     fetchCurrentGrokAccountId,
     fetchCurrentGhcpAccountId,
     fetchCurrentKiroAccountId,
     fetchCurrentQoderAccountId,
+    fetchCurrentQoderCnAccountId,
     fetchCurrentZcodeAccountId,
+    fetchCurrentT3codeAccountId,
     fetchTraeAccounts,
     fetchCurrentWindsurfAccountId,
     fetchCurrentWorkbuddyAccountId,
+    fetchCurrentWorkbuddyAiAccountId,
     fetchCurrentMinimaxCodeAccountId,
     fetchCurrentZedAccountId,
-    refreshAllCodebuddyCnTokens,
-    refreshAllCodebuddyTokens,
     refreshAllClaudeQuotas,
     refreshAllCursorTokens,
     refreshAllGrokTokens,
     refreshAllGhcpTokens,
     refreshAllKiroTokens,
     refreshAllQoderTokens,
+    refreshAllQoderCnTokens,
     refreshAllZcodeTokens,
+    refreshAllT3codeTokens,
     refreshAllWindsurfTokens,
     refreshAllWorkbuddyTokens,
+    refreshAllWorkbuddyAiTokens,
     refreshAllMinimaxCodeTokens,
     refreshAllZedTokens,
-    refreshCodebuddyCnToken,
-    refreshCodebuddyToken,
     refreshClaudeQuota,
     refreshCursorToken,
     refreshGrokToken,
     refreshGhcpToken,
     refreshKiroToken,
     refreshQoderToken,
+    refreshQoderCnToken,
     refreshZcodeToken,
+    refreshT3codeToken,
     refreshTraeToken,
     refreshWindsurfToken,
     refreshWorkbuddyToken,
+    refreshWorkbuddyAiToken,
     refreshMinimaxCodeToken,
     refreshZedToken,
   ]);
 
   useEffect(() => {
     let disposed = false;
-    const unsubscribe = subscribeTauriEvent<AccountSyncEventPayload>(ACCOUNTS_CHANGED_EVENT, async ({ payload }) => {
-      if (disposed || payload?.platformId !== 'antigravity' || payload.reason !== 'automatic-quota-refresh') {
-        return;
-      }
+    const syncAntigravity = async (freshCurrent: boolean, reason?: string) => {
+      if (disposed) return;
       const store = useAccountStore.getState();
-      await store.fetchAccounts({ background: true });
+      const previousCurrentByTarget = { ...store.currentAccountsByTarget };
+      await store.fetchAccounts({ background: true, fresh: true });
       if (disposed) return;
       const selected = getAntigravityRuntimeTarget();
-      await store.fetchCurrentAccount(selected === 'antigravity' ? 'antigravity_ide' : 'antigravity');
-      if (!disposed) await store.fetchCurrentAccount(getAntigravityRuntimeTarget());
+      const other = selected === 'antigravity' ? 'antigravity_ide' : 'antigravity';
+      const options = freshCurrent ? { fresh: true } : undefined;
+      await store.fetchCurrentAccount(other, options);
+      if (!disposed) await store.fetchCurrentAccount(selected, options);
+      if (disposed) return;
+      if (reason !== 'external_credential_sync' && reason !== 'auto_import_from_local') {
+        const nextCurrentByTarget = useAccountStore.getState().currentAccountsByTarget;
+        for (const target of [selected, other] as const) {
+          const nextId = nextCurrentByTarget[target]?.id ?? null;
+          const prevId = previousCurrentByTarget[target]?.id ?? null;
+          if (nextId !== prevId) {
+            await emitCurrentAccountChanged({
+              platformId: target,
+              accountId: nextId,
+              reason: reason || 'external_credential_sync',
+            });
+          }
+        }
+      }
+    };
+    const syncImports = createImportQuotaSync(() => syncAntigravity(true, 'import-quota-refresh'));
+    const unsubscribe = subscribeTauriEvent<AccountSyncEventPayload>(ACCOUNTS_CHANGED_EVENT, async ({ payload }) => {
+      if (disposed) return;
+      if (payload?.reason === 'login-quota-refresh') {
+        switch (payload.platformId) {
+          case 'codex': {
+            const store = useCodexAccountStore.getState();
+            await store.fetchAccounts();
+            if (store.currentAccount?.id === payload.accountId) await store.fetchCurrentAccount();
+            break;
+          }
+          case 'workbuddy': await useWorkbuddyAccountStore.getState().fetchAccounts(); break;
+          case 'workbuddy_ai': await useWorkbuddyAiAccountStore.getState().fetchAccounts(); break;
+          case 'codebuddy': await useCodebuddyAccountStore.getState().fetchAccounts(); break;
+          case 'codebuddy_cn': await useCodebuddyCnAccountStore.getState().fetchAccounts(); break;
+          case 'github-copilot': await useGitHubCopilotAccountStore.getState().fetchAccounts(); break;
+          case 'trae': case 'trae_solo': case 'trae_cn': case 'trae_solo_cn':
+            await useTraeAccountStore.getState().fetchAccounts(); break;
+        }
+        return;
+      }
+      if (!shouldSyncAntigravityAccountsOnChangedEvent(payload)) {
+        return;
+      }
+      if (payload?.reason === 'import-quota-refresh') await syncImports();
+      else await syncAntigravity(shouldRefreshAntigravityCurrentAccountFresh(payload?.reason), payload?.reason);
+    });
+    const triggerFocusReconcile = createThrottledFocusReconciler(() => reconcileAntigravityActiveAccount());
+    const handleWindowFocus = () => {
+      if (!disposed) void triggerFocusReconcile();
+    };
+    const handleVisibilityChange = () => {
+      if (!disposed && document.visibilityState === 'visible') {
+        void triggerFocusReconcile();
+      }
+    };
+    window.addEventListener('focus', handleWindowFocus);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    let unlistenFocus: UnlistenFn | undefined;
+    void listen(TauriEvent.WINDOW_FOCUS, handleWindowFocus).then((fn) => {
+      if (disposed) {
+        fn();
+      } else {
+        unlistenFocus = fn;
+      }
     });
     return () => {
       disposed = true;
       unsubscribe();
+      unlistenFocus?.();
+      window.removeEventListener('focus', handleWindowFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, []);
 
@@ -932,6 +1119,11 @@ export function useAutoRefresh() {
       void setupAutoRefresh();
     };
 
+    const unsubscribeWorkbuddyAi = useWorkbuddyAiAccountStore.subscribe((next, previous) => {
+      if (next.currentAccountId !== previous.currentAccountId && loadAccountRefreshOverrides().workbuddy_ai) {
+        handleConfigUpdate();
+      }
+    });
     window.addEventListener('config-updated', handleConfigUpdate);
     window.addEventListener(CURRENT_ACCOUNT_REFRESH_PREFERENCES_CHANGED_EVENT, handleConfigUpdate);
     window.addEventListener(WAKEUP_TASKS_UPDATED, handleConfigUpdate);
@@ -951,6 +1143,7 @@ export function useAutoRefresh() {
         window.clearTimeout(startupTimer);
       }
       stopScheduler();
+      unsubscribeWorkbuddyAi();
       unlistenCurrentAccount?.();
       window.removeEventListener('config-updated', handleConfigUpdate);
       window.removeEventListener(CURRENT_ACCOUNT_REFRESH_PREFERENCES_CHANGED_EVENT, handleConfigUpdate);

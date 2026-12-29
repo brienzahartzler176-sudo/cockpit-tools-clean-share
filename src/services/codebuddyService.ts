@@ -1,3 +1,5 @@
+import { accountExporter } from './accountExport';
+import { invokeProviderJsonImport, type ProviderImportProgress } from './providerJsonImport';
 import { invoke } from '@tauri-apps/api/core';
 import { CodebuddyAccount } from '../types/codebuddy';
 
@@ -21,17 +23,18 @@ export async function deleteCodebuddyAccounts(accountIds: string[]): Promise<voi
   return await invoke('delete_codebuddy_accounts', { accountIds });
 }
 
-export async function importCodebuddyFromJson(jsonContent: string): Promise<CodebuddyAccount[]> {
-  return await invoke('import_codebuddy_from_json', { jsonContent });
+export async function importCodebuddyFromJson(
+  jsonContent: string,
+  onProgress?: ProviderImportProgress,
+): Promise<CodebuddyAccount[]> {
+  return invokeProviderJsonImport('import_codebuddy_from_json', jsonContent, onProgress);
 }
 
 export async function importCodebuddyFromLocal(): Promise<CodebuddyAccount[]> {
   return await invoke('import_codebuddy_from_local');
 }
 
-export async function exportCodebuddyAccounts(accountIds: string[]): Promise<string> {
-  return await invoke('export_codebuddy_accounts', { accountIds });
-}
+export const exportCodebuddyAccounts = accountExporter('export_codebuddy_accounts');
 
 export async function refreshCodebuddyToken(accountId: string): Promise<CodebuddyAccount> {
   return await invoke('refresh_codebuddy_token', { accountId });
@@ -65,6 +68,6 @@ export async function getCodebuddyAccountsIndexPath(): Promise<string> {
   return await invoke('get_codebuddy_accounts_index_path');
 }
 
-export async function injectCodebuddyToVSCode(accountId: string): Promise<string> {
-  return await invoke('inject_codebuddy_to_vscode', { accountId });
+export async function injectCodebuddyToVSCode(accountId: string, inlinePathRecovery = false): Promise<string> {
+  return await invoke('inject_codebuddy_to_vscode', { accountId, inlinePathRecovery });
 }

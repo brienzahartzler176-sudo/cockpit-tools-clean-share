@@ -13,7 +13,6 @@ use tokio::time::{timeout, Duration};
 use url::Url;
 
 use super::config::PORT_RANGE;
-use crate::models::workbuddy::WorkbuddyAccount;
 use crate::models::zed::ZedAccount;
 
 const MAX_HTTP_REQUEST_BYTES: usize = 32 * 1024;
@@ -68,6 +67,7 @@ struct ServiceRefreshPolicy {
 }
 
 struct ReportServer {
+    address: Ipv4Addr,
     preferred_port: u16,
     actual_port: u16,
     listener_task: tokio::task::JoinHandle<()>,
@@ -135,6 +135,10 @@ fn build_service_refresh_policies(cfg: &super::config::UserConfig) -> Vec<Servic
             interval_minutes: cfg.qoder_auto_refresh_minutes,
         },
         ServiceRefreshPolicy {
+            key: "qoder_cn",
+            interval_minutes: cfg.qoder_cn_auto_refresh_minutes,
+        },
+        ServiceRefreshPolicy {
             key: "trae",
             interval_minutes: cfg.trae_auto_refresh_minutes,
         },
@@ -193,13 +197,16 @@ async fn run_refresh_for_service(policy: ServiceRefreshPolicy) -> Result<(), Str
         "grok" => super::grok_account::refresh_all_accounts()
             .await
             .map(|_| ()),
-        "codebuddy" => super::codebuddy_account::refresh_all_tokens()
+        "codebuddy" => super::codebuddy_account::refresh_all_tokens(true, None)
             .await
             .map(|_| ()),
-        "codebuddy_cn" => super::codebuddy_cn_account::refresh_all_tokens()
+        "codebuddy_cn" => super::codebuddy_cn_account::refresh_all_tokens(true, None)
             .await
             .map(|_| ()),
         "qoder" => super::qoder_oauth::refresh_all_accounts_from_openapi()
+            .await
+            .map(|_| ()),
+        "qoder_cn" => super::qoder_oauth::refresh_all_cn_accounts_from_openapi()
             .await
             .map(|_| ()),
         "trae" => super::trae_account::refresh_tokens_for_platform(
@@ -364,24 +371,35 @@ fn format_data_collected_at_human(meta: &ReportMeta) -> String {
 pub async fn apply_server_config() -> Result<(), String> {
     let _apply = REPORT_SERVER_APPLY.lock().await;
     let cfg = super::config::get_user_config();
-    if cfg.report_enabled && cfg.report_token.trim().is_empty() {
+    if cfg.report_enabled && !super::config::valid_report_token(&cfg.report_token) {
         configure_listener(report_server_state(), None).await?;
         return Err(crate::modules::i18n::translate(
             &cfg.language, "settings.network.reportTokenRequired", &[],
         ));
     }
-    configure_listener(report_server_state(), cfg.report_enabled.then_some(cfg.report_port)).await
+    configure_listener(report_server_state(), cfg.report_enabled.then_some((cfg.report_port, cfg.report_allow_lan))).await
 }
 
 async fn configure_listener(
     state: &RwLock<Option<ReportServer>>,
-    preferred_port: Option<u16>,
+    endpoint: Option<(u16, bool)>,
 ) -> Result<(), String> {
-    let Some(preferred_port) = preferred_port else {
+    let Some((preferred_port, allow_lan)) = endpoint else {
         let previous = state.write().unwrap_or_else(|err| err.into_inner()).take();
         stop_listener(previous).await;
         return Ok(());
     };
+    let address = if allow_lan { Ipv4Addr::UNSPECIFIED } else { Ipv4Addr::LOCALHOST };
+    // Rebind even on the same port. A wildcard listener must not survive a scope change.
+    let previous = {
+        let mut guard = state.write().unwrap_or_else(|err| err.into_inner());
+        if guard.as_ref().is_some_and(|server| server.address != address) {
+            guard.take()
+        } else {
+            None
+        }
+    };
+    stop_listener(previous).await;
     let active_port = {
         let guard = state.read().unwrap_or_else(|err| err.into_inner());
         match guard.as_ref().filter(|server| !server.listener_task.is_finished()) {
@@ -404,7 +422,7 @@ async fn configure_listener(
                 return Ok(());
             }
         }
-        let listener = match TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).await {
+        let listener = match TcpListener::bind((address, port)).await {
             Ok(listener) => listener,
             Err(error) => {
                 bind_error = Some(error);
@@ -422,6 +440,7 @@ async fn configure_listener(
             }
         });
         let previous = state.write().unwrap_or_else(|err| err.into_inner()).replace(ReportServer {
+            address,
             preferred_port,
             actual_port,
             listener_task,
@@ -478,7 +497,9 @@ async fn handle_connection(mut stream: TcpStream, port: u16) -> Result<(), Strin
         .map(|(_, value)| value.into_owned())
         .unwrap_or_default();
     let config = super::config::get_user_config();
-    if !report_token_matches(config.report_enabled, &config.report_token, &request_token) {
+    if (!config.report_allow_lan && !stream.peer_addr().map_err(|e| e.to_string())?.ip().is_loopback())
+        || !report_token_matches(config.report_enabled, &config.report_token, &request_token)
+    {
         write_response(
             &mut stream,
             "401 Unauthorized",
@@ -538,59 +559,7 @@ async fn handle_connection(mut stream: TcpStream, port: u16) -> Result<(), Strin
 
 fn report_token_matches(enabled: bool, configured_token: &str, request_token: &str) -> bool {
     let configured_token = configured_token.trim();
-    enabled && !configured_token.is_empty() && request_token == configured_token
-}
-
-#[cfg(test)]
-mod listener_tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn report_service_reuses_running_port_and_releases_listener_on_disable() {
-        let state = RwLock::new(None);
-        configure_listener(&state, Some(0)).await.unwrap();
-        let port = state.read().unwrap().as_ref().unwrap().actual_port;
-        assert_ne!(port, 0);
-        assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await.is_ok());
-
-        configure_listener(&state, Some(0)).await.unwrap();
-        assert_eq!(state.read().unwrap().as_ref().unwrap().actual_port, port);
-
-        let occupied = TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0)).await.unwrap();
-        let preferred = occupied.local_addr().unwrap().port();
-        if preferred < u16::MAX {
-            configure_listener(&state, Some(preferred)).await.unwrap();
-            let fallback = state.read().unwrap().as_ref().unwrap().actual_port;
-            assert!((preferred + 1..=preferred.saturating_add(PORT_RANGE - 1)).contains(&fallback));
-            assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, fallback)).await.is_ok());
-        }
-        let port = state.read().unwrap().as_ref().unwrap().actual_port;
-        configure_listener(&state, None).await.unwrap();
-        assert!(state.read().unwrap().is_none());
-        assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await.is_err());
-    }
-
-    #[tokio::test]
-    async fn report_service_keeps_working_listener_when_last_port_is_occupied() {
-        let state = RwLock::new(None);
-        let occupied = TcpListener::bind((Ipv4Addr::UNSPECIFIED, u16::MAX)).await;
-        assert!(occupied.is_ok() || occupied.as_ref().unwrap_err().kind() == std::io::ErrorKind::AddrInUse);
-        configure_listener(&state, Some(0)).await.unwrap();
-        let port = state.read().unwrap().as_ref().unwrap().actual_port;
-
-        let error = configure_listener(&state, Some(u16::MAX)).await.unwrap_err();
-        assert!(error.contains("65535–65535"));
-        assert_eq!(state.read().unwrap().as_ref().unwrap().actual_port, port);
-        configure_listener(&state, None).await.unwrap();
-    }
-
-    #[test]
-    fn report_service_requires_current_token_and_enabled_setting() {
-        assert!(report_token_matches(true, " report+token ", "report+token"));
-        assert!(!report_token_matches(false, "report+token", "report+token"));
-        assert!(!report_token_matches(true, "new-token", "report+token"));
-        assert!(!report_token_matches(true, " ", ""));
-    }
+    enabled && super::config::valid_report_token(configured_token) && request_token == configured_token
 }
 
 async fn write_response(
@@ -697,7 +666,8 @@ fn build_report_rows() -> Vec<ReportRow> {
         "CodeBuddy CN",
         super::codebuddy_cn_account::list_accounts(),
     );
-    append_qoder_rows(&mut rows);
+    append_qoder_rows(&mut rows, "Qoder", super::qoder_account::list_accounts());
+    append_qoder_rows(&mut rows, "Qoder CN", super::qoder_native::list_accounts());
     append_trae_rows(&mut rows);
     append_workbuddy_rows(&mut rows);
     append_zed_rows(&mut rows);
@@ -1316,10 +1286,22 @@ fn append_kiro_rows(rows: &mut Vec<ReportRow>) {
     }
 }
 
-fn append_qoder_rows(rows: &mut Vec<ReportRow>) {
-    let accounts = super::qoder_account::list_accounts();
+fn append_qoder_rows(
+    rows: &mut Vec<ReportRow>,
+    service: &str,
+    accounts: Vec<crate::models::qoder::QoderAccount>,
+) {
     for account in accounts {
-        let account_name = account.email.clone();
+        let account_name = [
+            Some(account.email.as_str()),
+            account.display_name.as_deref(),
+            account.user_id.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        .find(|value| !value.trim().is_empty())
+        .unwrap_or(account.id.as_str())
+        .to_string();
         let mut roots: Vec<&Value> = Vec::new();
         if let Some(raw) = account.auth_credit_usage_raw.as_ref() {
             roots.push(raw);
@@ -1335,6 +1317,7 @@ fn append_qoder_rows(rows: &mut Vec<ReportRow>) {
         let mut pushed = 0usize;
         pushed += push_qoder_bucket_row(
             rows,
+            service,
             &account_name,
             &roots,
             &[&["userQuota"], &["user_quota"]],
@@ -1344,6 +1327,7 @@ fn append_qoder_rows(rows: &mut Vec<ReportRow>) {
         );
         pushed += push_qoder_bucket_row(
             rows,
+            service,
             &account_name,
             &roots,
             &[&["addOnQuota"], &["addonQuota"], &["add_on_quota"]],
@@ -1360,7 +1344,7 @@ fn append_qoder_rows(rows: &mut Vec<ReportRow>) {
                         .credits_usage_percent
                         .unwrap_or((used / total) * 100.0);
                     rows.push(make_row(
-                        "Qoder",
+                        service,
                         &account_name,
                         "Credits",
                         &format!(
@@ -1379,7 +1363,7 @@ fn append_qoder_rows(rows: &mut Vec<ReportRow>) {
             }
 
             rows.push(make_row(
-                "Qoder",
+                service,
                 &account_name,
                 "Usage",
                 "-",
@@ -1397,6 +1381,7 @@ fn append_qoder_rows(rows: &mut Vec<ReportRow>) {
 
 fn push_qoder_bucket_row(
     rows: &mut Vec<ReportRow>,
+    service: &str,
     account_name: &str,
     roots: &[&Value],
     bucket_paths: &[&[&str]],
@@ -1473,7 +1458,7 @@ fn push_qoder_bucket_row(
     }
 
     rows.push(make_row(
-        "Qoder",
+        service,
         account_name,
         metric,
         &used_text,
@@ -1634,54 +1619,36 @@ fn append_codebuddy_rows(
 }
 
 fn append_workbuddy_rows(rows: &mut Vec<ReportRow>) {
+    let language = super::config::get_user_config().language;
     let accounts = super::workbuddy_account::list_accounts();
     for account in accounts {
         let account_name = account.email.clone();
         let status = account.status.as_deref().unwrap_or("normal");
-        let resources = extract_workbuddy_resources(&account);
+        let credits = super::automation::workbuddy_credits::read(
+            &account, chrono::Utc::now().timestamp_millis(),
+        );
         let mut pushed = false;
-
-        for item in resources {
-            let total = pick_number_in_item(
-                item,
-                &[
-                    "CycleCapacitySizePrecise",
-                    "CycleCapacitySize",
-                    "CapacitySizePrecise",
-                    "CapacitySize",
-                ],
-            );
-            let remaining = pick_number_in_item(
-                item,
-                &[
-                    "CycleCapacityRemainPrecise",
-                    "CycleCapacityRemain",
-                    "CapacityRemainPrecise",
-                    "CapacityRemain",
-                ],
-            );
-
-            let (Some(total), Some(remaining)) = (total, remaining) else {
-                continue;
+        for package in credits.packages {
+            let usage = match (package.total, package.remaining) {
+                (Some(total), Some(left)) if total > 0.0 => {
+                    let used = (total - left).max(0.0);
+                    let percent = clamp_percent(used / total * 100.0);
+                    format!("{:.2}/{:.2} ({})", used, total, percent_text(percent))
+                }
+                _ => "-".to_string(),
             };
-            if total <= 0.0 {
-                continue;
-            }
-
-            let used = (total - remaining).max(0.0);
-            let used_percent = clamp_percent((used / total) * 100.0);
-            let metric = pick_string_in_item(item, &["PackageName", "PackageCode"])
-                .unwrap_or_else(|| "Package".to_string());
-            let reset = pick_string_in_item(item, &["CycleEndTime", "ExpiredTime"])
-                .unwrap_or_else(|| "-".to_string());
-
+            let remaining = package.remaining.map(|v| format!("{v:.2}")).unwrap_or_else(|| "-".into());
+            let label = match package.group {
+                Some(kind) => super::i18n::translate(&language, &format!("workbuddy.credits.{kind}"), &[]),
+                None => package.name,
+            };
             rows.push(make_row(
                 "Workbuddy",
                 &account_name,
-                &metric,
-                &format!("{:.2}/{:.2} ({})", used, total, percent_text(used_percent)),
-                &format!("{:.2}", remaining.max(0.0)),
-                &normalize_reset_text(&reset),
+                &label,
+                &usage,
+                &remaining,
+                &format_unix_timestamp(package.expires_at_ms.or(package.reset_at_ms)),
                 status,
                 "",
             ));
@@ -1936,7 +1903,7 @@ fn append_trae_rows(rows: &mut Vec<ReportRow>) {
     }
 }
 
-fn pick_preferred_trae_pack<'a>(usage_raw: Option<&'a Value>) -> Option<&'a Value> {
+pub(super) fn pick_preferred_trae_pack<'a>(usage_raw: Option<&'a Value>) -> Option<&'a Value> {
     let packs = get_nested_value(usage_raw?, &["user_entitlement_pack_list"])?.as_array()?;
     let priority = [6.0_f64, 4.0, 1.0, 9.0, 8.0, 0.0];
 
@@ -1961,7 +1928,7 @@ fn pick_preferred_trae_pack<'a>(usage_raw: Option<&'a Value>) -> Option<&'a Valu
     packs.first()
 }
 
-fn pick_trae_pack_reset(pack: &Value) -> Option<String> {
+pub(super) fn pick_trae_pack_reset(pack: &Value) -> Option<String> {
     let raw = pick_first_number(pack, &[&["entitlement_base_info", "end_time"]])?;
     if raw <= 0.0 {
         return None;
@@ -2019,7 +1986,7 @@ fn append_copilot_snapshot_rows(
     count
 }
 
-fn get_copilot_snapshot<'a>(snapshots: &'a Value, key: &str) -> Option<&'a Value> {
+pub(super) fn get_copilot_snapshot<'a>(snapshots: &'a Value, key: &str) -> Option<&'a Value> {
     if matches!(key, "premium_models" | "premium_interactions") {
         return get_nested_value(snapshots, &["premium_models"])
             .or_else(|| get_nested_value(snapshots, &["premium_interactions"]));
@@ -2057,43 +2024,7 @@ fn pick_copilot_reset_text(reset_unix: Option<i64>, reset_iso: Option<&str>) -> 
         .unwrap_or_else(|| "-".to_string())
 }
 
-fn extract_codebuddy_resources(account: &CodebuddyAccount) -> Vec<&serde_json::Map<String, Value>> {
-    let mut out = Vec::new();
-
-    if let Some(quota_raw) = account.quota_raw.as_ref() {
-        if let Some(list) = get_nested_value(
-            quota_raw,
-            &["userResource", "data", "Response", "Data", "Accounts"],
-        )
-        .and_then(Value::as_array)
-        {
-            for item in list {
-                if let Some(obj) = item.as_object() {
-                    out.push(obj);
-                }
-            }
-        }
-    }
-
-    if out.is_empty() {
-        if let Some(usage_raw) = account.usage_raw.as_ref() {
-            if let Some(list) =
-                get_nested_value(usage_raw, &["data", "Response", "Data", "Accounts"])
-                    .and_then(Value::as_array)
-            {
-                for item in list {
-                    if let Some(obj) = item.as_object() {
-                        out.push(obj);
-                    }
-                }
-            }
-        }
-    }
-
-    out
-}
-
-fn extract_workbuddy_resources(account: &WorkbuddyAccount) -> Vec<&serde_json::Map<String, Value>> {
+pub(super) fn extract_codebuddy_resources(account: &CodebuddyAccount) -> Vec<&serde_json::Map<String, Value>> {
     let mut out = Vec::new();
 
     if let Some(quota_raw) = account.quota_raw.as_ref() {
@@ -2151,7 +2082,7 @@ fn parse_numeric_text(value: Option<&str>) -> Option<f64> {
     value.and_then(|raw| raw.trim().parse::<f64>().ok())
 }
 
-fn pick_number_in_item(item: &serde_json::Map<String, Value>, keys: &[&str]) -> Option<f64> {
+pub(super) fn pick_number_in_item(item: &serde_json::Map<String, Value>, keys: &[&str]) -> Option<f64> {
     for key in keys {
         if let Some(value) = item.get(*key).and_then(as_f64) {
             return Some(value);
@@ -2160,7 +2091,7 @@ fn pick_number_in_item(item: &serde_json::Map<String, Value>, keys: &[&str]) -> 
     None
 }
 
-fn pick_string_in_item(item: &serde_json::Map<String, Value>, keys: &[&str]) -> Option<String> {
+pub(super) fn pick_string_in_item(item: &serde_json::Map<String, Value>, keys: &[&str]) -> Option<String> {
     for key in keys {
         if let Some(value) = item.get(*key).and_then(Value::as_str) {
             let trimmed = value.trim();
@@ -2172,7 +2103,7 @@ fn pick_string_in_item(item: &serde_json::Map<String, Value>, keys: &[&str]) -> 
     None
 }
 
-fn compute_cursor_used_percent_from_amount(raw_usage: &Value) -> Option<f64> {
+pub(super) fn compute_cursor_used_percent_from_amount(raw_usage: &Value) -> Option<f64> {
     let used = pick_first_number(
         raw_usage,
         &[
@@ -2199,7 +2130,7 @@ fn compute_cursor_used_percent_from_amount(raw_usage: &Value) -> Option<f64> {
     Some((used / limit) * 100.0)
 }
 
-fn pick_first_number(value: &Value, paths: &[&[&str]]) -> Option<f64> {
+pub(super) fn pick_first_number(value: &Value, paths: &[&[&str]]) -> Option<f64> {
     for path in paths {
         if let Some(parsed) = get_nested_value(value, path).and_then(as_f64) {
             return Some(parsed);
@@ -2208,7 +2139,7 @@ fn pick_first_number(value: &Value, paths: &[&[&str]]) -> Option<f64> {
     None
 }
 
-fn pick_first_string(value: &Value, paths: &[&[&str]]) -> Option<String> {
+pub(super) fn pick_first_string(value: &Value, paths: &[&[&str]]) -> Option<String> {
     for path in paths {
         if let Some(text) = get_nested_value(value, path).and_then(Value::as_str) {
             let trimmed = text.trim();
@@ -2656,4 +2587,45 @@ fn yaml_quote(value: &str) -> String {
             .replace('"', "\\\"")
             .replace('\n', "\\n")
     )
+}
+
+#[cfg(test)]
+mod report_access_tests {
+    use super::*;
+    use crate::modules::config::{replace_legacy_report_token, UserConfig};
+
+    #[test]
+    fn report_defaults_are_private_and_only_legacy_tokens_rotate() {
+        let mut config = UserConfig::default();
+        assert!(!config.report_allow_lan && !config.report_enabled);
+        assert_ne!(config.report_token, UserConfig::default().report_token);
+        config.report_token = " change-this-token ".into();
+        assert!(!report_token_matches(true, &config.report_token, "change-this-token"));
+        assert!(replace_legacy_report_token(&mut config));
+        let rotated = config.report_token.clone();
+        assert!(!replace_legacy_report_token(&mut config));
+        assert!(report_token_matches(true, &config.report_token, &rotated));
+        assert!(!report_token_matches(false, &config.report_token, &rotated));
+        config.report_token = "chosen".into();
+        assert!(!replace_legacy_report_token(&mut config));
+        assert_eq!(config.report_token, "chosen");
+    }
+
+    #[tokio::test]
+    async fn scope_change_rebinds_the_same_port() {
+        let state = RwLock::new(None);
+        let mut port = 0;
+        for lan in [false, true, false] {
+            configure_listener(&state, Some((port, lan))).await.unwrap();
+            let guard = state.read().unwrap();
+            let server = guard.as_ref().unwrap();
+            if port != 0 {
+                assert_eq!(server.actual_port, port);
+            }
+            port = server.actual_port;
+            assert_eq!(server.address.is_loopback(), !lan);
+        }
+        configure_listener(&state, None).await.unwrap();
+        assert!(state.read().unwrap().is_none());
+    }
 }

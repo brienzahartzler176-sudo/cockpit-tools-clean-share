@@ -1,3 +1,4 @@
+import { useModalFocusTrap } from '../../hooks/useModalFocusTrap';
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { ExternalLink, Eye, EyeOff, LoaderCircle, X } from 'lucide-react';
@@ -63,6 +64,7 @@ export function OpenAIUsageSettingsDialog({ provider, apiKey, onClose, t }: {
   const titleId = useId();
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   useEffect(() => { if (fieldError && !busy) inputRef.current?.focus(); }, [fieldError, busy]);
+  useModalFocusTrap(dialogRef, true);
   useEscCloseTopmost(true, onClose, dialogRef);
   useModalScrollLock(true);
 
@@ -84,7 +86,7 @@ export function OpenAIUsageSettingsDialog({ provider, apiKey, onClose, t }: {
       let target = original.provider;
       let key = original.key;
       if (!target || !key) {
-        target = await upsertCodexModelProviderFromCredential({ apiBaseUrl: OPENAI_OFFICIAL_USAGE_BASE_URL, apiKey });
+        target = await upsertCodexModelProviderFromCredential({ providerId: target?.id, apiBaseUrl: OPENAI_OFFICIAL_USAGE_BASE_URL, apiKey });
         key = target.apiKeys.find(item => item.apiKey.trim() === apiKey.trim());
       }
       if (!key) throw new Error('OPENAI_USAGE_CONFIG_CHANGED');
@@ -105,7 +107,7 @@ export function OpenAIUsageSettingsDialog({ provider, apiKey, onClose, t }: {
   };
 
   return createPortal(<div className="modal-overlay openai-usage-overlay">
-    <div ref={dialogRef} className="modal openai-usage-settings-modal" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+    <div ref={dialogRef} tabIndex={-1} className="modal openai-usage-settings-modal" role="dialog" aria-modal="true" aria-labelledby={titleId}>
       <div className="modal-header">
         <h2 id={titleId}>{t('codex.openaiUsage.title')}</h2>
         <button type="button" className="btn btn-secondary" onClick={onClose} aria-label={t('common.close')}><X size={18} /></button>
